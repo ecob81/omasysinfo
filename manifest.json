@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "omasysinfo",
   "name": "Omasysinfo",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "author": "ecob",
   "description": "Full system monitor for the bar: CPU, RAM, GPU, VRAM, disks, fan controller temps and fans, WiFi \u2014 a dashboard with live graphs. Bar shows a plain icon or any sensor's live value.",
   "kinds": [
@@ -22,7 +22,9 @@
       "barSensors": [
         "cpu.usage"
       ],
-      "barLabels": true
+      "barLabels": true,
+      "aiAgent": "",
+      "ramSidePsi": false
     },
     "schema": [
       {
@@ -130,6 +132,20 @@
         "label": "Process list in main window",
         "defaultValue": false,
         "description": "Show the process list in the main window below the GPU/VRAM section instead of on a separate tab. Edit via the Other settings tab."
+      },
+      {
+        "key": "aiAgent",
+        "type": "string",
+        "label": "AI agent",
+        "defaultValue": "",
+        "description": "Agent shown in the AI section; choosing one shows it instead of a local llama-server. Empty (Auto) uses the local server when running, else the first available agent. Edit via the Other settings tab."
+      },
+      {
+        "key": "ramSidePsi",
+        "type": "bool",
+        "label": "Use memory pressure instead of RAM temperature",
+        "defaultValue": false,
+        "description": "When both a DIMM temperature sensor and memory pressure are available, show the memory-pressure graph in the RAM section. Edit via the Window settings tab."
       },
       {
         "key": "mainTab",

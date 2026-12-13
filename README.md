@@ -13,6 +13,11 @@ per-process GPU load and VRAM), WiFi stats and an AI-inference section.
   (Extra Sensors section), WiFi interface. Sections without their hardware
   hide or show dashes automatically; nothing breaks on machines that lack
   them.
+- Optional: NVIDIA GDDR6/GDDR6X memory temperature on Linux needs the
+  `vram-temp` helper in `contrib/vram-temp/` and the kernel parameter
+  `iomem=relaxed`. Without it the VRAM temperature stays blank on GeForce
+  cards; everything else works unchanged. See
+  [`docs/nvidia-gddr6x-vram-temperature.md`](docs/nvidia-gddr6x-vram-temperature.md).
 
 Section icons are Nerd Font glyphs drawn with your theme's font, so they
 render wherever the theme font has them.
@@ -31,8 +36,13 @@ bar; click it to open the dashboard.
 | File | Purpose |
 |---|---|
 | `Panel.qml` | QML UI: bar widget + dashboard panel |
+| `FlatDropdown.qml` | Borderless sensor selector used by the settings rows |
+| `UsageBar.qml` | Usage bar with a full-track gradient clipped to the fill |
 | `bin/omasysinfo` | Python 3 sampler — reads /sys, /proc and hwmon once per run and prints one JSON document |
 | `manifest.json` | Plugin manifest and settings schema |
+| `contrib/vram-temp/` | Optional C helper for NVIDIA GDDR6/GDDR6X memory temperature on Linux |
+| `docs/nvidia-gddr6x-vram-temperature.md` | Setup, security and troubleshooting for the helper |
+| `CHANGELOG.md` | Release notes |
 
 ## Settings
 
@@ -51,8 +61,29 @@ Settings persist in `shell.json` with a backup at
 
 - GPU metrics work on AMD (amdgpu sysfs) and NVIDIA (nvidia-smi); the panel
   falls back automatically. Per-process GPU load comes from the kernel's DRM
-  engine counters (fdinfo), which works for all drivers including Vulkan and
-  ROCm.
+  engine counters (fdinfo) on AMD. On NVIDIA, VRAM comes from `nvidia-smi`
+  and utilization from `nvidia-smi pmon` when the driver exposes it (it may
+  need passwordless sudo); where it has no number the column shows `—`.
+- On NVIDIA GeForce cards `nvidia-smi` reports `temperature.memory` as `N/A`
+  (that field is HBM-only). With the optional helper installed, the sampler
+  reads the GDDR6X register directly and fills `vram.temp` plus the `Tj`
+  junction reading.
+- The GPU fan is reported in RPM via NVML, falling back to the `nvidia-smi`
+  percentage where the RPM API is unavailable; the percentage is also kept as
+  a separate GPU sensor. Settings group it with the other GPU sensors; the
+  dashboard shows it in the Extra Sensors fan row with the motherboard
+  headers. Without an Aquaero card the Extra Sensors fan slots fall back to
+  the machine's other fans.
+- The AI section shows local llama-server details when one is running. Without
+  a local server it falls back to the usage records written by the built-in
+  `omarchy.agents` plugin: each agent's plan, limit meters, reset times, and
+  today's tokens. The agents plugin's provider enable/disable switches are
+  honored. Only one agent is shown; the **AI agent** setting in the Other tab
+  chooses it, with Auto using the first available.
+- RAM section: without a DIMM temperature sensor the freed half shows memory
+  pressure (PSI). When both a DIMM sensor and PSI are available, the Window
+  settings tab has a checkbox to choose between the temperature and pressure
+  graphs. PSI is also available as the **Memory pressure %** sensor.
 - The WiFi section reports the first wireless interface it finds.
 - The sampler degrades gracefully: any missing sensor becomes null in the JSON
   and the panel shows a dash — one absent sensor never breaks the document.

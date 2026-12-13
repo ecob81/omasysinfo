@@ -42,6 +42,7 @@ Panel {
   id: root
   moduleName: "omasysinfo"
   ipcTarget: "omasysinfo"
+
   property var hostWidget: null
 
   // ---- Paths -------------------------------------------------------------
@@ -59,6 +60,8 @@ Panel {
   // Main window tabs: 0 = system dashboard, 1 = process list. With
   // procsInMain the list lives in the main window, so there is one tab only.
   readonly property bool procsInMain: setting("procsInMain", false)
+  readonly property string aiAgent: setting("aiAgent", "")
+  readonly property bool ramSidePsi: setting("ramSidePsi", false)
   readonly property int mainTab: root.procsInMain ? 0 : Math.min(1, Math.max(0, setting("mainTab", 0)))
   // How often system values are read (text), and how much time the graph
   // x-axis covers. See the Other settings tab.
@@ -205,35 +208,80 @@ Panel {
     }
     return groups
   }
-  readonly property var allSensorGroups: groupsOf(root.sensorList)
+  readonly property var allSensorGroups: groupsOf(root.sensorCatalog || [])
   readonly property var enabledSensorGroups: groupsOf(root.enabledSensors)
-  // Two balanced columns for a settings tab: each group goes to the
-  // currently shorter column, so groups flow left then right.
-  function splitColumns(groups, listKey) {
-    var cols = [[], []]
-    var counts = [0, 0]
-    for (var g = 0; g < groups.length; g++) {
-      var i = counts[0] <= counts[1] ? 0 : 1
-      cols[i].push(groups[g])
-      counts[i] += groups[g][listKey].length
+  // Height-based column balance: each row is 20 px, and each section adds a
+  // header plus (except the first in a column) a divider. Matching real
+  // heights matters now that the section gaps are large; the split uses names
+  // only, so it stays stable across samples.
+  function groupHeight(group, listKey, headerHeight) {
+    var list = group[listKey] || []
+    var h = headerHeight + list.length * 20 + list.length * 2
+    if (listKey === "targets") {
+      var mounts = {}
+      for (var i = 0; i < list.length; i++) {
+        var t = list[i]
+        if (t.mount !== undefined && t.id && t.id.endsWith(":used") && !mounts[t.mount]) {
+          mounts[t.mount] = true
+          h += 20   // per-disk on/off header row
+        }
+      }
     }
-    return cols
+    return h
   }
-  readonly property var sensorColumnSplit: splitColumns(root.allSensorGroups, "sensors")
-  // Window tab: fixed columns — the compute/memory sections stay left so the
-  // layout doesn't shift as disks appear or disappear.
-  readonly property var windowColumnSplit: {
+  function balanceGroups(groups, listKey, headerHeight, dividerHeight) {
+    var n = groups.length
+    if (n === 0) return [[], []]
+    var heights = []
+    for (var g = 0; g < n; g++)
+      heights.push(groupHeight(groups[g], listKey, headerHeight))
+    if (n > 16) {
+      var gl = [], gr = []
+      var glh = 0, grh = 0
+      for (var i = 0; i < n; i++) {
+        if (glh <= grh) {
+          if (gl.length > 0) glh += dividerHeight
+          gl.push(groups[i]); glh += heights[i]
+        } else {
+          if (gr.length > 0) grh += dividerHeight
+          gr.push(groups[i]); grh += heights[i]
+        }
+      }
+      return [gl, gr]
+    }
+    var bestMask = 0
+    var bestDiff = Infinity
+    var bestMax = Infinity
+    var limit = 1 << n
+    for (var mask = 0; mask < limit; mask++) {
+      var hl = 0, hr = 0, cl = 0, cr = 0
+      for (var j = 0; j < n; j++) {
+        if (mask & (1 << j)) { hl += heights[j]; cl++ }
+        else { hr += heights[j]; cr++ }
+      }
+      hl += Math.max(0, cl - 1) * dividerHeight
+      hr += Math.max(0, cr - 1) * dividerHeight
+      var diff = Math.abs(hl - hr)
+      var maxSide = Math.max(hl, hr)
+      if (diff < bestDiff - 0.001 ||
+          (Math.abs(diff - bestDiff) <= 0.001 && maxSide < bestMax)) {
+        bestDiff = diff
+        bestMax = maxSide
+        bestMask = mask
+      }
+    }
+    if (n > 1 && !(bestMask & 1))
+      bestMask = ((1 << n) - 1) ^ bestMask
     var left = [], right = []
-    for (var i = 0; i < root.windowTargetGroups.length; i++) {
-      var g = root.windowTargetGroups[i]
-      if (g.name === "CPU" || g.name === "RAM" || g.name === "GPU" ||
-          g.name === "VRAM" || g.name === "Extra Sensors")
-        left.push(g)
-      else right.push(g)
+    for (var k = 0; k < n; k++) {
+      if (bestMask & (1 << k)) left.push(groups[k])
+      else right.push(groups[k])
     }
     return [left, right]
   }
-  readonly property var barColumnSplit: splitColumns(root.enabledSensorGroups, "sensors")
+  readonly property var sensorColumnSplit: balanceGroups(root.allSensorGroups, "sensors", 20, 28)
+  readonly property var windowColumnSplit: balanceGroups(root.windowTargetGroups, "targets", 20, 32)
+  readonly property var barColumnSplit: balanceGroups(root.enabledSensorGroups, "sensors", 14, 30)
 
   // ---- Main-window bindings ----------------------------------------------
   // Per dashboard target: which sensor feeds it and what the dashboard calls
@@ -275,6 +323,13 @@ Panel {
     if (!s || !/^\d/.test(s)) return s
     return /^\d\d/.test(s) ? s : "\u00A0" + s
   }
+  function fmtTokens(value) {
+    if (value === null || value === undefined) return ""
+    if (value >= 1e9) return (value / 1e9).toFixed(1) + "B"
+    if (value >= 1e6) return (value / 1e6).toFixed(1) + "M"
+    if (value >= 1e3) return Math.round(value / 1e3) + "k"
+    return String(Math.round(value))
+  }
   // Aquaero rows keep the reference widget's split: sensor name in body white,
   // value in its colour.
   function aqRowText(id, valueColor) {
@@ -286,28 +341,68 @@ Panel {
   // so hide it on machines that lack the card.
   function aquaeroPresent() {
     var a = root.metrics ? root.metrics.aquaero : null
-    if (!a) return false
-    var lists = [a.temps, a.fans]
-    for (var l = 0; l < lists.length; l++) {
-      var arr = lists[l] || []
-      for (var i = 0; i < arr.length; i++)
-        if (arr[i] !== null && arr[i] !== undefined) return true
+    if (a) {
+      var lists = [a.temps, a.fans]
+      for (var l = 0; l < lists.length; l++) {
+        var arr = lists[l] || []
+        for (var i = 0; i < arr.length; i++)
+          if (arr[i] !== null && arr[i] !== undefined) return true
+      }
     }
+    // Also show the section when its rows are bound to other sensors
+    // (motherboard headers, GPU fan) even without an Aquaero card.
+    var ids = ["aq-temp-1", "aq-temp-2", "aq-temp-3", "aq-temp-4",
+               "aq-fan-1", "aq-fan-2", "aq-fan-3", "aq-fan-4"]
+    for (var j = 0; j < ids.length; j++)
+      if (root.boundKey(ids[j]) !== "") return true
     return false
   }
-  // The AI section only makes sense when a local llama-server is running;
-  // without one it would be rows of dashes, so hide it on machines that lack
-  // a server (and let the WiFi section take the freed half-width).
-  function aiPresent() {
-    var a = root.metrics ? root.metrics.ai : null
-    return !!(a && a.running)
+  // Extra Sensors rows only make sense when the slot has a sensor bound;
+  // unbound slots would otherwise render as dashes.
+  function aqRowVisible(id) {
+    return root.windowTargetEnabled(id) && root.boundKey(id) !== ""
   }
+  // The AI section shows local llama-server details when one is running, and
+  // falls back to the usage records written by the built-in omarchy.agents
+  // plugin when there is no local server.
+  readonly property var agentRows: (root.metrics && root.metrics.agents)
+    ? root.metrics.agents : []
+  function agentsPresent() { return root.agentRows.length > 0 }
+  function aiAgentOptions() {
+    var out = [{ value: "", label: "Auto (first available)" }]
+    for (var i = 0; i < root.agentRows.length; i++) {
+      var a = root.agentRows[i]
+      out.push({ value: a.id, label: a.tier ? a.name + " · " + a.tier : a.name })
+    }
+    return out
+  }
+  readonly property var displayAgent: {
+    if (!root.agentRows || root.agentRows.length === 0) return []
+    if (root.aiAgent) {
+      for (var i = 0; i < root.agentRows.length; i++)
+        if (root.agentRows[i].id === root.aiAgent) return [root.agentRows[i]]
+    }
+    return [root.agentRows[0]]
+  }
+  function aiMode() {
+    var a = root.metrics ? root.metrics.ai : null
+    // An explicit agent choice shows that agent, even with a local server up.
+    if (root.aiAgent !== "" && root.agentsPresent()) return "agents"
+    if (a && a.running) return "local"
+    return root.agentsPresent() ? "agents" : "none"
+  }
+  function aiPresent() { return root.aiMode() !== "none" }
   function targetField(target, field) {
     var s = root.sensorByKey(root.boundKey(target))
     return s && s[field] !== undefined ? s[field] : ""
   }
   function targetFrac(target) { return root.sensorFrac(root.boundKey(target)) }
   function targetMax(target) { return root.sensorMax(root.boundKey(target)) }
+  // Model and memory-clock rows read directly from the sampler, so a sensor
+  // selector does not apply to them.
+  function textOnlyTarget(id) {
+    return id === "cpu-model" || id === "gpu-model" || id === "vram-mclk"
+  }
   // One-line CPU summary: model · cores/threads · freq/maxfreq. Temp lives
   // above the graphs now, so it's no longer duplicated here.
   function cpuSummaryLine() {
@@ -387,7 +482,11 @@ Panel {
   readonly property var sectionNames: objectFrom(setting("windowSectionNames", ({})))
   // Built-in display titles; most are just the section name itself.
   readonly property var defaultSectionTitles: ({ "Disks": "DISKS", "Extra Sensors": "EXTRA SENSORS", "RAM": "SYSTEM MEMORY", "WiFi": "WIFI", "AI": "LOCAL AI" })
-  function sectionTitle(name) { return root.sectionNames[name] || (root.defaultSectionTitles[name] || name) }
+  function sectionTitle(name) {
+    if (name === "AI" && !root.sectionNames[name])
+      return root.aiMode() === "local" ? "LOCAL AI" : "AI AGENTS"
+    return root.sectionNames[name] || (root.defaultSectionTitles[name] || name)
+  }
   function setSectionName(name, text) {
     var m = objectFrom(root.sectionNames)
     var clean = String(text || "").trim()
@@ -409,6 +508,7 @@ Panel {
       { section: "GPU", id: "gpu-busy", desc: "busy · graph + text" },
       { section: "GPU", id: "gpu-temp", desc: "temperature · text" },
       { section: "GPU", id: "gpu-power", desc: "power · graph + text" },
+      { section: "GPU", id: "aq-fan-4", desc: "fan · text + graph" },
       { section: "VRAM", id: "vram-mclk", desc: "memory clock · text" },
       { section: "VRAM", id: "vram-temp", desc: "temperature · text" },
       { section: "VRAM", id: "vram-tj", desc: "junction temp · text + graph" },
@@ -420,23 +520,24 @@ Panel {
       { section: "Extra Sensors", id: "aq-fan-1", desc: "text + graph" },
       { section: "Extra Sensors", id: "aq-fan-2", desc: "text + graph" },
       { section: "Extra Sensors", id: "aq-fan-3", desc: "text + graph" },
-      { section: "Extra Sensors", id: "aq-fan-4", desc: "text + graph" },
       { section: "WiFi", id: "wifi-temp", desc: "temperature · text" },
       { section: "WiFi", id: "wifi-down", desc: "download · graph + text" },
       { section: "WiFi", id: "wifi-up", desc: "upload · graph + text" }
     ]
-    var disks = root.metrics ? root.metrics.disks : []
-    for (var i = 0; i < disks.length; i++) {
-      var base = "disk:" + disks[i].mount
-      out.push({ section: "Disks", id: base + ":used", mount: disks[i].mount,
-                 label: disks[i].label,
-                 desc: disks[i].label + " used · text + bar" })
-      out.push({ section: "Disks", id: base + ":read", mount: disks[i].mount,
-                 label: disks[i].label,
-                 desc: disks[i].label + " read · graph + text" })
-      out.push({ section: "Disks", id: base + ":write", mount: disks[i].mount,
-                 label: disks[i].label,
-                 desc: disks[i].label + " write · graph + text" })
+    var catalog = root.sensorCatalog || []
+    for (var i = 0; i < catalog.length; i++) {
+      var s = catalog[i]
+      if (!s.key || s.key.indexOf("disk:") !== 0 || !/:used$/.test(s.key))
+        continue
+      var mount = s.key.slice(5, -5)
+      var label = s.short || String(s.name || "").replace(/ used %$/, "")
+      var base = "disk:" + mount
+      out.push({ section: "Disks", id: base + ":used", mount: mount,
+                 label: label, desc: label + " used · text + bar" })
+      out.push({ section: "Disks", id: base + ":read", mount: mount,
+                 label: label, desc: label + " read · graph + text" })
+      out.push({ section: "Disks", id: base + ":write", mount: mount,
+                 label: label, desc: label + " write · graph + text" })
     }
     return out
   }
@@ -658,6 +759,19 @@ Panel {
     return (metrics && metrics.ram && metrics.ram.swap_total_gib > 0)
       ? metrics.ram.swap_used_gib / metrics.ram.swap_total_gib : 0
   }
+  function ramTempPresent() {
+    var r = root.metrics ? root.metrics.ram : null
+    return !!(r && r.ram_temp_c !== null && r.ram_temp_c !== undefined)
+  }
+  function ramPsiPresent() {
+    var r = root.metrics ? root.metrics.ram : null
+    return !!(r && r.psi_some !== null && r.psi_some !== undefined)
+  }
+  function showRamPsi() {
+    if (!root.ramPsiPresent()) return false
+    if (!root.ramTempPresent()) return true
+    return root.ramSidePsi
+  }
 
   // ---- Process list (PROCESSES tab) --------------------------------------
   // Sort key for the table header; clicking a column toggles direction.
@@ -695,8 +809,8 @@ Panel {
     var rows = root.metrics.procs.slice()
     var key = root.procSortKey, desc = root.procSortDesc
     rows.sort(function(a, b) {
-      var x = a[key] === undefined ? 0 : a[key]
-      var y = b[key] === undefined ? 0 : b[key]
+      var x = (a[key] === undefined || a[key] === null) ? -1 : a[key]
+      var y = (b[key] === undefined || b[key] === null) ? -1 : b[key]
       return desc ? (y > x ? 1 : (y < x ? -1 : 0)) : (x > y ? 1 : (x < y ? -1 : 0))
     })
     return rows.slice(0, 100)
@@ -785,10 +899,33 @@ Panel {
   property var diskRows: []
   function refreshDiskRows() {
     var all = root.orderedDisks()
-    var disks = []
-    for (var i = 0; i < all.length; i++)
-      if (root.diskEnabled(all[i].mount)) disks.push(all[i])
-    root.diskRows = disks
+    var mounts = [], labels = []
+    for (var i = 0; i < all.length; i++) {
+      if (!root.diskEnabled(all[i].mount)) continue
+      mounts.push(all[i].mount)
+      labels.push(all[i].label || all[i].mount)
+    }
+    // Keep the model identity (and the card canvases) when the disk set and
+    // order are unchanged. Live values are read through diskRowFor(), so the
+    // cached rows do not need refreshing every sample.
+    var cur = root.diskRows
+    if (cur.length === mounts.length) {
+      var same = true
+      for (var j = 0; j < mounts.length; j++) {
+        if (cur[j].mount !== mounts[j] || cur[j].label !== labels[j]) {
+          same = false
+          break
+        }
+      }
+      if (same) return
+    }
+    var rows = []
+    for (var k = 0; k < mounts.length; k++) {
+      for (var m = 0; m < all.length; m++) {
+        if (all[m].mount === mounts[k]) { rows.push(all[m]); break }
+      }
+    }
+    root.diskRows = rows
   }
   // Fresh row for a mount: metrics.disks is rebuilt each sample, so cached
   // model objects go stale for live fields (temp, rates).
@@ -1169,29 +1306,9 @@ Panel {
        + settingsPanel.contentWidth / 2
   }
 
-  // TEMP height diagnostic (one-shot on first open): logs real section
-  // heights so the 1080p cut-off can be fixed with measured numbers, not
-  // guesses. Remove once the layout is confirmed on both machines.
-  Timer {
-    id: heightProbe
-    interval: 1500; repeat: false
-    onTriggered: console.log("HEIGHTS tabBase=" + Math.round(root.tabBaseHeight)
-      + " col=" + Math.round(column.implicitHeight)
-      + " avail=" + Math.round(panel.availableCardHeight)
-      + " contentH=" + Math.round(panel.contentHeight)
-      + " cpu=" + Math.round(cpuSec.implicitHeight)
-      + " ram=" + Math.round(ramSec.implicitHeight)
-      + " gpu=" + Math.round(gpuSec.implicitHeight)
-      + " vram=" + Math.round(vramSec.implicitHeight)
-      + " disks=" + Math.round(disksSec.implicitHeight)
-      + " wifi=" + Math.round(wifiSec.implicitHeight)
-      + " ai=" + Math.round(aiSec.implicitHeight))
-  }
-
   // ---- Popup panel -------------------------------------------------------
   KeyboardPanel {
     id: panel
-    onOpenChanged: { if (open) heightProbe.start() }
     anchorItem: barRow
     owner: root
     bar: root.bar
@@ -1457,7 +1574,7 @@ Panel {
                   visible: root.windowTargetEnabled("cpu-usage")
                   width: (parent.width - Style.space(8)) / 2
                   height: root.sectionGraphH
-                  renderStrategy: Canvas.Immediate
+                  renderStrategy: Canvas.Cooperative
                   property var pts: root.hist[root.boundKey("cpu-usage")] || []
                   property real maxValue: root.targetMax("cpu-usage")
                   property color lineColor: root.palLoadGraph
@@ -1475,7 +1592,7 @@ Panel {
                   visible: root.windowTargetEnabled("cpu-temp")
                   width: (parent.width - Style.space(8)) / 2
                   height: root.sectionGraphH
-                  renderStrategy: Canvas.Immediate
+                  renderStrategy: Canvas.Cooperative
                   property var pts: root.hist[root.boundKey("cpu-temp")] || []
                   property real maxValue: 100
                   property bool fixedScale: true
@@ -1512,7 +1629,7 @@ Panel {
                     id: gCore0
                     width: parent.width
                     height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core0"] || []
                     property real maxValue: 100
                     property color lineColor: root.palLoadGraph
@@ -1537,7 +1654,7 @@ Panel {
                     id: gCore1
                     width: parent.width
                     height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core1"] || []
                     property real maxValue: 100
                     property color lineColor: root.palLoadGraph
@@ -1562,7 +1679,7 @@ Panel {
                     id: gCore2
                     width: parent.width
                     height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core2"] || []
                     property real maxValue: 100
                     property color lineColor: root.palLoadGraph
@@ -1587,7 +1704,7 @@ Panel {
                     id: gCore3
                     width: parent.width
                     height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core3"] || []
                     property real maxValue: 100
                     property color lineColor: root.palLoadGraph
@@ -1612,7 +1729,7 @@ Panel {
                     id: gCore4
                     width: parent.width
                     height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core4"] || []
                     property real maxValue: 100
                     property color lineColor: root.palLoadGraph
@@ -1637,7 +1754,7 @@ Panel {
                     id: gCore5
                     width: parent.width
                     height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core5"] || []
                     property real maxValue: 100
                     property color lineColor: root.palLoadGraph
@@ -1662,7 +1779,7 @@ Panel {
                     id: gCore6
                     width: parent.width
                     height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core6"] || []
                     property real maxValue: 100
                     property color lineColor: root.palLoadGraph
@@ -1687,7 +1804,7 @@ Panel {
                     id: gCore7
                     width: parent.width
                     height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core7"] || []
                     property real maxValue: 100
                     property color lineColor: root.palLoadGraph
@@ -1712,7 +1829,7 @@ Panel {
                     id: gCore8
                     width: parent.width
                     height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core8"] || []
                     property real maxValue: 100
                     property color lineColor: root.palLoadGraph
@@ -1737,7 +1854,7 @@ Panel {
                     id: gCore9
                     width: parent.width
                     height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core9"] || []
                     property real maxValue: 100
                     property color lineColor: root.palLoadGraph
@@ -1762,7 +1879,7 @@ Panel {
                     id: gCore10
                     width: parent.width
                     height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core10"] || []
                     property real maxValue: 100
                     property color lineColor: root.palLoadGraph
@@ -1787,7 +1904,7 @@ Panel {
                     id: gCore11
                     width: parent.width
                     height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core11"] || []
                     property real maxValue: 100
                     property color lineColor: root.palLoadGraph
@@ -1812,7 +1929,7 @@ Panel {
                     id: gCore12
                     width: parent.width
                     height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core12"] || []
                     property real maxValue: 100
                     property color lineColor: root.palLoadGraph
@@ -1837,7 +1954,7 @@ Panel {
                     id: gCore13
                     width: parent.width
                     height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core13"] || []
                     property real maxValue: 100
                     property color lineColor: root.palLoadGraph
@@ -1862,7 +1979,7 @@ Panel {
                     id: gCore14
                     width: parent.width
                     height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core14"] || []
                     property real maxValue: 100
                     property color lineColor: root.palLoadGraph
@@ -1887,7 +2004,7 @@ Panel {
                     id: gCore15
                     width: parent.width
                     height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core15"] || []
                     property real maxValue: 100
                     property color lineColor: root.palLoadGraph
@@ -1971,7 +2088,8 @@ Panel {
                 width: parent.width
                 spacing: Style.space(8)
                 Column {
-                  width: (parent.width - Style.space(8)) / 2
+                  width: (root.ramTempPresent() || root.ramPsiPresent())
+                    ? (parent.width - Style.space(8)) / 2 : parent.width
                   spacing: root.textGraphGap
                   Text {
                     visible: root.windowTargetEnabled("ram-used")
@@ -1990,7 +2108,7 @@ Panel {
                     visible: root.windowTargetEnabled("ram-used")
                     width: parent.width
                     height: root.sectionGraphH
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist[root.boundKey("ram-used")] || []
                     property real maxValue: root.targetMax("ram-used")
                     property color lineColor: root.palLoadGraph
@@ -1999,7 +2117,7 @@ Panel {
                   }
                 }
                 Column {
-                  visible: root.metrics && root.metrics.ram && root.metrics.ram.ram_temp_c !== null
+                  visible: root.ramTempPresent() && !root.showRamPsi()
                   width: (parent.width - Style.space(8)) / 2
                   spacing: root.textGraphGap
                   Text {
@@ -2017,13 +2135,39 @@ Panel {
                     id: gRamTemp
                     width: parent.width
                     height: root.sectionGraphH
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["ram.temp"] || []
                     property real maxValue: 100
                     property bool fixedScale: true
                     property color lineColor: Commons.Color.urgent
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gRamTemp, "ram.temp")
+                  }
+                }
+                Column {
+                  visible: root.showRamPsi()
+                  width: (parent.width - Style.space(8)) / 2
+                  spacing: root.textGraphGap
+                  Text {
+                    width: parent.width
+                    textFormat: Text.RichText
+                    text: (root.metrics && root.metrics.ram)
+                      ? '<font color="' + Commons.Color.foreground + '">PSI: </font><font color="' + root.palCpuPower + '">' + root.padVal(Number(root.metrics.ram.psi_some).toFixed(1) + "%") + '</font>'
+                      : ""
+                    color: Commons.Color.foreground
+                    font.family: root.bar.fontFamily
+                    font.pixelSize: Style.font.body
+                  }
+                  Canvas {
+                    id: gRamPsi
+                    width: parent.width
+                    height: root.sectionGraphH
+                    renderStrategy: Canvas.Cooperative
+                    property var pts: root.hist["ram.psi"] || []
+                    property real maxValue: 0
+                    property color lineColor: root.palCpuPower
+                    onPtsChanged: requestPaint()
+                    onPaint: root.paintGraph(gRamPsi, "ram.psi")
                   }
                 }
               }
@@ -2053,38 +2197,16 @@ Panel {
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
-                  Rectangle {
+                  UsageBar {
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.max(0, parent.width - 104 - Style.space(16))
                     height: Style.space(6)
                     radius: Style.space(3)
-                    color: Style.hoverFillFor(Commons.Color.foreground, Commons.Color.accent)
-                    // Segmented fill: green 0-75%, orange 75-90%, red 90-100%.
-                    Rectangle {
-                      width: parent.width * Math.min(root.swapFrac(), 0.75)
-                      height: parent.height
-                      gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0.0; color: root.palVramBar }
-                        GradientStop { position: 1.0; color: root.palDiskBar }
-                      }
-                    }
-                    Rectangle {
-                      x: parent.width * 0.75
-                      width: parent.width * Math.max(0, Math.min(root.swapFrac(), 0.9) - 0.75)
-                      height: parent.height
-                      gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0.0; color: root.palDiskBar }
-                        GradientStop { position: 1.0; color: Commons.Color.urgent }
-                      }
-                    }
-                    Rectangle {
-                      x: parent.width * 0.9
-                      width: parent.width * Math.max(0, root.swapFrac() - 0.9)
-                      height: parent.height
-                      color: Commons.Color.urgent
-                    }
+                    value: root.swapFrac()
+                    startColor: root.palVramBar
+                    midColor: root.palDiskBar
+                    endColor: Commons.Color.urgent
+                    trackColor: Style.hoverFillFor(Commons.Color.foreground, Commons.Color.accent)
                   }
                   Text {
                     textFormat: Text.PlainText
@@ -2218,7 +2340,7 @@ Panel {
                     visible: root.windowTargetEnabled("gpu-busy")
                     width: (parent.width - Style.space(8)) / 2
                     height: root.sectionGraphH
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist[root.boundKey("gpu-busy")] || []
                     property real maxValue: root.targetMax("gpu-busy")
                     property color lineColor: root.palGpuPct
@@ -2236,7 +2358,7 @@ Panel {
                     visible: root.windowTargetEnabled("gpu-temp")
                     width: (parent.width - Style.space(8)) / 2
                     height: root.sectionGraphH
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist[root.boundKey("gpu-temp")] || []
                     property real maxValue: 100
                     property bool fixedScale: true
@@ -2332,7 +2454,7 @@ Panel {
                     visible: root.windowSectionEnabled("VRAM") && root.windowTargetEnabled("vram-used")
                     width: parent.width
                     height: root.sectionGraphH
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist[root.boundKey("vram-used")] || []
                     property real maxValue: root.targetMax("vram-used")
                     property color lineColor: root.palVramBar
@@ -2359,7 +2481,7 @@ Panel {
                     id: gVramTemp
                     width: parent.width
                     height: root.sectionGraphH
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.windowTargetEnabled("vram-temp")
                       ? (root.hist[root.boundKey("vram-temp")] || []) : []
                     property real maxValue: 100
@@ -2932,7 +3054,8 @@ Panel {
                       width: parent.width
                       height: Style.space(16)
                       horizontalAlignment: Text.AlignRight
-                      text: modelData.gpu_pct.toFixed(1) + "%"
+                      text: modelData.gpu_pct === null ? "—"
+                        : modelData.gpu_pct.toFixed(1) + "%"
                       color: Commons.Color.foreground
                       font.family: root.bar.fontFamily
                       font.pixelSize: Style.font.bodySmall
@@ -3040,17 +3163,17 @@ Panel {
                   spacing: root.textGraphGap
                   Text {
                     textFormat: Text.RichText
-                    visible: root.windowTargetEnabled("aq-temp-1")
+                    visible: root.aqRowVisible("aq-temp-1")
                     text: root.aqRowText("aq-temp-1", root.palAqTemp)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
                   Canvas {
                     id: gAqT1
-                    visible: root.windowTargetEnabled("aq-temp-1")
+                    visible: root.aqRowVisible("aq-temp-1")
                     width: parent.width
                     height: root.sectionGraphH
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist[root.boundKey("aq-temp-1")] || []
                     property real maxValue: 0
                     property color lineColor: root.palAqTemp
@@ -3064,17 +3187,17 @@ Panel {
                   spacing: root.textGraphGap
                   Text {
                     textFormat: Text.RichText
-                    visible: root.windowTargetEnabled("aq-temp-2")
+                    visible: root.aqRowVisible("aq-temp-2")
                     text: root.aqRowText("aq-temp-2", root.palAqTemp)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
                   Canvas {
                     id: gAqT2
-                    visible: root.windowTargetEnabled("aq-temp-2")
+                    visible: root.aqRowVisible("aq-temp-2")
                     width: parent.width
                     height: root.sectionGraphH
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist[root.boundKey("aq-temp-2")] || []
                     property real maxValue: 0
                     property color lineColor: root.palAqTemp
@@ -3088,17 +3211,17 @@ Panel {
                   spacing: root.textGraphGap
                   Text {
                     textFormat: Text.RichText
-                    visible: root.windowTargetEnabled("aq-temp-3")
+                    visible: root.aqRowVisible("aq-temp-3")
                     text: root.aqRowText("aq-temp-3", root.palAqTemp)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
                   Canvas {
                     id: gAqT3
-                    visible: root.windowTargetEnabled("aq-temp-3")
+                    visible: root.aqRowVisible("aq-temp-3")
                     width: parent.width
                     height: root.sectionGraphH
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist[root.boundKey("aq-temp-3")] || []
                     property real maxValue: 0
                     property color lineColor: root.palAqTemp
@@ -3112,17 +3235,17 @@ Panel {
                   spacing: root.textGraphGap
                   Text {
                     textFormat: Text.RichText
-                    visible: root.windowTargetEnabled("aq-temp-4")
+                    visible: root.aqRowVisible("aq-temp-4")
                     text: root.aqRowText("aq-temp-4", root.palAqTemp)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
                   Canvas {
                     id: gAqT4
-                    visible: root.windowTargetEnabled("aq-temp-4")
+                    visible: root.aqRowVisible("aq-temp-4")
                     width: parent.width
                     height: root.sectionGraphH
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist[root.boundKey("aq-temp-4")] || []
                     property real maxValue: 0
                     property color lineColor: root.palAqTemp
@@ -3140,17 +3263,17 @@ Panel {
                   spacing: root.textGraphGap
                   Text {
                     textFormat: Text.RichText
-                    visible: root.windowTargetEnabled("aq-fan-1")
+                    visible: root.aqRowVisible("aq-fan-1")
                     text: root.aqRowText("aq-fan-1", root.palAqFan)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
                   Canvas {
                     id: gAqF1
-                    visible: root.windowTargetEnabled("aq-fan-1")
+                    visible: root.aqRowVisible("aq-fan-1")
                     width: parent.width
                     height: root.sectionGraphH
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist[root.boundKey("aq-fan-1")] || []
                     property real maxValue: 0
                     property color lineColor: root.palAqFan
@@ -3164,17 +3287,17 @@ Panel {
                   spacing: root.textGraphGap
                   Text {
                     textFormat: Text.RichText
-                    visible: root.windowTargetEnabled("aq-fan-2")
+                    visible: root.aqRowVisible("aq-fan-2")
                     text: root.aqRowText("aq-fan-2", root.palAqFan)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
                   Canvas {
                     id: gAqF2
-                    visible: root.windowTargetEnabled("aq-fan-2")
+                    visible: root.aqRowVisible("aq-fan-2")
                     width: parent.width
                     height: root.sectionGraphH
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist[root.boundKey("aq-fan-2")] || []
                     property real maxValue: 0
                     property color lineColor: root.palAqFan
@@ -3188,17 +3311,17 @@ Panel {
                   spacing: root.textGraphGap
                   Text {
                     textFormat: Text.RichText
-                    visible: root.windowTargetEnabled("aq-fan-3")
+                    visible: root.aqRowVisible("aq-fan-3")
                     text: root.aqRowText("aq-fan-3", root.palAqFan)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
                   Canvas {
                     id: gAqF3
-                    visible: root.windowTargetEnabled("aq-fan-3")
+                    visible: root.aqRowVisible("aq-fan-3")
                     width: parent.width
                     height: root.sectionGraphH
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist[root.boundKey("aq-fan-3")] || []
                     property real maxValue: 0
                     property color lineColor: root.palAqFan
@@ -3212,17 +3335,17 @@ Panel {
                   spacing: root.textGraphGap
                   Text {
                     textFormat: Text.RichText
-                    visible: root.windowTargetEnabled("aq-fan-4")
+                    visible: root.aqRowVisible("aq-fan-4")
                     text: root.aqRowText("aq-fan-4", root.palAqFan)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
                   Canvas {
                     id: gAqF4
-                    visible: root.windowTargetEnabled("aq-fan-4")
+                    visible: root.aqRowVisible("aq-fan-4")
                     width: parent.width
                     height: root.sectionGraphH
-                    renderStrategy: Canvas.Immediate
+                    renderStrategy: Canvas.Cooperative
                     property var pts: root.hist[root.boundKey("aq-fan-4")] || []
                     property real maxValue: 0
                     property color lineColor: root.palAqFan
@@ -3389,38 +3512,16 @@ Panel {
                             font.family: root.bar.fontFamily
                             font.pixelSize: Style.font.bodySmall
                           }
-                          Rectangle {
+                          UsageBar {
                             anchors.verticalCenter: parent.verticalCenter
                             width: Math.max(0, parent.width - diskUsedMeasure.implicitWidth - diskTotalAmt.implicitWidth - 2 * Style.space(4))
                             height: Style.space(6)
                             radius: Style.space(3)
-                            color: Style.hoverFillFor(Commons.Color.foreground, Commons.Color.accent)
-                            // Segmented fill: green 0-75%, orange 75-90%, red 90-100%.
-                            Rectangle {
-                              width: parent.width * Math.min(root.targetFrac(usedTarget), 0.75)
-                              height: parent.height
-                      gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0.0; color: root.palVramBar }
-                        GradientStop { position: 1.0; color: root.palDiskBar }
-                      }
-                            }
-                            Rectangle {
-                              x: parent.width * 0.75
-                              width: parent.width * Math.max(0, Math.min(root.targetFrac(usedTarget), 0.9) - 0.75)
-                              height: parent.height
-                      gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0.0; color: root.palDiskBar }
-                        GradientStop { position: 1.0; color: Commons.Color.urgent }
-                      }
-                            }
-                            Rectangle {
-                              x: parent.width * 0.9
-                              width: parent.width * Math.max(0, root.targetFrac(usedTarget) - 0.9)
-                              height: parent.height
-                              color: Commons.Color.urgent
-                            }
+                            value: root.targetFrac(usedTarget)
+                            startColor: root.palVramBar
+                            midColor: root.palDiskBar
+                            endColor: Commons.Color.urgent
+                            trackColor: Style.hoverFillFor(Commons.Color.foreground, Commons.Color.accent)
                           }
                           Text {
                             id: diskTotalAmt
@@ -3489,7 +3590,7 @@ Panel {
                         visible: root.windowTargetEnabled(readTarget) || root.windowTargetEnabled(writeTarget)
                         width: Math.max(0, parent.width - diskIoTexts.implicitWidth - Style.space(8))
                         height: diskIoTexts.height
-                        renderStrategy: Canvas.Immediate
+                        renderStrategy: Canvas.Cooperative
                         property var pts: root.windowTargetEnabled(readTarget)
                           ? (root.hist[root.boundKey(readTarget)] || [])
                           : (root.windowTargetEnabled(writeTarget) ? (root.hist[root.boundKey(writeTarget)] || []) : [])
@@ -3627,7 +3728,7 @@ Panel {
                 width: parent.width - 95 * 2 - Style.space(8) * 2 - 13
                 height: parent.height
                 anchors.verticalCenter: parent.verticalCenter
-                renderStrategy: Canvas.Immediate
+                renderStrategy: Canvas.Cooperative
                 property var pts: root.windowTargetEnabled("wifi-down")
                   ? (root.hist[root.boundKey("wifi-down")] || [])
                   : (root.windowTargetEnabled("wifi-up") ? (root.hist[root.boundKey("wifi-up")] || []) : [])
@@ -3712,9 +3813,9 @@ Panel {
           }
 
           // ---------- AI (main tab 0) ----------
-          // Local llama-server: model + VRAM, live tok/s rates, context and
-          // active slots. Values come from root.aiInfo (sampler); "—" when no
-          // server is running.
+          // Local llama-server when one is running; otherwise the usage
+          // records written by the built-in omarchy.agents plugin. Values
+          // come from root.aiInfo / root.agentRows in the sampler.
           Rectangle {
             visible: root.mainTab === 0 && root.windowSectionEnabled("AI") && root.aiPresent()
             // Full width when the WiFi section is disabled.
@@ -3770,9 +3871,123 @@ Panel {
                 }
               }
 
+              // Agent usage from the built-in omarchy.agents records, shown
+              // when no local llama-server is running.
+              Column {
+                id: aiAgentsBody
+                width: parent.width
+                spacing: Style.space(4)
+                visible: root.aiMode() === "agents"
+                Repeater {
+                  model: root.displayAgent
+                  delegate: Column {
+                    width: parent.width
+                    spacing: Style.space(4)
+
+                    Row {
+                      width: parent.width
+                      spacing: Style.space(4)
+                      Text {
+                        textFormat: Text.PlainText
+                        width: Math.max(0, parent.width - aiTier.width - aiToday.width
+                          - Style.space(8))
+                        elide: Text.ElideRight
+                        text: modelData.name
+                        color: Commons.Color.foreground
+                        font.family: root.bar.fontFamily
+                        font.pixelSize: Style.font.body
+                        font.bold: true
+                      }
+                      Text {
+                        id: aiTier
+                        textFormat: Text.PlainText
+                        text: modelData.tier
+                        color: root.secondaryText
+                        font.family: root.bar.fontFamily
+                        font.pixelSize: Style.font.body
+                      }
+                      Text {
+                        id: aiToday
+                        textFormat: Text.PlainText
+                        text: modelData.today_tokens > 0
+                          ? root.fmtTokens(modelData.today_tokens) + " tok" : ""
+                        color: root.secondaryText
+                        font.family: root.bar.fontFamily
+                        font.pixelSize: Style.font.body
+                      }
+                    }
+
+                    Repeater {
+                      model: modelData.limits
+                      delegate: Row {
+                        width: parent.width
+                        spacing: Style.space(4)
+
+                        Text {
+                          textFormat: Text.PlainText
+                          width: Style.space(120)
+                          elide: Text.ElideRight
+                          text: modelData.label
+                          color: root.secondaryText
+                          font.family: root.bar.fontFamily
+                          font.pixelSize: Style.font.body
+                        }
+                        Rectangle {
+                          width: Math.max(0, parent.width - Style.space(120)
+                            - Style.space(34) - Style.space(44) - Style.space(12))
+                          height: Style.space(6)
+                          radius: Style.space(3)
+                          anchors.verticalCenter: parent.verticalCenter
+                          color: Style.hoverFillFor(Commons.Color.foreground,
+                                                    Commons.Color.accent)
+                          Rectangle {
+                            width: parent.width * Math.min(modelData.percent, 1)
+                            height: parent.height
+                            radius: parent.radius
+                            color: root.levelColor(modelData.percent)
+                          }
+                        }
+                        Text {
+                          textFormat: Text.PlainText
+                          width: Style.space(34)
+                          horizontalAlignment: Text.AlignRight
+                          text: Math.round(modelData.percent * 100) + "%"
+                          color: Commons.Color.foreground
+                          font.family: root.bar.fontFamily
+                          font.pixelSize: Style.font.body
+                        }
+                        Text {
+                          textFormat: Text.PlainText
+                          width: Style.space(44)
+                          horizontalAlignment: Text.AlignRight
+                          text: modelData.reset
+                          color: root.secondaryText
+                          font.family: root.bar.fontFamily
+                          font.pixelSize: Style.font.body
+                        }
+                      }
+                    }
+
+                    Text {
+                      textFormat: Text.PlainText
+                      visible: !modelData.limits || modelData.limits.length === 0
+                      width: parent.width
+                      elide: Text.ElideRight
+                      text: modelData.balance_remaining !== null
+                        ? "Balance " + modelData.balance_remaining.toFixed(2)
+                        : (modelData.status || "")
+                      color: root.secondaryText
+                      font.family: root.bar.fontFamily
+                      font.pixelSize: Style.font.body
+                    }
+                  }
+                }
+              }
+
               // Model (left) + VRAM (right).
               Row {
                 width: parent.width
+                visible: root.aiMode() === "local"
                 spacing: Style.space(8)
                 Row {
                   width: (parent.width - Style.space(8)) / 2
@@ -3826,6 +4041,7 @@ Panel {
               // Gen (left) + Prompt (right).
               Row {
                 width: parent.width
+                visible: root.aiMode() === "local"
                 spacing: Style.space(8)
                 Row {
                   width: (parent.width - Style.space(8)) / 2
@@ -3878,6 +4094,7 @@ Panel {
               // Ctx (left) + Active (right).
               Row {
                 width: parent.width
+                visible: root.aiMode() === "local"
                 spacing: Style.space(8)
                 Row {
                   width: (parent.width - Style.space(8)) / 2
@@ -3930,6 +4147,7 @@ Panel {
               // Build + quant (left) + driver + speculative method (right).
               Row {
                 width: parent.width
+                visible: root.aiMode() === "local"
                 spacing: Style.space(8)
                 Row {
                   width: (parent.width - Style.space(8)) / 2
@@ -4022,11 +4240,11 @@ Panel {
         Column {
           id: settingsColumn
           width: parent.width
-          spacing: Style.space(14)
+          spacing: Style.space(8)
 
           // Tab bar.
           Row {
-            spacing: Style.space(8)
+            spacing: Style.space(6)
             Repeater {
               model: settingsPanel.settingsTabs
               delegate: Button {
@@ -4040,7 +4258,7 @@ Panel {
           // ---------- Tab 1: raw sensors ----------
           Column {
             width: parent.width
-            spacing: Style.space(10)
+            spacing: Style.space(6)
             visible: settingsPanel.settingsTabIndex === 0
 
             Text {
@@ -4063,19 +4281,33 @@ Panel {
 
             Row {
               width: parent.width
-              spacing: Style.space(24)
+              spacing: Style.space(16)
               Repeater {
                 model: root.sensorColumnSplit
                 delegate: Column {
-                  width: (parent.width - Style.space(24)) / 2
-                  spacing: Style.space(10)
+                  width: (parent.width - Style.space(16)) / 2
+                  spacing: Style.space(0)
                   Repeater {
                     model: modelData
                     delegate: Column {
                       width: parent.width
-                      spacing: Style.space(4)
+                      spacing: Style.space(2)
+                      Item {
+                        visible: index > 0
+                        width: parent.width
+                        height: index > 0 ? Style.space(26) : 0
+                        Rectangle {
+                          y: Style.space(13)
+                          width: parent.width - Style.space(10)
+                          height: Style.space(2)
+                          anchors.horizontalCenter: parent.horizontalCenter
+                          color: Commons.Color.muted
+                          opacity: 0.4
+                        }
+                      }
                 Row {
                   width: parent.width
+                  height: Style.space(20)
                   spacing: Style.space(8)
                   Rectangle {
                     id: categoryCheck
@@ -4105,7 +4337,7 @@ Panel {
                   model: modelData.sensors
                   delegate: Item {
                     width: parent.width
-                    height: Style.space(30)
+                    height: Style.space(20)
                     property bool enabledState: root.sensorEnabled(modelData.key)
 
                     Row {
@@ -4142,7 +4374,7 @@ Panel {
                         horizontalAlignment: Text.AlignRight
                         anchors.verticalCenter: parent.verticalCenter
                         textFormat: Text.PlainText
-                        text: modelData.display
+                        text: root.sensorDisplay(modelData.key)
                         color: Commons.Color.muted
                         font.family: root.bar.fontFamily
                         font.pixelSize: Style.font.bodySmall
@@ -4160,7 +4392,7 @@ Panel {
           // ---------- Tab 2: dashboard bindings and names ----------
           Column {
             width: parent.width
-            spacing: Style.space(10)
+            spacing: Style.space(6)
             visible: settingsPanel.settingsTabIndex === 1
 
             Text {
@@ -4181,20 +4413,61 @@ Panel {
               font.pixelSize: Style.font.bodySmall
             }
             Row {
+              visible: root.ramTempPresent() && root.ramPsiPresent()
               width: parent.width
-              spacing: Style.space(24)
+              spacing: Style.space(8)
+
+              Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Style.space(14)
+                height: Style.space(14)
+                radius: Style.space(3)
+                color: root.ramSidePsi ? Commons.Color.accent : "transparent"
+                border.width: 1.5
+                border.color: root.ramSidePsi ? Commons.Color.accent : Commons.Color.muted
+                MouseArea {
+                  anchors.fill: parent
+                  onClicked: root.persistSettings({ ramSidePsi: !root.ramSidePsi })
+                }
+              }
+              Text {
+                textFormat: Text.PlainText
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Use memory pressure graph instead of RAM temperature"
+                color: Commons.Color.foreground
+                font.family: root.bar.fontFamily
+                font.pixelSize: Style.font.body
+              }
+            }
+            Row {
+              width: parent.width
+              spacing: Style.space(16)
               Repeater {
                 model: root.windowColumnSplit
                 delegate: Column {
-                  width: (parent.width - Style.space(24)) / 2
-                  spacing: Style.space(10)
+                  width: (parent.width - Style.space(16)) / 2
+                  spacing: Style.space(0)
                   Repeater {
                     model: modelData
                     delegate: Column {
                       width: parent.width
-                      spacing: Style.space(6)
+                      spacing: Style.space(2)
+                      Item {
+                        visible: index > 0
+                        width: parent.width
+                        height: index > 0 ? Style.space(30) : 0
+                        Rectangle {
+                          y: Style.space(15)
+                          width: parent.width - Style.space(10)
+                          height: Style.space(2)
+                          anchors.horizontalCenter: parent.horizontalCenter
+                          color: Commons.Color.muted
+                          opacity: 0.4
+                        }
+                      }
                 Row {
                   width: parent.width
+                  height: Style.space(20)
                   spacing: Style.space(8)
                   Rectangle {
                     id: sectionCheck
@@ -4213,6 +4486,9 @@ Panel {
                   Text {
                     textFormat: Text.PlainText
                     anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - sectionCheck.width - sectionNameField.width
+                      - Style.space(8) * 2
+                    elide: Text.ElideRight
                     text: modelData.name
                     color: Commons.Color.muted
                     font.family: root.bar.fontFamily
@@ -4220,8 +4496,10 @@ Panel {
                     font.bold: true
                   }
                   TextField {
+                    id: sectionNameField
                     anchors.verticalCenter: parent.verticalCenter
                     width: Style.space(130)
+                    verticalPadding: Style.space(2)
                     text: root.sectionNames[modelData.name] || ""
                     placeholderText: root.sectionTitle(modelData.name)
                     onEditingFinished: root.setSectionName(modelData.name, text)
@@ -4231,14 +4509,14 @@ Panel {
                   model: modelData.targets
                   delegate: Column {
                     width: parent.width
-                    spacing: Style.space(3)
+                    spacing: Style.space(2)
 
                     // Per-disk on/off row, shown above each disk's first target.
                     Row {
                       id: diskRow
                       visible: modelData.mount !== undefined && modelData.id.endsWith(":used")
                       width: parent.width
-                      height: Style.space(30)
+                      height: Style.space(20)
                       spacing: Style.space(8)
                       readonly property int diskIndex: {
                         if (modelData.mount === undefined) return -1
@@ -4329,19 +4607,12 @@ Panel {
 
                     Column {
                       width: parent.width
-                      spacing: Style.space(3)
+                      spacing: Style.space(2)
                       visible: modelData.mount === undefined || root.diskEnabled(modelData.mount)
 
-                    Text {
-                      textFormat: Text.PlainText
-                      text: modelData.desc
-                      color: Commons.Color.muted
-                      font.family: root.bar.fontFamily
-                      font.pixelSize: Style.font.caption
-                    }
                     Row {
                       width: parent.width
-                      height: Style.space(30)
+                      height: Style.space(20)
                       spacing: Style.space(8)
                       Rectangle {
                         id: targetCheck
@@ -4357,9 +4628,22 @@ Panel {
                           onClicked: root.toggleWindowTarget(modelData.id)
                         }
                       }
-                      Dropdown {
+                      Text {
+                        visible: root.textOnlyTarget(modelData.id)
                         width: parent.width - windowName.width - targetCheck.width - Style.space(8) * 2
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "text only"
+                        color: Commons.Color.muted
+                        font.family: root.bar.fontFamily
+                        font.pixelSize: Style.font.body
+                        elide: Text.ElideRight
+                      }
+                      FlatDropdown {
+                        visible: !root.textOnlyTarget(modelData.id)
+                        width: parent.width - windowName.width - targetCheck.width - Style.space(8) * 2
+                        rowHeight: Style.space(20)
                         showLabel: false
+                        placeholderText: "select sensor"
                         options: root.enabledSensorOptions
                         value: root.boundKey(modelData.id)
                         onChanged: function(v) { root.setBinding(modelData.id, v) }
@@ -4367,9 +4651,11 @@ Panel {
                       TextField {
                         id: windowName
                         width: Style.space(130)
+                        verticalPadding: Style.space(2)
                         text: root.windowNames[modelData.id] || ""
                         placeholderText: root.defaultNameFor(modelData.id)
                           || root.sensorName(root.boundKey(modelData.id))
+                          || modelData.desc
                         onEditingFinished: root.setName(modelData.id, text)
                       }
                     }
@@ -4386,7 +4672,7 @@ Panel {
           // ---------- Tab 3: bar sensors and names ----------
           Column {
             width: parent.width
-            spacing: Style.space(10)
+            spacing: Style.space(6)
             visible: settingsPanel.settingsTabIndex === 2
 
             Text {
@@ -4431,19 +4717,34 @@ Panel {
             }
             Row {
               width: parent.width
-              spacing: Style.space(24)
+              spacing: Style.space(16)
               Repeater {
                 model: root.barColumnSplit
                 delegate: Column {
-                  width: (parent.width - Style.space(24)) / 2
-                  spacing: Style.space(10)
+                  width: (parent.width - Style.space(16)) / 2
+                  spacing: Style.space(0)
                   Repeater {
                     model: modelData
                     delegate: Column {
                       width: parent.width
-                      spacing: Style.space(4)
+                      spacing: Style.space(2)
+                      Item {
+                        visible: index > 0
+                        width: parent.width
+                        height: index > 0 ? Style.space(28) : 0
+                        Rectangle {
+                          y: Style.space(15)
+                          width: parent.width - Style.space(10)
+                          height: Style.space(2)
+                          anchors.horizontalCenter: parent.horizontalCenter
+                          color: Commons.Color.muted
+                          opacity: 0.4
+                        }
+                      }
                 Text {
                   textFormat: Text.PlainText
+                  height: Style.space(14)
+                  verticalAlignment: Text.AlignVCenter
                   text: modelData.name
                   color: Commons.Color.muted
                   font.family: root.bar.fontFamily
@@ -4454,7 +4755,7 @@ Panel {
                   model: modelData.sensors
                   delegate: Item {
                     width: parent.width
-                    height: Style.space(30)
+                    height: Style.space(20)
                     property bool isChecked: root.barSensors.indexOf(modelData.key) >= 0
                     property int rowIndex: root.barSensors.indexOf(modelData.key)
 
@@ -4544,6 +4845,7 @@ Panel {
                       TextField {
                         id: barNameField
                         width: Style.space(96)
+                        verticalPadding: Style.space(2)
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.barNames[modelData.key] || ""
                         placeholderText: modelData.short
@@ -4561,7 +4863,7 @@ Panel {
           // ---------- Tab 4: other settings ----------
           Column {
             width: parent.width
-            spacing: Style.space(10)
+            spacing: Style.space(6)
             visible: settingsPanel.settingsTabIndex === 3
 
             Text {
@@ -4571,6 +4873,34 @@ Panel {
               font.family: root.bar.fontFamily
               font.pixelSize: Style.font.subtitle
               font.bold: true
+            }
+
+            Row {
+              spacing: Style.space(10)
+              Text {
+                textFormat: Text.PlainText
+                anchors.verticalCenter: parent.verticalCenter
+                text: "AI agent"
+                color: Commons.Color.foreground
+                font.family: root.bar.fontFamily
+                font.pixelSize: Style.font.body
+              }
+              Dropdown {
+                width: Style.space(230)
+                showLabel: false
+                options: root.aiAgentOptions()
+                value: root.aiAgent
+                onChanged: function(v) { root.persistSettings({ aiAgent: v }) }
+              }
+            }
+            Text {
+              width: parent.width
+              wrapMode: Text.WordWrap
+              textFormat: Text.PlainText
+              text: "Only one agent is shown in the AI section. Choosing an agent shows it instead of a local llama-server; Auto uses the local server when one is running, else the first available agent."
+              color: Commons.Color.muted
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.bodySmall
             }
 
             NumberField {

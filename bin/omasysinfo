@@ -11,6 +11,8 @@ $XDG_STATE_HOME/omasysinfo/.
 """
 
 import glob
+import ctypes
+from datetime import datetime, timezone
 import json
 import os
 import pwd
@@ -401,6 +403,28 @@ def ram():
     used_b = total_b - mi.get("MemAvailable", 0)
     swap_total_b = mi.get("SwapTotal", 0)
     swap_used_b = swap_total_b - mi.get("SwapFree", 0)
+    psi_some = psi_full = None
+    try:
+        with open("/proc/pressure/memory") as f:
+            for line in f:
+                parts = line.split()
+                if not parts or parts[0] not in ("some", "full"):
+                    continue
+                vals = {}
+                for p in parts[1:]:
+                    if "=" in p:
+                        k, v = p.split("=", 1)
+                        vals[k] = v
+                try:
+                    avg = float(vals.get("avg10"))
+                except (TypeError, ValueError):
+                    continue
+                if parts[0] == "some":
+                    psi_some = avg
+                else:
+                    psi_full = avg
+    except OSError:
+        pass
     gib = 1024 ** 3
     return {
         "spec": "DDR5-6000 MT/s · 2×16 GiB",
@@ -409,6 +433,8 @@ def ram():
         "swap_used_gib": round(swap_used_b / gib, 1),
         "swap_total_gib": round(swap_total_b / gib, 1),
         "ram_temp_c": _ram_temp_c(),
+        "psi_some": psi_some,
+        "psi_full": psi_full,
     }
 
 
@@ -436,6 +462,53 @@ def _proc_gpu(pid):
     return engines, sum(vram_kb.values())
 
 
+def _nvidia_proc_usage():
+    """Per-process NVIDIA VRAM and, when permitted, GPU utilization.
+
+    VRAM comes from nvidia-smi's compute-app list. GeForce drivers only
+    expose per-process utilization to root, so pmon is attempted through
+    sudo -n and skipped when that is unavailable. Returns {pid: dict}.
+    """
+    out = {}
+    try:
+        r = subprocess.run(
+            ["nvidia-smi", "--query-compute-apps=pid,used_memory",
+             "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=2)
+        if r.returncode == 0:
+            for line in r.stdout.splitlines():
+                parts = [p.strip() for p in line.split(",")]
+                if len(parts) < 2 or not parts[0].isdigit():
+                    continue
+                try:
+                    mib = float(parts[1])
+                except ValueError:
+                    mib = 0.0
+                out.setdefault(int(parts[0]), {})["vram_mib"] = mib
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        r = subprocess.run(
+            ["/usr/bin/sudo", "-n", "/usr/bin/nvidia-smi", "pmon", "-c", "1"],
+            capture_output=True, text=True, timeout=3)
+        if r.returncode == 0:
+            for line in r.stdout.splitlines():
+                parts = line.split()
+                if len(parts) < 4 or not parts[1].isdigit():
+                    continue
+                row = out.setdefault(int(parts[1]), {})
+                row.setdefault("vram_mib", 0.0)
+                sm = parts[3]
+                if sm != "-":
+                    try:
+                        row["gpu_pct"] = float(sm)
+                    except ValueError:
+                        pass
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return out
+
+
 def procs(prev_ticks, prev_gpu_ns, prev_gpu_last, prev_ts, now, tick):
     """Per-process rows for the PROCESSES tab.
 
@@ -448,6 +521,9 @@ def procs(prev_ticks, prev_gpu_ns, prev_gpu_last, prev_ts, now, tick):
     clk = os.sysconf("SC_CLK_TCK")
     dt = max(now - prev_ts, 0.001) if prev_ts else None
     scan_gpu = tick % 3 == 1
+    nv = nvidia_smi()
+    is_nvidia = nv is not None and hwmon_dir("amdgpu") is None
+    nv_procs = _nvidia_proc_usage() if (is_nvidia and scan_gpu) else {}
     rows, ticks_now, gpu_ns_now, gpu_last_now = [], {}, {}, {}
     for pid in os.listdir("/proc"):
         if not pid.isdigit():
@@ -487,7 +563,17 @@ def procs(prev_ticks, prev_gpu_ns, prev_gpu_last, prev_ts, now, tick):
         prev = prev_ticks.get(pid)
         cpu = (utime + stime - prev) / clk / dt * 100 if prev is not None and dt else 0.0
         gpu_pct, vram_mib = 0.0, 0.0
-        if scan_gpu and rss_kb > 0:
+        if is_nvidia:
+            if scan_gpu:
+                info = nv_procs.get(int(pid))
+                if info is not None:
+                    gpu_pct = info.get("gpu_pct")
+                    vram_mib = info.get("vram_mib", 0.0)
+            else:
+                last = prev_gpu_last.get(pid)
+                if last is not None:
+                    gpu_pct, vram_mib = last
+        elif scan_gpu and rss_kb > 0:
             engines, vram_kbs = _proc_gpu(pid)
             # Engine values persist across non-scan ticks so the delta below
             # spans the whole inter-scan span; each entry is [ns, ts].
@@ -516,7 +602,7 @@ def procs(prev_ticks, prev_gpu_ns, prev_gpu_last, prev_ts, now, tick):
             "threads": threads,
             "user": user,
             "mem_mib": round(rss_kb / 1024, 1),
-            "gpu_pct": round(gpu_pct, 1),
+            "gpu_pct": None if gpu_pct is None else round(gpu_pct, 1),
             "vram_mib": round(vram_mib, 1),
             "cpu_pct": round(min(cpu, 1600.0), 1),
         })
@@ -563,7 +649,67 @@ def gpu_card():
     return None
 
 
+def gddr6_temps():
+    """VRAM and junction °C from the vram-temp helper, or None.
+
+    nvidia-smi's temperature.memory is HBM-only, so GeForce GDDR6X cards
+    expose nothing there. The privileged vram-temp helper reads the same
+    reverse-engineered sensor registers the gddr6 tool uses.
+    """
+    try:
+        out = subprocess.run(
+            ["/usr/bin/sudo", "-n", "/usr/local/bin/vram-temp", "--json"],
+            capture_output=True, text=True, timeout=2)
+        if out.returncode != 0 or not out.stdout.strip():
+            return None
+        doc = json.loads(out.stdout)
+        return doc if isinstance(doc, dict) else None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
 _nv_cache = {}
+
+def nvidia_fan_rpm():
+    """Maximum current fan RPM across the first NVIDIA GPU's fans, or None.
+
+    nvidia-smi only reports a percentage. NVML's nvmlDeviceGetFanSpeedRPM
+    (the newer struct-based call) returns RPM and works without root on the
+    driver that supports it.
+    """
+    try:
+        nv = ctypes.CDLL("libnvidia-ml.so.1")
+    except OSError:
+        return None
+    if not hasattr(nv, "nvmlDeviceGetFanSpeedRPM"):
+        return None
+
+    class FanInfo(ctypes.Structure):
+        _fields_ = [("version", ctypes.c_uint), ("fan", ctypes.c_uint),
+                    ("speed", ctypes.c_uint)]
+
+    if nv.nvmlInit_v2() != 0:
+        return None
+    try:
+        handle = ctypes.c_void_p()
+        if nv.nvmlDeviceGetHandleByIndex_v2(0, ctypes.byref(handle)) != 0:
+            return None
+        nv.nvmlDeviceGetNumFans.argtypes = [ctypes.c_void_p,
+                                            ctypes.POINTER(ctypes.c_uint)]
+        count = ctypes.c_uint(1)
+        if nv.nvmlDeviceGetNumFans(handle, ctypes.byref(count)) != 0:
+            return None
+        nv.nvmlDeviceGetFanSpeedRPM.argtypes = [ctypes.c_void_p,
+                                                ctypes.POINTER(FanInfo)]
+        version = ctypes.sizeof(FanInfo) | (1 << 24)
+        speeds = []
+        for fan in range(max(1, count.value)):
+            info = FanInfo(version=version, fan=fan, speed=0)
+            if nv.nvmlDeviceGetFanSpeedRPM(handle, ctypes.byref(info)) == 0:
+                speeds.append(int(info.speed))
+        return max(speeds) if speeds else None
+    finally:
+        nv.nvmlShutdown()
 
 def nvidia_smi():
     """GPU stats via nvidia-smi for NVIDIA cards; None when unavailable.
@@ -575,7 +721,8 @@ def nvidia_smi():
                 ["nvidia-smi",
                  "--query-gpu=name,utilization.gpu,power.draw,"
                  "temperature.gpu,clocks.sm,memory.used,memory.total,"
-                 "clocks.max.sm,clocks.mem,clocks.max.mem,temperature.memory",
+                 "clocks.max.sm,clocks.mem,clocks.max.mem,temperature.memory,"
+                 "fan.speed",
                  "--format=csv,noheader,nounits"],
                 capture_output=True, text=True, timeout=2)
             if out.returncode == 0 and out.stdout.strip():
@@ -599,9 +746,16 @@ def nvidia_smi():
                         "mclk_mhz": int(num(8)) if num(8) is not None else None,
                         "max_mclk_mhz": int(num(9)) if num(9) is not None else None,
                         "mem_temp_c": int(num(10)) if num(10) is not None else None,
+                        "fan_pct": int(num(11)) if num(11) is not None else None,
+                        "fan_rpm": nvidia_fan_rpm(),
                         "mem_used_gib": round(used / 1024, 1) if used is not None else None,
                         "mem_total_gib": round(total / 1024, 1) if total is not None else None,
                     }
+                    if row["mem_temp_c"] is None:
+                        extra = gddr6_temps()
+                        if extra:
+                            row["mem_temp_c"] = extra.get("vram_c")
+                            row["mem_junction_c"] = extra.get("junction_c")
         except (OSError, subprocess.SubprocessError):
             pass
         _nv_cache["row"] = row
@@ -687,7 +841,7 @@ def gpu():
         nv = nvidia_smi()
         if nv:
             for k in ("model", "sclk_mhz", "max_sclk_mhz", "temp_c",
-                      "busy_pct", "power_w"):
+                      "busy_pct", "power_w", "fan_pct", "fan_rpm"):
                 if nv.get(k) is not None:
                     row[k] = nv[k]
     return row
@@ -712,7 +866,7 @@ def vram():
     card = gpu_card()
     if not card:
         row = {"mclk_mhz": None, "max_mclk_mhz": None, "used_gib": None,
-               "total_gib": None, "temp_c": None}
+               "total_gib": None, "temp_c": None, "junction_c": None}
         nv = nvidia_smi()
         if nv:
             row["used_gib"] = nv.get("mem_used_gib")
@@ -720,6 +874,7 @@ def vram():
             row["mclk_mhz"] = nv.get("mclk_mhz")
             row["max_mclk_mhz"] = nv.get("max_mclk_mhz")
             row["temp_c"] = nv.get("mem_temp_c")
+            row["junction_c"] = nv.get("mem_junction_c")
         return row
     mclk_cur, mclk_max = dpm_states(os.path.join(card, "pp_dpm_mclk"))
     used = read_int(os.path.join(card, "mem_info_vram_used"))
@@ -1016,7 +1171,7 @@ def hwmon_sensors():
                 desc = label or base
                 name = f"{chip} {desc}"
                 short = f"{chip} {desc}"
-                category = CHIP_CATEGORY.get(chip, "Other")
+                category = CHIP_CATEGORY.get(chip, "Extra Sensors")
 
             maximum = 0
             if kind == "temp":
@@ -1072,6 +1227,12 @@ def build_sensors(cpu_usage_pct, cpu_power_w, cpu_freq_ghz, mem, gpu_row,
                           f"{mem['used_gib']:.1f}G/{mem['total_gib']:.1f}G",
                           frac=frac))
 
+    if mem.get("psi_some") is not None:
+        out.append(sensor("ram.psi", "Memory pressure %", "MemPSI", "Memory",
+                          "percent", mem["psi_some"],
+                          f"{mem['psi_some']:.1f}%", f"{mem['psi_some']:.1f}%",
+                          max_value=100))
+
     if gpu_row.get("busy_pct") is not None:
         out.append(sensor("gpu.busy", "GPU busy %", "GPU", "GPU", "percent",
                           gpu_row["busy_pct"], f"{gpu_row['busy_pct']}%",
@@ -1091,11 +1252,33 @@ def build_sensors(cpu_usage_pct, cpu_power_w, cpu_freq_ghz, mem, gpu_row,
                           gpu_row["temp_c"], f"{gpu_row['temp_c']}°",
                           f"{gpu_row['temp_c']}°C"))
 
+    # GPU fan (NVIDIA): prefer RPM from NVML. nvidia-smi only exposes a
+    # percentage, kept as a separate sensor for the bar.
+    if gpu_row.get("fan_rpm") is not None and hwmon_dir("amdgpu") is None:
+        rpm = int(gpu_row["fan_rpm"])
+        out.append(sensor("gpu.fan", "GPU fan RPM", "GPUFan", "GPU", "fan",
+                          rpm, f"{rpm}RPM", f"{rpm}RPM"))
+        if gpu_row.get("fan_pct") is not None:
+            pct = gpu_row["fan_pct"]
+            out.append(sensor("gpu.fan_pct", "GPU fan %", "GPUFan%", "GPU",
+                              "percent", pct, f"{pct}%", f"{pct}%",
+                              max_value=100))
+    elif gpu_row.get("fan_pct") is not None and hwmon_dir("amdgpu") is None:
+        pct = gpu_row["fan_pct"]
+        out.append(sensor("gpu.fan", "GPU fan %", "GPUFan", "GPU", "fan",
+                          pct, f"{pct}%", f"{pct}%", max_value=100))
+
     # Same for VRAM (memory) temp on NVIDIA cards.
     if vram_row.get("temp_c") is not None and hwmon_dir("amdgpu") is None:
         out.append(sensor("vram.temp", "VRAM temp °C", "VRAMTemp", "GPU", "temp",
                           vram_row["temp_c"], f"{vram_row['temp_c']}°",
                           f"{vram_row['temp_c']}°C"))
+
+    # Memory junction (hottest point) from the same helper, when available.
+    if vram_row.get("junction_c") is not None and hwmon_dir("amdgpu") is None:
+        out.append(sensor("vram.tj", "VRAM junction °C", "VRAMTj", "GPU", "temp",
+                          vram_row["junction_c"], f"{vram_row['junction_c']}°",
+                          f"{vram_row['junction_c']}°C"))
 
     if vram_row.get("used_gib") is not None:
         frac = (vram_row["used_gib"] / vram_row["total_gib"]
@@ -1204,9 +1387,24 @@ def build_defaults(sensors, disk_rows, wifi_iface, models):
 
     aq_temps = {1: "Temp 1", 2: "Temp 2", 3: "Temp 3", 4: "Temp 4"}
     aq_fans = {1: "Fan 1", 2: "Fan 2", 3: "Fan 3", 4: "Fan 4"}
+    # Without an Aquaero card, fill the Extra Sensors fan slots with the
+    # machine's other fans (motherboard headers first, GPU fan last) so the
+    # section shows real fans instead of four dashes.
+    has_aquaero_fans = any(f"hwmon.aquaero.fan{i}" in keys for i in range(1, 5))
+    other_fans = [s["key"] for s in sensors
+                  if s["kind"] == "fan"
+                  and not s["key"].startswith("hwmon.aquaero.")]
+    if "gpu.fan" in other_fans:
+        other_fans.remove("gpu.fan")
+        other_fans.append("gpu.fan")
     for i in range(1, 5):
         defaults[f"aq-temp-{i}"] = {"key": f"hwmon.aquaero.temp{i}", "name": aq_temps[i]}
-        defaults[f"aq-fan-{i}"] = {"key": f"hwmon.aquaero.fan{i}", "name": aq_fans[i]}
+        if has_aquaero_fans:
+            key, name = f"hwmon.aquaero.fan{i}", aq_fans[i]
+        else:
+            key = other_fans[i - 1] if i - 1 < len(other_fans) else ""
+            name = "GPU fan" if key == "gpu.fan" else aq_fans[i]
+        defaults[f"aq-fan-{i}"] = {"key": key, "name": name}
 
     if wifi_iface:
         defaults["wifi-down"] = {"key": f"net:{wifi_iface}:down", "name": ""}
@@ -1399,6 +1597,136 @@ def ai(prev, now):
     return row, {}
 
 
+def _agent_int(value):
+    try:
+        return max(0, int(float(value)))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
+def _agent_has_data(rec):
+    """Mirror the Agents panel's providerHasData filter."""
+    if not isinstance(rec, dict):
+        return False
+    return (_agent_int(rec.get("totalPrompts")) > 0
+            or _agent_int(rec.get("totalSessions")) > 0
+            or _agent_int(rec.get("activeDays")) > 0
+            or _agent_int(rec.get("todayPrompts")) > 0
+            or _agent_int(rec.get("todaySessions")) > 0
+            or bool(rec.get("limits"))
+            or bool(rec.get("balance"))
+            or bool(rec.get("spend"))
+            or (rec.get("ready") is True and bool(rec.get("tierLabel"))))
+
+
+def _agent_provider_settings():
+    path = os.path.join(
+        os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")),
+        "omarchy", "shell.json")
+    try:
+        with open(path) as f:
+            doc = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    layout = doc.get("bar", {}).get("layout", {}) if isinstance(doc, dict) else {}
+    if not isinstance(layout, dict):
+        return {}
+    for section in layout.values():
+        if not isinstance(section, list):
+            continue
+        for widget in section:
+            if isinstance(widget, dict) and widget.get("id") == "omarchy.agents":
+                providers = widget.get("providers")
+                return providers if isinstance(providers, dict) else {}
+    return {}
+
+
+def _agent_reset(raw):
+    if not raw:
+        return ""
+    try:
+        when = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+    except ValueError:
+        return ""
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    secs = (when - datetime.now(timezone.utc)).total_seconds()
+    if secs <= 0:
+        return ""
+    if secs < 3600:
+        return f"{max(1, int(secs / 60))}m"
+    if secs < 86400:
+        return f"{int(secs / 3600)}h"
+    days = int(secs / 86400)
+    hours = int((secs % 86400) / 3600)
+    return f"{days}d" if hours == 0 else f"{days}d {hours}h"
+
+
+def agents():
+    """Agent usage records written by the built-in omarchy.agents plugin.
+
+    Only the records (and that plugin's provider enable/disable settings) are
+    read; the collectors and sign-ins stay in the built-in plugin.
+    """
+    base = os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state"))
+    usage = os.path.join(base, "omarchy", "agents", "usage")
+    prefs = _agent_provider_settings()
+    out = []
+    for path in sorted(glob.glob(os.path.join(usage, "*.json"))):
+        try:
+            with open(path) as f:
+                rec = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if not _agent_has_data(rec):
+            continue
+        aid = str(rec.get("id") or os.path.basename(path)[:-5])
+        pref = prefs.get(aid)
+        if isinstance(pref, dict) and pref.get("enabled") is False:
+            continue
+        limits = []
+        for raw in rec.get("limits") or []:
+            if not isinstance(raw, dict):
+                continue
+            try:
+                pct = float(raw.get("percent"))
+            except (TypeError, ValueError):
+                continue
+            limits.append({
+                "label": str(raw.get("label") or ""),
+                "percent": max(0.0, min(1.0, pct)),
+                "reset": _agent_reset(raw.get("resetsAt")),
+            })
+        balance = rec.get("balance")
+        remaining = funded = None
+        if isinstance(balance, dict):
+            try:
+                remaining = max(0.0, float(balance.get("remaining")))
+            except (TypeError, ValueError):
+                remaining = None
+            try:
+                funded = max(0.0, float(balance.get("funded")))
+            except (TypeError, ValueError):
+                funded = None
+        out.append({
+            "id": aid,
+            "name": str(rec.get("name") or aid),
+            "tier": str(rec.get("tierLabel") or ""),
+            "ready": rec.get("ready") is True,
+            "status": str(rec.get("usageStatusText") or ""),
+            "stale": rec.get("limitsStale") is True,
+            "limits": limits,
+            "balance_remaining": remaining,
+            "balance_funded": funded,
+            "today_tokens": _agent_int(rec.get("todayTotalTokens")),
+            "today_prompts": _agent_int(rec.get("todayPrompts")),
+            "total_prompts": _agent_int(rec.get("totalPrompts")),
+        })
+    out.sort(key=lambda a: (0 if a["limits"] else 1, -a["today_tokens"],
+                            a["name"].lower()))
+    return out
+
+
 def settings_backup_path():
     # Deliberately NOT in the plugin's config dir: the shell watches that
     # directory and reloads the whole plugin on any file change there.
@@ -1478,6 +1806,7 @@ def main():
         "aquaero": aquaero(),
         "wifi": wifi_row,
         "ai": ai_row,
+        "agents": agents(),
         "procs": procs_rows,
         "uptime": uptime_short(),
     }

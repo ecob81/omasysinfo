@@ -1,0 +1,82 @@
+# Changelog
+
+All notable changes to omasysinfo are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+semantic versioning.
+
+## [Unreleased]
+
+## [1.3.0] - 2026-12-13
+
+### Added
+
+- NVIDIA GDDR6/GDDR6X VRAM temperature on Linux through an optional
+  `vram-temp` helper (`contrib/vram-temp/`). It reads the memory sensor
+  registers that `nvidia-smi`/NVML do not expose on GeForce cards and feeds
+  `vram.temp` plus a new `vram.tj` (junction) sensor.
+- Setup and background guide:
+  `docs/nvidia-gddr6x-vram-temperature.md`.
+- GPU fan speed: RPM from NVML (`nvmlDeviceGetFanSpeedRPM`), with the
+  `nvidia-smi` percentage kept as a separate GPU sensor and used as a fallback
+  where the RPM API is unavailable. Settings group it with the other GPU
+  sensors; the dashboard shows it in the Extra Sensors fan row. Without an
+  Aquaero card, the Extra Sensors fan slots show the machine's other fans
+  (motherboard headers, then the GPU fan) instead of four dashes.
+- Per-process GPU use on NVIDIA: VRAM from `nvidia-smi` and utilization from
+  `nvidia-smi pmon` when the driver exposes it. AMD keeps the DRM-fdinfo path;
+  when a driver has no number, the process tab shows `—` rather than a
+  misleading 0.
+- The AI section now falls back to the built-in `omarchy.agents` usage
+  records (plan, limit meters, reset times, today's tokens) when no local
+  llama-server is running. The agents plugin's provider switches are honored.
+  Only one agent is shown; the new **AI agent** setting in the Other tab
+  chooses it (Auto uses the first available). Agent rows share the WiFi
+  section's 4 px pitch, so the agent name lines up with the ESSID line and
+  each limit with the download/upload stats.
+
+### Changed
+
+- Choosing an agent in **AI agent** now shows that agent in the main window
+  even while a local llama-server is running; Auto keeps the local-first
+  behaviour.
+- RAM section: without a DIMM temperature sensor the freed half shows a
+  memory-pressure (PSI) graph, and the usage graph keeps half width. If PSI
+  is unavailable too, the usage graph spans the full width. When both a DIMM
+  sensor and PSI are present, a checkbox in the Window settings tab chooses
+  which right-hand graph is shown. PSI is also exposed as the **Memory
+  pressure %** sensor.
+- `vram.temp_c` now falls back to the helper when `nvidia-smi` returns `N/A`
+  for `temperature.memory` (the HBM-only field). Cards that already report it
+  are unaffected.
+- The VRAM dashboard section shows **Tj** when the junction sensor is
+  available, and **VRAM temp °C** can be selected for the bar's Value mode.
+- Settings pages: the two columns auto-balance by real content height (rows,
+  section headers, dividers and per-disk header rows), all tabs use a 20 px
+  row/control height, the Window tab aligns section names to the sensor/name
+  columns, and a 2 px inset divider with about 15 px of breathing room
+  separates sections. Sensor dropdowns are borderless in the Window tab (the
+  popup keeps the panel surface), and per-target description captions were
+  dropped. The settings lists are catalog-backed, so they no longer rebuild
+  on every sample and in-progress renames survive. Unmapped hwmon channels are
+  now categorised as **Extra Sensors**, so both the Sensors and Bar tabs use
+  that heading. The Window tab marks model/clock rows as **text only** and
+  gives empty selectors a **select sensor** placeholder.
+
+### Fixed
+
+- Dashboard graphs no longer flicker on each refresh: their canvases use the
+  cooperative renderer instead of immediate mode, which repainted in the
+  middle of the frame.
+- Disk-card graphs no longer flicker: the disk card model keeps its identity
+  between samples, so their canvases are not recreated every tick.
+- Usage bars keep their gradient anchored to the full track and clipped to
+  the fill, so a short bar stays green instead of fading through orange/red;
+  the red end only appears as the bar approaches full.
+
+### Security
+
+- The helper runs through a sudoers rule scoped to that single read-only
+  binary. It maps `/dev/mem`, which also needs the kernel parameter
+  `iomem=relaxed`; see the guide.
+
+Earlier releases are documented in the git history.
