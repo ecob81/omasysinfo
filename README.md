@@ -84,7 +84,9 @@ Settings persist in `shell.json` with a backup at
   `omarchy.agents` plugin: each agent's plan, limit meters, reset times, and
   today's tokens. The agents plugin's provider enable/disable switches are
   honored. Only one agent is shown; the **AI agent** setting in the Other tab
-  chooses it, with Auto using the first available.
+  chooses it — a chosen agent shows even while a local llama-server is
+  running, and Auto uses the local server first, then the first available
+  agent.
 - RAM section: without a DIMM temperature sensor the freed half shows memory
   pressure (PSI). When both a DIMM sensor and PSI are available, the Window
   settings tab has a checkbox to choose between the temperature and pressure
