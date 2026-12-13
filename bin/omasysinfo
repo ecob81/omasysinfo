@@ -1,0 +1,1398 @@
+#!/usr/bin/env python3
+"""omasysinfo — sample system metrics and print a single JSON document.
+
+Companion CLI for the Omasysinfo Omarchy shell bar plugin. Standard library
+only. Every metric degrades to null when its source is unavailable, so the
+panel renders whatever it can get.
+
+Rate metrics (CPU power, disk I/O, network) need two samples; the previous
+sample and its timestamp are kept in a small state file under
+$XDG_STATE_HOME/omasysinfo/.
+"""
+
+import glob
+import json
+import os
+import pwd
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+STATE_DIR = os.path.join(
+    os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")),
+    "omasysinfo",
+)
+STATE_FILE = os.path.join(STATE_DIR, "state.json")
+STALE_AFTER_S = 60.0
+
+# Filesystems that are not real storage; never shown as disks.
+PSEUDO_FS = {
+    "proc", "sysfs", "devtmpfs", "tmpfs", "devpts", "cgroup", "cgroup2",
+    "securityfs", "pstore", "bpf", "debugfs", "tracefs", "configfs",
+    "fusectl", "mqueue", "hugetlbfs", "autofs", "ramfs", "nsfs",
+    "overlay", "squashfs", "efivarfs", "binfmt_misc", "rpc_pipefs",
+}
+
+
+def mount_device(mount):
+    """Block device name as /proc/diskstats knows it, or None if unmounted."""
+    try:
+        with open("/proc/mounts") as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) >= 2 and parts[1] == mount:
+                    name = parts[0].removeprefix("/dev/")
+                    # /dev/mapper/foo is a symlink; diskstats uses the kernel
+                    # block name (e.g. dm-0).
+                    if "/" in name:
+                        return os.path.basename(os.path.realpath(f"/dev/{name}"))
+                    return name
+    except OSError:
+        pass
+    return None
+
+
+def disk_label(dev):
+    """Filesystem label for a kernel block name, from /dev/disk/by-label."""
+    if not dev:
+        return None
+    try:
+        real = os.path.realpath(f"/dev/{dev}")
+    except OSError:
+        return None
+    for path in sorted(glob.glob("/dev/disk/by-label/*")):
+        try:
+            if os.path.realpath(path) == real:
+                return os.path.basename(path)
+        except OSError:
+            continue
+    return None
+
+
+def _resolve_block_dev(dev):
+    """Follow device-mapper/md slaves to the underlying physical device."""
+    for _ in range(4):
+        slaves = glob.glob(f"/sys/block/{dev}/slaves/*")
+        if not slaves:
+            return dev
+        dev = os.path.basename(slaves[0])
+    return dev
+
+
+def disk_temp_c(dev):
+    """Disk temperature in °C via the NVMe controller's hwmon, or None."""
+    m = re.match(r"nvme(\d+)", _resolve_block_dev(dev) or "")
+    if not m:
+        return None
+    for link in glob.glob(f"/sys/class/nvme/nvme{m.group(1)}/hwmon*"):
+        v = read_int(os.path.join(link, "temp1_input"))
+        if v is not None:
+            return v // 1000
+    return None
+
+
+def discover_disks():
+    """(label, mount) for each real filesystem worth monitoring, root first.
+
+    Only root and removable/mnt mounts are listed (btrfs subvolumes such as
+    /home and /var share the root device, so they are collapsed to it).
+    """
+    out = []
+    seen_mounts = set()
+    seen_devices = set()
+    try:
+        lines = open("/proc/mounts").read().splitlines()
+    except OSError:
+        return out
+    for line in lines:
+        parts = line.split()
+        if len(parts) < 3:
+            continue
+        dev, mount, fstype = parts[0], parts[1].replace("\\040", " "), parts[2]
+        if fstype in PSEUDO_FS or not dev.startswith("/dev/") or mount in seen_mounts:
+            continue
+        if not (mount == "/" or mount.startswith("/run/media/")
+                or mount.startswith("/mnt/")):
+            continue
+        kernel = mount_device(mount)
+        if not kernel or kernel in seen_devices:
+            continue
+        label = disk_label(kernel) or kernel
+        seen_mounts.add(mount)
+        seen_devices.add(kernel)
+        out.append((label, mount, fstype))
+    out.sort(key=lambda item: (item[1] != "/", item[0].lower()))
+    return out
+
+
+def wifi_ifaces():
+    """Wireless interfaces present on this machine."""
+    out = []
+    for path in sorted(glob.glob("/sys/class/net/*")):
+        name = os.path.basename(path)
+        if os.path.isdir(os.path.join(path, "wireless")) \
+                or os.path.exists(os.path.join(path, "phy80211")):
+            out.append(name)
+    return out
+
+
+def aquaero_fan_max(channel):
+    """Max RPM for an Aquaero channel from hwmon, or 0 when the driver does
+    not report one (the panel then auto-scales the graph)."""
+    d = hwmon_dir("aquaero")
+    if not d:
+        return 0
+    return read_int(os.path.join(d, f"fan{channel}_max")) or 0
+RAPL_PATH = "/sys/class/powercap/intel-rapl:0/energy_uj"
+
+
+# ---------------------------------------------------------------- helpers
+
+def read_int(path):
+    try:
+        with open(path) as f:
+            return int(f.read().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def read_str(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return None
+
+
+def hwmon_dir(name):
+    for d in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
+        if read_str(os.path.join(d, "name")) == name:
+            return d
+    return None
+
+
+def delta_rate(prev_val, cur_val, prev_ts, now):
+    """Per-second change between two samples; None when unusable."""
+    if prev_val is None or cur_val is None or prev_ts is None:
+        return None
+    dt = now - prev_ts
+    if dt <= 0 or dt > STALE_AFTER_S:
+        return None
+    return (cur_val - prev_val) / dt
+
+
+def humanize(nbytes):
+    """Short unit form, e.g. 450G / 932G / 1T — same style as the widget."""
+    v = float(nbytes)
+    for unit in ("B", "K", "M", "G", "T", "P"):
+        if v < 1024 or unit == "P":
+            text = str(int(v)) if v >= 100 else f"{v:.1f}".rstrip("0").rstrip(".")
+            return text + unit
+        v /= 1024.0
+
+
+def load_state():
+    try:
+        with open(STATE_FILE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(state):
+    try:
+        os.makedirs(STATE_DIR, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=STATE_DIR)
+        with os.fdopen(fd, "w") as f:
+            json.dump(state, f)
+        os.replace(tmp, STATE_FILE)
+    except OSError:
+        pass  # rates simply stay null on the next run
+
+
+# ---------------------------------------------------------------- metrics
+
+def header():
+    version = None
+    for line in (read_str("/etc/os-release") or "").splitlines():
+        if line.startswith("VERSION_ID="):
+            version = line.split("=", 1)[1].strip().strip('"')
+            break
+    return {
+        "distro_version": version,
+        "kernel": read_str("/proc/sys/kernel/osrelease"),
+    }
+
+
+def cpu_name():
+    raw = None
+    try:
+        for line in open("/proc/cpuinfo"):
+            if line.startswith("model name"):
+                raw = line.split(":", 1)[1].strip()
+                break
+    except OSError:
+        pass
+    if not raw:
+        return "Unknown CPU"
+    s = re.sub(r"^AMD ", "", raw)
+    s = re.sub(r" \d+-Core Processor", "", s)
+    s = s.replace("Ryzen ", "Ryzen").replace(" ", "-")
+    return s
+
+
+def cpu_topology():
+    cpus = sorted(glob.glob("/sys/devices/system/cpu/cpu[0-9]*"))
+    threads = len(cpus)
+    cores = set()
+    for c in cpus:
+        phys = read_str(os.path.join(c, "topology/physical_package_id"))
+        core = read_str(os.path.join(c, "topology/core_id"))
+        if phys is not None and core is not None:
+            cores.add((phys, core))
+    return threads, (len(cores) or threads)
+
+
+def cpu_freq():
+    vals = []
+    for p in glob.glob("/sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq"):
+        v = read_int(p)
+        if v is not None:
+            vals.append(v)
+    avg = round(sum(vals) / len(vals) / 1e6, 2) if vals else None
+    mx = read_int("/sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq")
+    if mx is None:
+        mx = read_int("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq")
+    return avg, (round(mx / 1e6, 2) if mx else None)
+
+
+def cpu_usage(prev):
+    """All-core usage percent from a /proc/stat delta (second call on)."""
+    def sample():
+        try:
+            with open("/proc/stat") as f:
+                parts = f.readline().split()[1:]
+            vals = [int(p) for p in parts]
+            idle = vals[3] + (vals[4] if len(vals) > 4 else 0)
+            return sum(vals), idle
+        except (OSError, ValueError):
+            return None
+
+    cur = sample()
+    pct = None
+    if cur and prev:
+        dtotal = cur[0] - prev[0]
+        didle = cur[1] - prev[1]
+        if dtotal > 0:
+            pct = round(100.0 * (1.0 - didle / dtotal), 1)
+    return pct, cur
+
+
+def cpu_core_map():
+    """Map each online thread to a physical-core index (topology files)."""
+    threads = sorted(glob.glob("/sys/devices/system/cpu/cpu[0-9]*"))
+    phys = []
+    cmap = []
+    for c in threads:
+        p = read_str(os.path.join(c, "topology/physical_package_id"))
+        k = read_str(os.path.join(c, "topology/core_id"))
+        if p is None or k is None:
+            return None
+        key = (p, k)
+        if key not in phys:
+            phys.append(key)
+        cmap.append(phys.index(key))
+    return cmap
+
+
+def cpu_core_usage(prev, cmap):
+    """Per-physical-core usage percents from /proc/stat deltas (second call on).
+
+    Each physical core's reading is the mean of its threads' deltas."""
+    def sample():
+        try:
+            rows = {}
+            with open("/proc/stat") as f:
+                for line in f:
+                    if not line.startswith("cpu"):
+                        continue
+                    name, _, rest = line.partition(" ")
+                    vals = [int(p) for p in rest.split()]
+                    idle = vals[3] + (vals[4] if len(vals) > 4 else 0)
+                    rows[name] = [sum(vals), idle]
+            return rows
+        except (OSError, ValueError):
+            return None
+
+    cur = sample()
+    pcts = None
+    if cur and prev and cmap:
+        for t in range(len(cmap)):
+            n = "cpu" + str(t)
+            if n not in cur or n not in prev:
+                cur = None
+                break
+        if cur:
+            sums = [[0.0, 0] for _ in range(max(cmap) + 1)]
+            for t in range(len(cmap)):
+                n = "cpu" + str(t)
+                dtotal = cur[n][0] - prev[n][0]
+                didle = cur[n][1] - prev[n][1]
+                if dtotal > 0:
+                    sums[cmap[t]][0] += 100.0 * (1.0 - didle / dtotal)
+                    sums[cmap[t]][1] += 1
+            pcts = [round(s[0] / s[1], 1) if s[1] else None for s in sums]
+    return pcts, cur
+
+
+def rapl_energy_uj():
+    try:
+        out = subprocess.run(
+            ["sudo", "-n", "cat", RAPL_PATH],
+            capture_output=True, text=True, timeout=3,
+        )
+        if out.returncode == 0:
+            return int(out.stdout.strip())
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass
+    return None
+
+
+def cpu_power(prev_energy, prev_ts, now):
+    """Package power in watts from the RAPL energy counter (needs sudo)."""
+    energy = rapl_energy_uj()
+    r = delta_rate(prev_energy, energy, prev_ts, now)
+    watts = round(r / 1e6, 1) if r is not None else None
+    return watts, energy
+
+
+def _ram_temp_c():
+    """Max DIMM temperature (°C) from spd5118 SPD-hub hwmon devices, or None."""
+    temps = []
+    for d in glob.glob("/sys/class/hwmon/hwmon*"):
+        try:
+            if open(d + "/name").read().strip() != "spd5118":
+                continue
+            temps.append(int(open(d + "/temp1_input").read()) / 1000)
+        except OSError:
+            continue
+    return round(max(temps)) if temps else None
+
+
+def ram():
+    mi = {}
+    for line in open("/proc/meminfo"):
+        key, _, rest = line.partition(":")
+        mi[key.strip()] = int(rest.split()[0]) * 1024  # kB -> bytes
+    total_b = mi.get("MemTotal", 0)
+    used_b = total_b - mi.get("MemAvailable", 0)
+    swap_total_b = mi.get("SwapTotal", 0)
+    swap_used_b = swap_total_b - mi.get("SwapFree", 0)
+    gib = 1024 ** 3
+    return {
+        "spec": "DDR5-6000 MT/s · 2×16 GiB",
+        "used_gib": round(used_b / gib, 1),
+        "total_gib": round(total_b / gib, 1),
+        "swap_used_gib": round(swap_used_b / gib, 1),
+        "swap_total_gib": round(swap_total_b / gib, 1),
+        "ram_temp_c": _ram_temp_c(),
+    }
+
+
+def _proc_gpu(pid):
+    """(engine-ns total, vram kB) from a process's amdgpu fdinfo entries."""
+    engines = 0
+    vram_kb = {}
+    try:
+        entries = os.listdir("/proc/%s/fdinfo" % pid)
+    except OSError:
+        return 0, 0
+    for fd in entries:
+        client = None
+        try:
+            with open("/proc/%s/fdinfo/%s" % (pid, fd)) as f:
+                for line in f:
+                    if line.startswith(("drm-engine-gfx:", "drm-engine-compute:")):
+                        engines += int(line.split()[1])
+                    elif line.startswith("drm-client-id:"):
+                        client = line.split()[1]
+                    elif line.startswith("drm-memory-vram:") and client is not None:
+                        vram_kb[client] = max(vram_kb.get(client, 0), int(line.split()[1]))
+        except (OSError, ValueError):
+            continue
+    return engines, sum(vram_kb.values())
+
+
+def procs(prev_ticks, prev_gpu_ns, prev_gpu_last, prev_ts, now, tick):
+    """Per-process rows for the PROCESSES tab.
+
+    CPU % is a delta of /proc/<pid>/stat ticks against the previous sample;
+    GPU % and VRAM come from amdgpu drm counters read from fdinfo every
+    third tick (reading fds for every process is expensive). Returns
+    (rows, ticks_now, gpu_ns_now, gpu_last_now) — the three maps are kept in
+    state.json because each sample runs as a fresh process.
+    """
+    clk = os.sysconf("SC_CLK_TCK")
+    dt = max(now - prev_ts, 0.001) if prev_ts else None
+    scan_gpu = tick % 3 == 1
+    rows, ticks_now, gpu_ns_now, gpu_last_now = [], {}, {}, {}
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            with open("/proc/%s/stat" % pid) as f:
+                data = f.read()
+            name = data[data.find("(") + 1:data.rfind(")")]
+            fields = data[data.rfind(")") + 2:].split()
+            utime, stime = int(fields[11]), int(fields[12])
+        except (OSError, ValueError, IndexError):
+            continue
+        ticks_now[pid] = utime + stime
+        rss_kb, uid, threads = 0, 0, 0
+        try:
+            with open("/proc/%s/status" % pid) as f:
+                for line in f:
+                    if line.startswith("VmRSS:"):
+                        rss_kb = int(line.split()[1])
+                    elif line.startswith("Uid:"):
+                        uid = int(line.split()[1])
+                    elif line.startswith("Threads:"):
+                        threads = int(line.split()[1])
+        except OSError:
+            pass
+        command = name
+        try:
+            with open("/proc/%s/cmdline" % pid, "rb") as f:
+                parts = [p for p in f.read().split(b"\0") if p]
+            if parts:
+                args = [a.decode("utf-8", "replace") for a in parts[1:]
+                        if not a.startswith(b"/") and len(a) < 40][:3]
+                argv = [os.path.basename(parts[0].decode("utf-8", "replace"))] + args
+                command = " ".join(" ".join(argv).split())[:40]
+        except OSError:
+            pass
+        prev = prev_ticks.get(pid)
+        cpu = (utime + stime - prev) / clk / dt * 100 if prev is not None and dt else 0.0
+        gpu_pct, vram_mib = 0.0, 0.0
+        if scan_gpu and rss_kb > 0:
+            engines, vram_kbs = _proc_gpu(pid)
+            # Engine values persist across non-scan ticks so the delta below
+            # spans the whole inter-scan span; each entry is [ns, ts].
+            pprev = prev_gpu_ns.get(pid)
+            if isinstance(pprev, list) and len(pprev) == 2:
+                scan_dt = max(now - pprev[1], 0.001)
+                gpu_pct = min((engines - pprev[0]) / (scan_dt * 1e9) * 100,
+                              100.0)
+            gpu_ns_now[pid] = [engines, now]
+            vram_mib = vram_kbs / 1024
+        else:
+            last = prev_gpu_last.get(pid)
+            if last is not None:
+                gpu_pct, vram_mib = last
+            if pid in prev_gpu_ns:
+                gpu_ns_now[pid] = prev_gpu_ns[pid]
+        gpu_last_now[pid] = [gpu_pct, vram_mib]
+        try:
+            user = pwd.getpwuid(uid).pw_name
+        except KeyError:
+            user = str(uid)
+        rows.append({
+            "pid": int(pid),
+            "name": name,
+            "command": command,
+            "threads": threads,
+            "user": user,
+            "mem_mib": round(rss_kb / 1024, 1),
+            "gpu_pct": round(gpu_pct, 1),
+            "vram_mib": round(vram_mib, 1),
+            "cpu_pct": round(min(cpu, 1600.0), 1),
+        })
+    return rows, ticks_now, gpu_ns_now, gpu_last_now
+
+
+def dpm_states(path):
+    """(current_mhz, max_mhz) from an amdgpu pp_dpm_* file.
+
+    The current clock is the active numbered P-state ("1: 1614Mhz *"); while
+    fully idle only the "S:" spread-spectrum line is starred and its value
+    flits between 0 and ~100, so fall back to the lowest listed P-state.
+    Max is the highest numbered state in the table.
+    """
+    cur, mx, floor = None, 0, None
+    try:
+        for line in open(path):
+            m = re.match(r"(\d+):\s*(\d+)\s*[Mm]hz", line)
+            if not m:
+                continue
+            v = int(m.group(2))
+            mx = max(mx, v)
+            if floor is None:
+                floor = v
+            if cur is None and "*" in line:
+                cur = v
+    except OSError:
+        return None, None
+    return (cur or floor), (mx or None)
+
+
+def gpu_card():
+    """The drm device directory that actually has amdgpu counters."""
+    try:
+        entries = os.listdir("/sys/class/drm")
+    except OSError:
+        return None
+    for name in sorted(entries):
+        if not re.fullmatch(r"card[0-9]+", name):
+            continue
+        c = f"/sys/class/drm/{name}/device"
+        if os.path.exists(os.path.join(c, "gpu_busy_percent")):
+            return c
+    return None
+
+
+def _rsmi_market_names():
+    """GPU market names via librocm_smi64 — the same source btop uses.
+
+    Tries the same library candidates as btop; returns [] when ROCm SMI is
+    absent so callers can fall back to lspci.
+    """
+    import ctypes
+    lib = None
+    for cand in ("/opt/rocm/lib/librocm_smi64.so", "librocm_smi64.so",
+                 "librocm_smi64.so.5", "librocm_smi64.so.1.0",
+                 "librocm_smi64.so.6", "librocm_smi64.so.7"):
+        try:
+            lib = ctypes.CDLL(cand)
+            break
+        except OSError:
+            continue
+    if lib is None or not hasattr(lib, "rsmi_dev_market_name_get"):
+        return []
+    try:
+        if lib.rsmi_init() != 0:
+            return []
+        count = ctypes.c_uint32(0)
+        if lib.rsmi_num_monitor_devices(ctypes.byref(count)) != 0:
+            return []
+        names = []
+        for i in range(count.value):
+            buf = ctypes.create_string_buffer(128)
+            if lib.rsmi_dev_market_name_get(ctypes.c_uint32(i), buf, 128) == 0:
+                n = buf.value.decode("utf-8", "replace").strip()
+                if n:
+                    names.append(n)
+        return names
+    except Exception:
+        return []
+
+
+def gpu_model_name():
+    """GPU model name: ROCm market name (btop's source), else lspci."""
+    names = _rsmi_market_names()
+    if names:
+        return names[0]
+    try:
+        out = subprocess.run(
+            ["lspci", "-mm"], capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        return "GPU"
+    for line in out.splitlines():
+        if '"VGA compatible controller"' not in line and '"3D controller"' not in line:
+            continue
+        fields = re.findall(r'"([^"]*)"', line)
+        if len(fields) < 3:
+            continue
+        device = fields[2]
+        subdevice = fields[4] if len(fields) > 4 else ""
+        m = re.search(r"\[(.*)\]", subdevice)
+        return m.group(1) if m else device
+    return "GPU"
+
+
+def gpu():
+    d = hwmon_dir("amdgpu")
+    card = gpu_card()
+    sclk_cur, sclk_max = dpm_states(os.path.join(card, "pp_dpm_sclk")) if card else (None, None)
+    power_uw = read_int(os.path.join(d, "power1_average")) if d else None
+    temp = read_int(os.path.join(d, "temp1_input")) if d else None
+    return {
+        "model": gpu_model_name(),
+        "sclk_mhz": sclk_cur,
+        "max_sclk_mhz": sclk_max,
+        "temp_c": temp // 1000 if temp is not None else None,
+        "busy_pct": read_int(os.path.join(card, "gpu_busy_percent")) if card else None,
+        "power_w": round(power_uw / 1e6, 1) if power_uw is not None else None,
+    }
+
+
+def amdgpu_label_temp(label):
+    """mK reading of the amdgpu hwmon temp sensor with the given label, or None."""
+    d = hwmon_dir("amdgpu")
+    if not d:
+        return None
+    for f in glob.glob(os.path.join(d, "temp*_label")):
+        try:
+            lab = open(f).read().strip().lower()
+        except OSError:
+            continue
+        if lab == label:
+            return read_int(f[: -len("_label")] + "_input")
+    return None
+
+
+def vram():
+    card = gpu_card()
+    if not card:
+        return {"mclk_mhz": None, "max_mclk_mhz": None, "used_gib": None,
+                "total_gib": None, "temp_c": None}
+    mclk_cur, mclk_max = dpm_states(os.path.join(card, "pp_dpm_mclk"))
+    used = read_int(os.path.join(card, "mem_info_vram_used"))
+    total = read_int(os.path.join(card, "mem_info_vram_total"))
+    mem_t = amdgpu_label_temp("mem")
+    gib = 1024 ** 3
+    return {
+        "mclk_mhz": mclk_cur,
+        "max_mclk_mhz": mclk_max,
+        "used_gib": round(used / gib, 1) if used is not None else None,
+        "total_gib": round(total / gib, 1) if total is not None else None,
+        "temp_c": mem_t // 1000 if mem_t is not None else None,
+    }
+
+
+def disk_stats():
+    """{device: (read_sectors, write_sectors)} from /proc/diskstats."""
+    out = {}
+    try:
+        for line in open("/proc/diskstats"):
+            parts = line.split()
+            if len(parts) >= 10:
+                out[parts[2]] = (int(parts[5]), int(parts[9]))
+    except OSError:
+        pass
+    return out
+
+
+def disks(prev, prev_ts, now):
+    rows = []
+    for label, mount, fstype in discover_disks():
+        if not os.path.ismount(mount):
+            continue
+        dev = mount_device(mount)
+        st = os.statvfs(mount)
+        total_b = st.f_blocks * st.f_frsize
+        used_b = total_b - st.f_bfree * st.f_frsize
+        cur = disk_stats().get(dev)
+        read_mbs = write_mbs = None
+        if prev and dev in prev and cur:
+            r = delta_rate(prev[dev][0], cur[0], prev_ts, now)
+            w = delta_rate(prev[dev][1], cur[1], prev_ts, now)
+            if r is not None:
+                read_mbs = round(r * 512 / 1e6, 1)
+            if w is not None:
+                write_mbs = round(w * 512 / 1e6, 1)
+        rows.append({
+            "label": label,
+            "mount": mount,
+            "dev": dev,
+            "fstype": fstype,
+            "used": humanize(used_b),
+            "size": humanize(total_b),
+            "used_frac": round(used_b / total_b, 3) if total_b else None,
+            "read_mbs": read_mbs,
+            "write_mbs": write_mbs,
+            "temp_c": disk_temp_c(dev),
+        })
+    return rows
+
+
+def aquaero():
+    d = hwmon_dir("aquaero")
+    if not d:
+        return {"temps": [None] * 4, "fans": [None] * 4}
+    temps = [read_int(os.path.join(d, f"temp{i}_input")) for i in range(1, 5)]
+    fans = [read_int(os.path.join(d, f"fan{i}_input")) for i in range(1, 5)]
+    return {
+        "temps": [(t // 1000) if t is not None else None for t in temps],
+        "fans": fans,
+    }
+
+
+def wifi_essid():
+    try:
+        out = subprocess.run(
+            ["iwgetid", "-r"],
+            capture_output=True, text=True, timeout=2,
+        )
+        return out.stdout.strip() if out.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def wifi_ip(iface):
+    """IPv4 address of the interface (what Conky's ${addr} shows)."""
+    try:
+        import fcntl
+        import socket
+        import struct
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            packed = fcntl.ioctl(s.fileno(), 0x8915,  # SIOCGIFADDR
+                                  struct.pack("256s", iface[:15].encode()))
+        finally:
+            s.close()
+        return socket.inet_ntoa(packed[20:24])
+    except (OSError, ValueError):
+        return ""
+
+
+def wifi_link_pct(iface):
+    """Link quality as a percentage, like Conky's ${wireless_link_qual_perc}:
+    raw qual divided by the driver max (70 for iwlwifi)."""
+    qual = max_qual = None
+    try:
+        for line in open("/proc/net/wireless"):
+            name = line.split(":")[0].strip()
+            if name != iface:
+                continue
+            m = re.search(r"\[(\d+)/(\d+)\]", line)  # bracket form, e.g. [47/70]
+            if m:
+                qual, max_qual = int(m.group(1)), int(m.group(2))
+            else:
+                tokens = line.split()[1:]  # status, signal, noise, ...
+                if len(tokens) >= 2:
+                    qual = int(float(tokens[1]))
+    except (OSError, ValueError):
+        pass
+    if qual is None:
+        return None
+    if max_qual is None:
+        # No max in /proc; ask iwconfig for 'Link Quality=42/70'.
+        try:
+            out = subprocess.run(
+                ["iwconfig", iface], capture_output=True, text=True, timeout=2)
+            m = re.search(r"Link Quality=\d+/(\d+)", out.stdout)
+            if m:
+                max_qual = int(m.group(1))
+        except (OSError, subprocess.SubprocessError):
+            pass
+    if not max_qual or max_qual <= 0:
+        return qual
+    return max(0, min(100, round(qual * 100 / max_qual)))
+
+
+def net_counters(iface):
+    try:
+        for line in open("/proc/net/dev"):
+            name, _, rest = line.partition(":")
+            if name.strip() == iface:
+                vals = rest.split()
+                return (int(vals[0]), int(vals[8]))  # rx bytes, tx bytes
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def wifi(iface, prev, prev_ts, now, base, peak):
+    cur = net_counters(iface) if iface else None
+    down = delta_rate(prev and prev[0], cur and cur[0], prev_ts, now)
+    up = delta_rate(prev and prev[1], cur and cur[1], prev_ts, now)
+    # btop-style extras: cumulative totals since the first sample (re-baselined
+    # when the interface resets) and peak rates, both kept in state.
+    total_down = total_up = None
+    if cur:
+        if not base or base[0] > cur[0] or base[1] > cur[1]:
+            base = [cur[0], cur[1]]
+        total_down, total_up = cur[0] - base[0], cur[1] - base[1]
+    peak_down = max(peak[0], down or 0) if peak else (down or 0)
+    peak_up = max(peak[1], up or 0) if peak else (up or 0)
+    return {
+        "essid": wifi_essid() if iface else "",
+        "ip": wifi_ip(iface) if iface else "",
+        "link_pct": wifi_link_pct(iface) if iface else None,
+        "down_kibs": round(down / 1024, 1) if down is not None else None,
+        "up_kibs": round(up / 1024, 1) if up is not None else None,
+        "peak_down": netStr(round(peak_down / 1024, 1)) if peak_down else None,
+        "peak_up": netStr(round(peak_up / 1024, 1)) if peak_up else None,
+        "total_down": humanize(total_down) if total_down is not None else None,
+        "total_up": humanize(total_up) if total_up is not None else None,
+    }, [cur, base, [peak_down, peak_up]]
+
+
+def uptime_short():
+    try:
+        secs = int(float(open("/proc/uptime").read().split()[0]))
+    except (OSError, ValueError):
+        return None
+    d, r = divmod(secs, 86400)
+    h, r = divmod(r, 3600)
+    m = r // 60
+    if d:
+        return f"{d}d {h}h"
+    if h:
+        return f"{h}h {m}m"
+    return f"{m}m"
+
+
+# ---------------------------------------------------------------- sensors
+#
+# A flat catalogue of everything this machine can measure, so the settings
+# window can offer whatever exists instead of a hardcoded list. Each entry
+# carries a stable key, a default description, a short bar label, its current
+# value and two preformatted strings (bar = compact, text = dashboard).
+
+def sensor(key, name, short, category, kind, value, display, text,
+           frac=None, max_value=0):
+    return {
+        "key": key,
+        "name": name,
+        "short": short,
+        "category": category,
+        "kind": kind,
+        "value": value,
+        "display": display,
+        "text": text,
+        "frac": frac,
+        "max": max_value,
+    }
+
+
+CHIP_CATEGORY = {
+    "k10temp": "CPU", "coretemp": "CPU", "zenpower": "CPU",
+    "amdgpu": "GPU", "nouveau": "GPU", "i915": "GPU",
+    "nvme": "Disks",
+    "aquaero": "Extra Sensors",
+    "spd5118": "Memory",
+    "iwlwifi_1": "Network", "iwlwifi": "Network", "mt7921": "Network",
+    "it8792": "Motherboard", "it87": "Motherboard", "nct6798": "Motherboard",
+}
+
+# Hardware channels whose purpose is known; name, short label and category.
+HWMON_OVERRIDES = {
+    ("k10temp", "temp1"): ("CPU temp °C", "CPUTemp", "CPU"),
+    ("amdgpu", "temp1"): ("GPU temp °C", "GPUTemp", "GPU"),
+    ("amdgpu", "temp2"): ("amdgpu junction °C", "GPUjunct", "GPU"),
+    ("amdgpu", "temp3"): ("amdgpu mem °C", "GPUmem", "GPU"),
+    ("aquaero", "temp1"): ("Temp 1 °C", "Temp1", "Extra Sensors"),
+    ("aquaero", "temp2"): ("Temp 2 °C", "Temp2", "Extra Sensors"),
+    ("aquaero", "temp3"): ("Temp 3 °C", "Temp3", "Extra Sensors"),
+    ("aquaero", "temp4"): ("Temp 4 °C", "Temp4", "Extra Sensors"),
+    ("aquaero", "fan1"): ("Fan 1 RPM", "Fan1", "Extra Sensors"),
+    ("aquaero", "fan2"): ("Fan 2 RPM", "Fan2", "Extra Sensors"),
+    ("aquaero", "fan3"): ("Fan 3 RPM", "Fan3", "Extra Sensors"),
+    ("aquaero", "fan4"): ("Fan 4 RPM", "Fan4", "Extra Sensors"),
+}
+
+
+def hwmon_sensors():
+    """Every numeric channel exposed by /sys/class/hwmon."""
+    out = []
+    seen_chips = {}
+    for directory in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
+        chip = read_str(os.path.join(directory, "name")) or os.path.basename(directory)
+        seen_chips[chip] = seen_chips.get(chip, 0) + 1
+        suffix = "" if seen_chips[chip] == 1 else f"#{seen_chips[chip]}"
+        chip_key = chip + suffix
+        for path in sorted(glob.glob(os.path.join(directory, "*_input"))):
+            base = os.path.basename(path)[:-len("_input")]
+            m = re.fullmatch(r"([a-z]+)(\d+)", base)
+            if not m:
+                continue
+            kind, _ = m.group(1), m.group(2)
+            if kind not in ("temp", "fan", "power", "in", "curr"):
+                continue
+            raw = read_int(path)
+            if raw is None:
+                if kind != "power":
+                    continue
+                # Power channels often only expose an average.
+                raw = read_int(os.path.join(directory, base + "_average"))
+                if raw is None:
+                    continue
+            elif kind == "power":
+                avg = read_int(os.path.join(directory, base + "_average"))
+                if avg is not None:
+                    raw = avg
+
+            label = read_str(os.path.join(directory, base + "_label"))
+            override = HWMON_OVERRIDES.get((chip, base))
+            if override:
+                name, short, category = override
+            else:
+                desc = label or base
+                name = f"{chip} {desc}"
+                short = f"{chip} {desc}"
+                category = CHIP_CATEGORY.get(chip, "Other")
+
+            maximum = 0
+            if kind == "temp":
+                value = round(raw / 1000.0, 1)
+                display = f"{round(value)}°"
+                text = f"{round(value)}°C"
+            elif kind == "fan":
+                value = raw
+                display = str(raw)
+                text = f"{raw}RPM"
+                if chip == "aquaero" and base.startswith("fan"):
+                    maximum = aquaero_fan_max(int(base[3:]))
+                    if maximum:
+                        text = f"{raw}RPM ({round(raw * 100 / maximum)}%)"
+            elif kind == "power":
+                value = round(raw / 1e6, 1)
+                display = f"{value:.0f}W"
+                text = f"{value:.1f}W"
+            else:  # in / curr
+                value = round(raw / 1000.0, 2)
+                unit = "V" if kind == "in" else "A"
+                display = f"{value:.2f}{unit}"
+                text = f"{value:.2f}{unit}"
+
+            out.append(sensor(
+                f"hwmon.{chip_key}.{base}", name, short, category, kind,
+                value, display, text, max_value=maximum,
+            ))
+    return out
+
+
+def build_sensors(cpu_usage_pct, cpu_power_w, cpu_freq_ghz, mem, gpu_row,
+                  vram_row, disk_rows, wifi_row, wifi_iface):
+    out = []
+
+    if cpu_usage_pct is not None:
+        out.append(sensor("cpu.usage", "CPU usage %", "CPU", "CPU", "percent",
+                          cpu_usage_pct, f"{round(cpu_usage_pct)}%",
+                          f"{round(cpu_usage_pct)}%", max_value=100))
+    if cpu_power_w is not None:
+        out.append(sensor("cpu.power", "CPU power W", "CPUPwr", "CPU", "power",
+                          cpu_power_w, f"{cpu_power_w:.0f}W",
+                          f"{cpu_power_w:.1f}W"))
+    if cpu_freq_ghz is not None:
+        out.append(sensor("cpu.freq", "CPU frequency GHz", "CPUfreq", "CPU",
+                          "freq", cpu_freq_ghz, f"{cpu_freq_ghz:.1f}G",
+                          f"{cpu_freq_ghz:.2f}GHz"))
+
+    if mem.get("used_gib") is not None:
+        frac = mem["used_gib"] / mem["total_gib"] if mem.get("total_gib") else None
+        out.append(sensor("ram.used", "RAM used GiB", "RAM", "Memory", "memory",
+                          mem["used_gib"], f"{mem['used_gib']:.1f}G",
+                          f"{mem['used_gib']:.1f}G/{mem['total_gib']:.1f}G",
+                          frac=frac))
+
+    if gpu_row.get("busy_pct") is not None:
+        out.append(sensor("gpu.busy", "GPU busy %", "GPU", "GPU", "percent",
+                          gpu_row["busy_pct"], f"{gpu_row['busy_pct']}%",
+                          f"{gpu_row['busy_pct']}%", max_value=100))
+    if gpu_row.get("power_w") is not None:
+        out.append(sensor("gpu.power", "GPU power W", "GPUPwr", "GPU", "power",
+                          gpu_row["power_w"], f"{gpu_row['power_w']:.0f}W",
+                          f"{gpu_row['power_w']:.1f}W"))
+    if gpu_row.get("sclk_mhz") is not None:
+        out.append(sensor("gpu.sclk", "GPU clock MHz", "GPUclk", "GPU", "clock",
+                          gpu_row["sclk_mhz"], f"{gpu_row['sclk_mhz']}M",
+                          f"{gpu_row['sclk_mhz']}MHz"))
+
+    if vram_row.get("used_gib") is not None:
+        frac = (vram_row["used_gib"] / vram_row["total_gib"]
+                if vram_row.get("total_gib") else None)
+        out.append(sensor("vram.used", "VRAM used GiB", "VRAM", "GPU", "memory",
+                          vram_row["used_gib"], f"{vram_row['used_gib']:.1f}G",
+                          f"{vram_row['used_gib']:.1f}G/{vram_row['total_gib']:.1f}G",
+                          frac=frac))
+    if vram_row.get("mclk_mhz") is not None:
+        out.append(sensor("vram.mclk", "VRAM clock MHz", "VRAMclk", "GPU", "clock",
+                          vram_row["mclk_mhz"], f"{vram_row['mclk_mhz']}M",
+                          f"{vram_row['mclk_mhz']}MHz"))
+
+    for row in disk_rows:
+        base = f"disk:{row['mount']}"
+        used_pct = round(row["used_frac"] * 100) if row["used_frac"] is not None else None
+        used_sensor = sensor(base + ":used", f"{row['label']} used %", row["label"],
+                             "Disks", "percent", used_pct,
+                             "—" if used_pct is None else f"{used_pct}%",
+                             f"{row['used']}/{row['size']}",
+                             frac=row["used_frac"], max_value=100)
+        used_sensor["used_amt"] = row["used"]
+        used_sensor["total_amt"] = row["size"]
+        out.append(used_sensor)
+        for direction, key, name in (("read", "R", "read"), ("write", "W", "write")):
+            value = row.get(direction + "_mbs")
+            compact = "—" if value is None else netShort(value) + "M"
+            out.append(sensor(f"{base}:{direction}", f"{row['label']} {name} MB/s",
+                              f"{row['label']} {key}", "Disks", "rate", value,
+                              compact, f"{value:.1f}MB/s" if value is not None else "—"))
+
+    if wifi_iface:
+        net_base = f"net:{wifi_iface}"
+        down = wifi_row.get("down_kibs")
+        up = wifi_row.get("up_kibs")
+        out.append(sensor(net_base + ":down", "WiFi down KiB/s", "Net\u2193",
+                          "Network", "rate", down,
+                          "—" if down is None else netShort(down) + "K",
+                          netStr(down)))
+        out.append(sensor(net_base + ":up", "WiFi up KiB/s", "Net\u2191",
+                          "Network", "rate", up,
+                          "—" if up is None else netShort(up) + "K",
+                          netStr(up)))
+
+    out.extend(hwmon_sensors())
+    return out
+
+
+def netShort(kibs):
+    if kibs is None:
+        return "—"
+    return f"{kibs / 1024:.1f}" if kibs >= 1024 else f"{kibs:.0f}"
+
+
+def netStr(kibs):
+    if kibs is None:
+        return "—"
+    return f"{kibs / 1024:.1f}MiB/s" if kibs >= 1024 else f"{kibs:.0f}KiB/s"
+
+
+def build_defaults(sensors, disk_rows, wifi_iface, models):
+    keys = {s["key"]: s for s in sensors}
+
+    def pick(pred, preferred=()):
+        for key in preferred:
+            if key in keys:
+                return key
+        for s in sensors:
+            if pred(s):
+                return s["key"]
+        return ""
+
+    cpu_temp = pick(lambda s: s["category"] == "CPU" and s["kind"] == "temp",
+                    ("hwmon.k10temp.temp1", "hwmon.coretemp.temp1"))
+    gpu_temp = pick(lambda s: s["category"] == "GPU" and s["kind"] == "temp",
+                    ("hwmon.amdgpu.temp1",))
+
+    defaults = {
+        "cpu-model": {"key": "", "name": models.get("cpu", "")},
+        "gpu-model": {"key": "", "name": models.get("gpu", "")},
+        "cpu-usage": {"key": "cpu.usage", "name": "load"},
+        "cpu-temp": {"key": cpu_temp, "name": ""},
+        "cpu-power": {"key": "cpu.power", "name": "power"},
+        "ram-used": {"key": "ram.used", "name": "used"},
+        "gpu-busy": {"key": "gpu.busy", "name": "load"},
+        "gpu-temp": {"key": gpu_temp, "name": ""},
+        "gpu-power": {"key": "gpu.power", "name": "power"},
+        "vram-used": {"key": "vram.used", "name": "used"},
+        # VRAM temp from the amdgpu hwmon "mem" sensor (index varies per card);
+        # mclk is visibility-only like the model lines, with no sensor binding.
+        "vram-temp": {
+            "key": pick(lambda s: s["category"] == "GPU" and s["kind"] == "temp"
+                        and "mem" in s["name"].lower()),
+            "name": "",
+        },
+        # Junction (Tjmax) temp — VRAM summary line + orange graph overlay.
+        "vram-tj": {
+            "key": pick(lambda s: s["category"] == "GPU" and s["kind"] == "temp"
+                        and "junction" in s["name"].lower()),
+            "name": "",
+        },
+        "vram-mclk": {"key": "", "name": ""},
+    }
+
+    aq_temps = {1: "Temp 1", 2: "Temp 2", 3: "Temp 3", 4: "Temp 4"}
+    aq_fans = {1: "Fan 1", 2: "Fan 2", 3: "Fan 3", 4: "Fan 4"}
+    for i in range(1, 5):
+        defaults[f"aq-temp-{i}"] = {"key": f"hwmon.aquaero.temp{i}", "name": aq_temps[i]}
+        defaults[f"aq-fan-{i}"] = {"key": f"hwmon.aquaero.fan{i}", "name": aq_fans[i]}
+
+    if wifi_iface:
+        defaults["wifi-down"] = {"key": f"net:{wifi_iface}:down", "name": ""}
+        defaults["wifi-up"] = {"key": f"net:{wifi_iface}:up", "name": ""}
+        # Module temperature from the iwlwifi hwmon, if the driver exposes one.
+        defaults["wifi-temp"] = {
+            "key": pick(lambda s: s["category"] == "Network" and s["kind"] == "temp"),
+            "name": "",
+        }
+    else:
+        defaults["wifi-down"] = {"key": "", "name": ""}
+        defaults["wifi-up"] = {"key": "", "name": ""}
+        defaults["wifi-temp"] = {"key": "", "name": ""}
+
+    for row in disk_rows:
+        base = f"disk:{row['mount']}"
+        defaults[base + ":used"] = {"key": base + ":used", "name": row["label"]}
+        defaults[base + ":read"] = {"key": base + ":read", "name": ""}
+        defaults[base + ":write"] = {"key": base + ":write", "name": ""}
+
+    return defaults
+
+
+# ---------------------------------------------------------------- main
+
+def ai(prev, now):
+    """Local llama-server info: model name, VRAM, tok/s rates, context use.
+
+    The server is discovered by scanning /proc for a llama-server process;
+    its --host/--port come from the command line, so nothing is hardcoded.
+
+    Rates: this build's /metrics counters only move when a request
+    completes, so per-sample deltas read 0 while generating and spike on
+    finish. Instead: gen_tps is the average over the last completed
+    request (counter jump / busy duration minus the measured prompt phase,
+    from the slot's is_processing transition); prompt_tps is measured at
+    completion when the prompt spanned multiple samples (peak of the slots'
+    n_prompt_tokens_processed / its duration). Both are held between
+    updates and fall back to the lifetime mean. Requests queued behind
+    other work show as idle in /slots until they start, which is correct.
+    Returns (row, state_for_next_run).
+    """
+    row = {"running": False}
+    pid, args = None, []
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            with open("/proc/%s/cmdline" % d, "rb") as f:
+                raw = f.read()
+        except OSError:
+            continue
+        parts = [p.decode("utf-8", "replace") for p in raw.split(b"\0") if p]
+        if parts and "llama-server" in os.path.basename(parts[0]):
+            pid, args = int(d), parts
+            break
+    if pid is None:
+        return row, {}
+
+    def arg(flag, default=""):
+        for i, a in enumerate(args):
+            if a == flag and i + 1 < len(args):
+                return args[i + 1]
+        return default
+
+    model = os.path.basename(arg("--model"))
+    row.update(running=True, pid=pid,
+               model=re.sub(r"\.gguf$", "", model) if model else "")
+    _, vram_kb = _proc_gpu(pid)
+    row["vram_mib"] = vram_kb // 1024
+
+    # GPU kernel driver(s) from /sys (portable; "amdgpu", "nvidia", ...).
+    drivers = []
+    try:
+        cards = sorted(c for c in os.listdir("/sys/class/drm")
+                       if re.match(r"card[0-9]+$", c))
+    except OSError:
+        cards = []
+    for c in cards:
+        try:
+            drv = os.path.basename(os.readlink("/sys/class/drm/%s/device/driver" % c))
+        except OSError:
+            continue
+        if drv not in drivers:
+            drivers.append(drv)
+    row["driver"] = ",".join(drivers)
+
+    # Speculative decoding method from the command line (draft-mtp -> MTP).
+    spec = arg("--spec-type")
+    row["spec"] = spec[len("draft-"):].upper() if spec.startswith("draft-") \
+        else (spec.upper() if spec else "")
+
+    try:
+        base = "http://%s:%s" % (arg("--host", "127.0.0.1"), arg("--port", "8080"))
+        with urllib.request.urlopen(base + "/metrics", timeout=1.0) as r:
+            text = r.read().decode("utf-8", "replace")
+        metrics = {}
+        for line in text.splitlines():
+            if line.startswith("#") or " " not in line:
+                continue
+            name, _, val = line.rpartition(" ")
+            try:
+                metrics[name] = float(val)
+            except ValueError:
+                pass
+
+        gen_tok = metrics.get("llamacpp:tokens_predicted_total")
+        gen_mean = (gen_tok / metrics["llamacpp:tokens_predicted_seconds_total"]
+                    if metrics.get("llamacpp:tokens_predicted_seconds_total") and gen_tok else None)
+        pr_mean = (metrics["llamacpp:prompt_tokens_total"] / metrics["llamacpp:prompt_seconds_total"]
+                   if metrics.get("llamacpp:prompt_seconds_total") else None)
+
+        with urllib.request.urlopen(base + "/slots", timeout=1.0) as r:
+            slots = json.loads(r.read().decode("utf-8", "replace"))
+        is_proc = any(s.get("is_processing") for s in slots)
+        pr_now = sum(int(s.get("n_prompt_tokens_processed") or 0) for s in slots)
+
+        # Build number and quant from /props (portable; absent on older builds).
+        try:
+            with urllib.request.urlopen(base + "/props", timeout=1.0) as r:
+                props = json.loads(r.read().decode("utf-8", "replace"))
+            build_info = props.get("build_info") or ""
+            row["build"] = build_info.split("-")[0] if build_info else ""
+            row["quant"] = (props.get("model_ftype") or "").strip()
+        except (OSError, ValueError):
+            pass
+
+        prev = prev or {}
+        # Server restart resets the counters: drop held rates, use the means.
+        if prev.get("gen_tok") is not None and gen_tok is not None and gen_tok < prev["gen_tok"]:
+            prev = {}
+
+        gen_tps = prev.get("gen_tps")
+        pr_tps = prev.get("pr_tps")
+
+        # Prompt work: the slot counter moves live while prompt tokens are
+        # processed, holds during generation, resets to 0 on completion.
+        # Track the first/last sample that saw a move plus the peak; both
+        # rates are computed at completion, so a prompt that fits inside one
+        # sample interval (the common cached case) can't dilute either number.
+        pr_first = prev.get("pr_first")
+        pr_last = prev.get("pr_last")
+        pr_peak = prev.get("pr_peak")
+        if pr_now > (pr_peak or 0):
+            pr_peak = pr_now
+        if prev.get("pr_now") is not None and pr_now > prev["pr_now"]:
+            pr_first = pr_first if pr_first is not None else now
+            pr_last = now
+
+        # Request completion: the /metrics gen counter jumps.
+        busy_since = prev.get("busy_since")
+        if is_proc and busy_since is None:
+            busy_since = now
+        elif not is_proc and busy_since is not None \
+                and gen_tok is not None and prev.get("gen_tok") is not None:
+            dt = now - busy_since
+            dgen = gen_tok - prev["gen_tok"]
+            if 0 < dt <= 300 and dgen > 0:
+                # Prompt phase spanned multiple samples: measure it, and
+                # subtract it from the busy window (a long uncached prompt
+                # would otherwise dilute the gen rate).
+                prompt_dt = max(0.0, pr_last - pr_first) \
+                    if (pr_first is not None and pr_last is not None
+                        and pr_last > pr_first) else 0.0
+                if prompt_dt:
+                    pr_tps = pr_peak / (prompt_dt + max(0.0, now - prev.get("ts", now)))
+                gen_dt = dt - prompt_dt
+                if gen_dt > 1:
+                    gen_tps = dgen / gen_dt
+            busy_since = None
+            pr_first = pr_last = pr_peak = None
+
+        row.update(gen_tps=gen_tps if gen_tps is not None else gen_mean,
+                   prompt_tps=pr_tps if pr_tps is not None else pr_mean,
+                   slots_total=len(slots),
+                   slots_active=sum(1 for s in slots if s.get("is_processing")),
+                   ctx_used=sum(int(s.get("n_prompt_tokens") or 0) for s in slots),
+                   ctx_total=sum(int(s.get("n_ctx") or 0) for s in slots))
+
+        return row, {"ts": now, "gen_tok": gen_tok, "pr_now": pr_now,
+                     "busy_since": busy_since, "pr_first": pr_first,
+                     "pr_last": pr_last, "pr_peak": pr_peak,
+                     "gen_tps": gen_tps, "pr_tps": pr_tps}
+    except (OSError, ValueError):
+        pass  # API unreachable: keep the process-level fields only
+    return row, {}
+
+
+def settings_backup_path():
+    # Deliberately NOT in the plugin's config dir: the shell watches that
+    # directory and reloads the whole plugin on any file change there.
+    return os.path.join(STATE_DIR, "settings.json")
+
+
+def main():
+    args = sys.argv[1:]
+    if args and args[0] == "settings-save":
+        try:
+            doc = json.loads(args[1]) if len(args) > 1 else {}
+        except ValueError:
+            return 1
+        path = settings_backup_path()
+        os.makedirs(STATE_DIR, exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(doc, f, indent=2)
+        os.replace(tmp, path)
+        return 0
+    if args and args[0] == "settings-load":
+        try:
+            with open(settings_backup_path()) as f:
+                print(json.dumps(json.load(f)))
+        except (OSError, ValueError):
+            print("{}")
+        return 0
+
+    now = time.time()
+    state = load_state()
+    prev_ts = state.get("ts")
+    ifaces = wifi_ifaces()
+    iface = ifaces[0] if ifaces else ""
+
+    usage_pct, cpu_stat_now = cpu_usage(state.get("cpu_stat"))
+    core_pcts, cpu_cores_now = cpu_core_usage(state.get("cpu_cores"), cpu_core_map())
+    power_w, rapl_now = cpu_power(state.get("rapl"), prev_ts, now)
+    avg_freq, max_freq = cpu_freq()
+    threads, cores = cpu_topology()
+    disk_rows = disks(state.get("disks"), prev_ts, now)
+    # "net" state is [prev counters, baseline counters, peak rates]; older
+    # two-part states migrate by dropping the baseline and peaks.
+    net_state = state.get("net")
+    if not (isinstance(net_state, list) and len(net_state) == 3):
+        net_state = [net_state if isinstance(net_state, list) else None, None, None]
+    wifi_row, net_now = wifi(iface, net_state[0], prev_ts, now,
+                             net_state[1], net_state[2])
+    k10 = hwmon_dir("k10temp")
+    cpu_temp = read_int(os.path.join(k10, "temp1_input")) if k10 else None
+    mem = ram()
+    gpu_row = gpu()
+    vram_row = vram()
+    tick = int(state.get("tick", 0)) + 1
+    procs_rows, pt_now, pg_ns, pg_last = procs(
+        state.get("proc_ticks") or {}, state.get("proc_gpu_ns") or {},
+        state.get("proc_gpu_last") or {}, prev_ts, now, tick)
+    ai_row, ai_state = ai(state.get("ai"), now)
+
+    doc = {
+        "ts": now,
+        "header": header(),
+        "cpu": {
+            "name": cpu_name(),
+            "cores": cores,
+            "threads": threads,
+            "freq_ghz": avg_freq,
+            "max_freq_ghz": max_freq,
+            "temp_c": cpu_temp // 1000 if cpu_temp is not None else None,
+            "usage_pct": usage_pct,
+            "core_pct": core_pcts,
+            "power_w": power_w,
+        },
+        "ram": mem,
+        "gpu": gpu_row,
+        "vram": vram_row,
+        "disks": disk_rows,
+        "aquaero": aquaero(),
+        "wifi": wifi_row,
+        "ai": ai_row,
+        "procs": procs_rows,
+        "uptime": uptime_short(),
+    }
+    doc["sensors"] = build_sensors(usage_pct, power_w, avg_freq, mem, gpu_row,
+                                   vram_row, disk_rows, wifi_row, iface)
+    doc["defaults"] = build_defaults(
+        doc["sensors"], disk_rows, iface,
+        {"cpu": doc["cpu"]["name"], "gpu": gpu_row["model"]})
+
+    save_state({
+        "ts": now,
+        "cpu_stat": list(cpu_stat_now) if cpu_stat_now else None,
+        "cpu_cores": {k: list(v) for k, v in cpu_cores_now.items()} if cpu_cores_now else None,
+        "rapl": rapl_now,
+        "disks": {k: list(v) for k, v in disk_stats().items()},
+        "net": list(net_now) if net_now else None,
+        "tick": tick,
+        "proc_ticks": pt_now,
+        "proc_gpu_ns": pg_ns,
+        "proc_gpu_last": pg_last,
+        "ai": ai_state,
+    })
+
+    print(json.dumps(doc))
+
+
+if __name__ == "__main__":
+    main()

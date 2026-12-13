@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "id": "omasysinfo",
+  "name": "Omasysinfo",
+  "version": "0.1.0",
+  "author": "ecob",
+  "description": "Full system monitor for the bar: CPU, RAM, GPU, VRAM, disks, fan controller temps and fans, WiFi — a dashboard with live graphs. Bar shows a plain icon or any sensor's live value.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Sysinfo",
+    "description": "System monitor: icon or live sensor value in the bar, full dashboard panel with graphs",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "centerBegin",
+    "defaults": {
+      "barMode": "Icon",
+      "barSensors": [
+        "cpu.usage"
+      ],
+      "barLabels": true
+    },
+    "schema": [
+      {
+        "key": "barMode",
+        "type": "enum",
+        "label": "Bar display",
+        "options": [
+          "Value",
+          "Icon"
+        ],
+        "defaultValue": "Icon",
+        "description": "Show the selected sensors' live values in the bar, or a plain icon."
+      },
+      {
+        "key": "barSensors",
+        "type": "string[]",
+        "label": "Bar sensors",
+        "description": "Ordered sensor keys shown in the bar (Value mode). Edit via the cog settings popup."
+      },
+      {
+        "key": "barNames",
+        "type": "object",
+        "label": "Bar sensor names",
+        "description": "Per-sensor short labels shown in the bar. Edit via the cog settings popup."
+      },
+      {
+        "key": "barLabels",
+        "type": "bool",
+        "label": "Show sensor labels",
+        "defaultValue": true,
+        "description": "Prefix each bar value with its short description."
+      },
+      {
+        "key": "disabledSensors",
+        "type": "string[]",
+        "label": "Hidden sensors",
+        "description": "Raw sensors unchecked in the settings Sensors tab."
+      },
+      {
+        "key": "disabledWindowSections",
+        "type": "string[]",
+        "label": "Hidden dashboard sections",
+        "description": "Main-window sections unchecked in the settings Window tab."
+      },
+      {
+        "key": "disabledWindowTargets",
+        "type": "string[]",
+        "label": "Hidden dashboard targets",
+        "description": "Individual main-window readings unchecked in the settings Window tab."
+      },
+      {
+        "key": "disabledDisks",
+        "type": "string[]",
+        "label": "Hidden disks",
+        "description": "Mount points unchecked per-disk in the settings Window tab."
+      },
+      {
+        "key": "diskOrder",
+        "type": "string[]",
+        "label": "Disk order",
+        "description": "Ordered mount points for the main window. Edit via the arrows in the settings Window tab."
+      },
+      {
+        "key": "windowSectionNames",
+        "type": "object",
+        "label": "Dashboard section names",
+        "description": "Per-section title overrides for the main window. Edit via the cog settings popup."
+      },
+      {
+        "key": "windowBindings",
+        "type": "object",
+        "label": "Dashboard bindings",
+        "description": "Dashboard target -> sensor key overrides. Edit via the cog settings popup."
+      },
+      {
+        "key": "windowNames",
+        "type": "object",
+        "label": "Dashboard names",
+        "description": "Per-target dashboard labels. Edit via the cog settings popup."
+      },
+      {
+        "key": "stayOpen",
+        "type": "bool",
+        "label": "Stay open when clicking outside",
+        "defaultValue": false,
+        "description": "Keep the dashboard visible while working elsewhere; clicks outside it pass through. Escape or switching to another bar panel still closes it."
+      },
+      {
+        "key": "refreshRate",
+        "type": "int",
+        "label": "Refresh rate (seconds)",
+        "defaultValue": 2,
+        "description": "How often system values are read. 1-10 seconds. Edit via the Other settings tab."
+      },
+      {
+        "key": "graphRange",
+        "type": "int",
+        "label": "Graph range (minutes)",
+        "defaultValue": 1,
+        "description": "How much time the graph x-axis covers. 1-30 minutes; a new point is added on every refresh tick. Edit via the Other settings tab."
+      },
+      {
+        "key": "procsInMain",
+        "type": "bool",
+        "label": "Process list in main window",
+        "defaultValue": false,
+        "description": "Show the process list in the main window below the GPU/VRAM section instead of on a separate tab. Edit via the Other settings tab."
+      },
+      {
+        "key": "mainTab",
+        "type": "int",
+        "label": "Dashboard tab",
+        "defaultValue": 0,
+        "description": "Last selected dashboard tab (0 = system, 1 = processes). Remembered automatically; hidden when the process list is in the main window."
+      }
+    ]
+  }
+}
