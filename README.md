@@ -24,12 +24,17 @@ render wherever the theme font has them.
 
 ## Install
 
-Copy this folder into the plugin directory:
+With the Omarchy CLI:
+
+    omarchy plugin add https://github.com/ecob81/omasysinfo.git --enable
+
+Update later with `omarchy plugin update omasysinfo --yes` (the prompt is
+skipped without `--yes`).
+
+Or manually: copy this folder into the plugin directory, then restart the
+shell (or log out and back in):
 
     cp -r omasysinfo ~/.config/omarchy/plugins/
-
-Then restart the shell (or log out and back in). The widget appears in the
-bar; click it to open the dashboard.
 
 ## Files
 
