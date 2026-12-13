@@ -574,26 +574,31 @@ def nvidia_smi():
             out = subprocess.run(
                 ["nvidia-smi",
                  "--query-gpu=name,utilization.gpu,power.draw,"
-                 "temperature.gpu,clocks.sm,memory.used,memory.total",
+                 "temperature.gpu,clocks.sm,memory.used,memory.total,"
+                 "clocks.max.sm,clocks.mem,clocks.max.mem,temperature.memory",
                  "--format=csv,noheader,nounits"],
                 capture_output=True, text=True, timeout=2)
             if out.returncode == 0 and out.stdout.strip():
                 parts = [p.strip() for p in
                          out.stdout.strip().splitlines()[0].split(",")]
                 if len(parts) >= 7:
-                    def num(s):
+                    def num(i):
                         try:
-                            return float(s)
-                        except ValueError:
+                            return float(parts[i])
+                        except (ValueError, IndexError):
                             return None
-                    busy, power, temp, sclk = (num(parts[i]) for i in range(1, 5))
-                    used, total = num(parts[5]), num(parts[6])
+                    busy, power, temp, sclk = (num(i) for i in range(1, 5))
+                    used, total = num(5), num(6)
                     row = {
                         "model": parts[0],
                         "busy_pct": int(busy) if busy is not None else None,
                         "power_w": round(power, 1) if power is not None else None,
                         "temp_c": int(temp) if temp is not None else None,
                         "sclk_mhz": int(sclk) if sclk is not None else None,
+                        "max_sclk_mhz": int(num(7)) if num(7) is not None else None,
+                        "mclk_mhz": int(num(8)) if num(8) is not None else None,
+                        "max_mclk_mhz": int(num(9)) if num(9) is not None else None,
+                        "mem_temp_c": int(num(10)) if num(10) is not None else None,
                         "mem_used_gib": round(used / 1024, 1) if used is not None else None,
                         "mem_total_gib": round(total / 1024, 1) if total is not None else None,
                     }
@@ -681,7 +686,8 @@ def gpu():
     if row["busy_pct"] is None and row["temp_c"] is None:
         nv = nvidia_smi()
         if nv:
-            for k in ("model", "sclk_mhz", "temp_c", "busy_pct", "power_w"):
+            for k in ("model", "sclk_mhz", "max_sclk_mhz", "temp_c",
+                      "busy_pct", "power_w"):
                 if nv.get(k) is not None:
                     row[k] = nv[k]
     return row
@@ -711,6 +717,9 @@ def vram():
         if nv:
             row["used_gib"] = nv.get("mem_used_gib")
             row["total_gib"] = nv.get("mem_total_gib")
+            row["mclk_mhz"] = nv.get("mclk_mhz")
+            row["max_mclk_mhz"] = nv.get("max_mclk_mhz")
+            row["temp_c"] = nv.get("mem_temp_c")
         return row
     mclk_cur, mclk_max = dpm_states(os.path.join(card, "pp_dpm_mclk"))
     used = read_int(os.path.join(card, "mem_info_vram_used"))
@@ -784,15 +793,28 @@ def aquaero():
     }
 
 
-def wifi_essid():
+def wifi_essid(iface):
+    """Connected network name: iwgetid when present, else parse iw dev."""
     try:
         out = subprocess.run(
             ["iwgetid", "-r"],
             capture_output=True, text=True, timeout=2,
         )
-        return out.stdout.strip() if out.returncode == 0 else ""
+        if out.returncode == 0 and out.stdout.strip():
+            return out.stdout.strip()
     except (OSError, subprocess.SubprocessError):
-        return ""
+        pass
+    try:
+        out = subprocess.run(
+            ["iw", "dev", iface],
+            capture_output=True, text=True, timeout=2,
+        )
+        for line in out.stdout.splitlines():
+            if line.strip().startswith("ssid "):
+                return line.strip()[5:].strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return ""
 
 
 def wifi_ip(iface):
@@ -873,7 +895,7 @@ def wifi(iface, prev, prev_ts, now, base, peak):
     peak_down = max(peak[0], down or 0) if peak else (down or 0)
     peak_up = max(peak[1], up or 0) if peak else (up or 0)
     return {
-        "essid": wifi_essid() if iface else "",
+        "essid": wifi_essid(iface) if iface else "",
         "ip": wifi_ip(iface) if iface else "",
         "link_pct": wifi_link_pct(iface) if iface else None,
         "down_kibs": round(down / 1024, 1) if down is not None else None,
@@ -1063,6 +1085,12 @@ def build_sensors(cpu_usage_pct, cpu_power_w, cpu_freq_ghz, mem, gpu_row,
                           gpu_row["temp_c"], f"{gpu_row['temp_c']}°",
                           f"{gpu_row['temp_c']}°C"))
 
+    # Same for VRAM (memory) temp on NVIDIA cards.
+    if vram_row.get("temp_c") is not None and hwmon_dir("amdgpu") is None:
+        out.append(sensor("vram.temp", "VRAM temp °C", "VRAMTemp", "GPU", "temp",
+                          vram_row["temp_c"], f"{vram_row['temp_c']}°",
+                          f"{vram_row['temp_c']}°C"))
+
     if vram_row.get("used_gib") is not None:
         frac = (vram_row["used_gib"] / vram_row["total_gib"]
                 if vram_row.get("total_gib") else None)
@@ -1150,11 +1178,13 @@ def build_defaults(sensors, disk_rows, wifi_iface, models):
         "gpu-temp": {"key": gpu_temp, "name": ""},
         "gpu-power": {"key": "gpu.power", "name": "power"},
         "vram-used": {"key": "vram.used", "name": "used"},
-        # VRAM temp from the amdgpu hwmon "mem" sensor (index varies per card);
-        # mclk is visibility-only like the model lines, with no sensor binding.
+        # VRAM temp from the amdgpu hwmon "mem" sensor (index varies per card)
+        # or the synthetic vram.temp on NVIDIA; mclk is visibility-only like
+        # the model lines, with no sensor binding.
         "vram-temp": {
             "key": pick(lambda s: s["category"] == "GPU" and s["kind"] == "temp"
-                        and "mem" in s["name"].lower()),
+                        and ("mem" in s["name"].lower()
+                             or s["key"] == "vram.temp")),
             "name": "",
         },
         # Junction (Tjmax) temp — VRAM summary line + orange graph overlay.
@@ -1213,7 +1243,11 @@ def ai(prev, now):
     other work show as idle in /slots until they start, which is correct.
     Returns (row, state_for_next_run).
     """
-    row = {"running": False}
+    # Full key set even when not running so QML bindings never hit undefined.
+    row = {"running": False, "pid": None, "model": None, "vram_mib": None,
+           "driver": "", "spec": "", "build": "", "quant": "",
+           "gen_tps": None, "prompt_tps": None, "slots_total": 0,
+           "slots_active": 0, "ctx_used": 0, "ctx_total": 0}
     pid, args = None, []
     for d in os.listdir("/proc"):
         if not d.isdigit():

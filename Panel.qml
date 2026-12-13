@@ -295,6 +295,13 @@ Panel {
     }
     return false
   }
+  // The AI section only makes sense when a local llama-server is running;
+  // without one it would be rows of dashes, so hide it on machines that lack
+  // a server (and let the WiFi section take the freed half-width).
+  function aiPresent() {
+    var a = root.metrics ? root.metrics.ai : null
+    return !!(a && a.running)
+  }
   function targetField(target, field) {
     var s = root.sensorByKey(root.boundKey(target))
     return s && s[field] !== undefined ? s[field] : ""
@@ -669,8 +676,15 @@ Panel {
     if (root.procsInMain) h += procSec.implicitHeight + Style.space(14)
     if (root.aquaeroPresent()) h += extraSec.implicitHeight + Style.space(14)
     h += disksSec.implicitHeight + Style.space(14)
-    // WiFi and AI sit side by side: the row takes the taller of the two.
-    h += Math.max(wifiSec.implicitHeight, aiSec.implicitHeight) + Style.space(12)
+    // WiFi and AI sit side by side: the row takes the taller of the visible
+    // ones, and only exists when at least one is shown.
+    var wifiVis = root.windowSectionEnabled("WiFi")
+    var aiVis = root.windowSectionEnabled("AI") && root.aiPresent()
+    if (wifiVis || aiVis) {
+      var rowH = (wifiVis && aiVis) ? Math.max(wifiSec.implicitHeight, aiSec.implicitHeight)
+                 : (aiVis ? aiSec.implicitHeight : wifiSec.implicitHeight)
+      h += rowH + Style.space(12)
+    }
     return h
   }
 
@@ -1153,6 +1167,24 @@ Panel {
     height: 0
     x: barRow.width / 2 + panel.contentWidth / 2 + settingsPanel.gap
        + settingsPanel.contentWidth / 2
+  }
+
+  // TEMP height diagnostic (one-shot): logs real section heights so the
+  // 1080p cut-off can be fixed with measured numbers, not guesses. Remove
+  // once the layout is confirmed on both machines.
+  Timer {
+    interval: 6000; running: true; repeat: false
+    onTriggered: console.log("HEIGHTS tabBase=" + Math.round(root.tabBaseHeight)
+      + " avail=" + Math.round(panel.availableCardHeight)
+      + " header=" + Math.round(headerRow.implicitHeight)
+      + " tabs=" + Math.round(tabRow.implicitHeight)
+      + " cpu=" + Math.round(cpuSec.implicitHeight)
+      + " ram=" + Math.round(ramSec.implicitHeight)
+      + " gpu=" + Math.round(gpuSec.implicitHeight)
+      + " vram=" + Math.round(vramSec.implicitHeight)
+      + " disks=" + Math.round(disksSec.implicitHeight)
+      + " wifi=" + Math.round(wifiSec.implicitHeight)
+      + " ai=" + Math.round(aiSec.implicitHeight))
   }
 
   // ---- Popup panel -------------------------------------------------------
@@ -3484,7 +3516,8 @@ Panel {
           // ---------- WiFi ----------
           Rectangle {
             visible: root.mainTab === 0 && root.windowSectionEnabled("WiFi")
-            width: (parent.width - Style.space(8)) / 2
+            // Full width when the AI section is hidden (no server / disabled).
+            width: (root.windowSectionEnabled("AI") && root.aiPresent()) ? (parent.width - Style.space(8)) / 2 : parent.width
             color: "transparent"
             implicitHeight: wifiSec.implicitHeight + Style.space(12)
             Column {
@@ -3681,8 +3714,9 @@ Panel {
           // active slots. Values come from root.aiInfo (sampler); "—" when no
           // server is running.
           Rectangle {
-            visible: root.mainTab === 0 && root.windowSectionEnabled("AI")
-            width: (parent.width - Style.space(8)) / 2
+            visible: root.mainTab === 0 && root.windowSectionEnabled("AI") && root.aiPresent()
+            // Full width when the WiFi section is disabled.
+            width: root.windowSectionEnabled("WiFi") ? (parent.width - Style.space(8)) / 2 : parent.width
             color: "transparent"
             implicitHeight: aiSec.implicitHeight + Style.space(12)
 
