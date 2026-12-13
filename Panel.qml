@@ -674,8 +674,8 @@ Panel {
           + Math.max(cpuSec.implicitHeight, ramSec.implicitHeight) + Style.space(12) + Style.space(14)
           + Math.max(gpuSec.implicitHeight, vramSec.implicitHeight) + Style.space(12) + Style.space(14)
     if (root.procsInMain) h += procSec.implicitHeight + Style.space(14)
-    if (root.aquaeroPresent()) h += extraSec.implicitHeight + Style.space(14)
-    h += disksSec.implicitHeight + Style.space(14)
+    if (root.aquaeroPresent()) h += extraSec.implicitHeight + Style.space(12) + Style.space(14)
+    h += disksSec.implicitHeight + Style.space(12) + Style.space(14)
     // WiFi and AI sit side by side: the row takes the taller of the visible
     // ones, and only exists when at least one is shown.
     var wifiVis = root.windowSectionEnabled("WiFi")
