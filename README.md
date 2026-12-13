@@ -9,9 +9,10 @@ per-process GPU load and VRAM), WiFi stats and an AI-inference section.
 
 - Omarchy 4.x (tested on 4.0.0.alpha)
 - Python 3, standard library only — no pip packages
-- Optional hardware: AMD GPU (GPU/VRAM section), Aquaero card (Extra Sensors
-  section), WiFi interface. Sections without their hardware hide or show
-  dashes automatically; nothing breaks on machines that lack them.
+- Optional hardware: AMD or NVIDIA GPU (GPU/VRAM section), Aquaero card
+  (Extra Sensors section), WiFi interface. Sections without their hardware
+  hide or show dashes automatically; nothing breaks on machines that lack
+  them.
 
 Section icons are Nerd Font glyphs drawn with your theme's font, so they
 render wherever the theme font has them.
@@ -48,8 +49,10 @@ Settings persist in `shell.json` with a backup at
 
 ## Notes
 
-- GPU metrics use amdgpu hwmon/sysfs; per-process GPU load comes from the
-  kernel's DRM engine counters (fdinfo), which works for both Vulkan and ROCm.
+- GPU metrics work on AMD (amdgpu sysfs) and NVIDIA (nvidia-smi); the panel
+  falls back automatically. Per-process GPU load comes from the kernel's DRM
+  engine counters (fdinfo), which works for all drivers including Vulkan and
+  ROCm.
 - The WiFi section reports the first wireless interface it finds.
 - The sampler degrades gracefully: any missing sensor becomes null in the JSON
   and the panel shows a dash — one absent sensor never breaks the document.
