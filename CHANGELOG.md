@@ -2,11 +2,10 @@
 
 All notable changes to omasysinfo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
-semantic versioning.
+semantic versioning. The plugin is pre-release: development builds carry an
+`-alpha.N` suffix (e.g. `1.4.0-alpha.1`) until an official release is cut.
 
 ## [Unreleased]
-
-## [1.3.0] - 2026-12-13
 
 ### Added
 

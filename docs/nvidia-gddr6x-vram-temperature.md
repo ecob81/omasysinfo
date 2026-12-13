@@ -158,9 +158,8 @@ may be `null` if that sensor is unreadable right now.
 
 ### 4. Patch the sampler
 
-**Already included since v1.3.0** — if you install the plugin from git there
-is nothing to patch. The diff below is kept for reference and for anyone
-still on v1.2.0. It adds one helper function and three small changes.
+**Already included in current builds** — if you install the plugin from git
+there is nothing to patch. The diff below is kept for reference.
 
 ```diff
 --- a/bin/omasysinfo
