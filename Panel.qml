@@ -1169,15 +1169,15 @@ Panel {
        + settingsPanel.contentWidth / 2
   }
 
-  // TEMP height diagnostic (one-shot): logs real section heights so the
-  // 1080p cut-off can be fixed with measured numbers, not guesses. Remove
-  // once the layout is confirmed on both machines.
+  // TEMP height diagnostic (one-shot on first open): logs real section
+  // heights so the 1080p cut-off can be fixed with measured numbers, not
+  // guesses. Remove once the layout is confirmed on both machines.
   Timer {
-    interval: 6000; running: true; repeat: false
+    id: heightProbe
+    interval: 1500; repeat: false
     onTriggered: console.log("HEIGHTS tabBase=" + Math.round(root.tabBaseHeight)
       + " avail=" + Math.round(panel.availableCardHeight)
-      + " header=" + Math.round(headerRow.implicitHeight)
-      + " tabs=" + Math.round(tabRow.implicitHeight)
+      + " contentH=" + Math.round(panel.contentHeight)
       + " cpu=" + Math.round(cpuSec.implicitHeight)
       + " ram=" + Math.round(ramSec.implicitHeight)
       + " gpu=" + Math.round(gpuSec.implicitHeight)
@@ -1190,6 +1190,7 @@ Panel {
   // ---- Popup panel -------------------------------------------------------
   KeyboardPanel {
     id: panel
+    onOpenChanged: { if (open) heightProbe.start() }
     anchorItem: barRow
     owner: root
     bar: root.bar

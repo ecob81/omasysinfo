@@ -805,13 +805,19 @@ def wifi_essid(iface):
     except (OSError, subprocess.SubprocessError):
         pass
     try:
+        # Plain "iw dev" — "iw dev <name>" is rejected by some iw versions.
         out = subprocess.run(
-            ["iw", "dev", iface],
+            ["iw", "dev"],
             capture_output=True, text=True, timeout=2,
         )
+        in_block = False
         for line in out.stdout.splitlines():
-            if line.strip().startswith("ssid "):
-                return line.strip()[5:].strip()
+            s = line.strip()
+            if s.startswith("Interface "):
+                in_block = (s == "Interface " + iface)
+                continue
+            if in_block and s.startswith("ssid "):
+                return s[5:].strip()
     except (OSError, subprocess.SubprocessError):
         pass
     return ""
