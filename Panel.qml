@@ -1176,6 +1176,7 @@ Panel {
     id: heightProbe
     interval: 1500; repeat: false
     onTriggered: console.log("HEIGHTS tabBase=" + Math.round(root.tabBaseHeight)
+      + " col=" + Math.round(column.implicitHeight)
       + " avail=" + Math.round(panel.availableCardHeight)
       + " contentH=" + Math.round(panel.contentHeight)
       + " cpu=" + Math.round(cpuSec.implicitHeight)
