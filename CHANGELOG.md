@@ -9,6 +9,11 @@ semantic versioning. The plugin is pre-release: development builds carry an
 
 ### Added
 
+- Process table keyboard navigation and kill: arrow keys move the row
+  selection, `t` or Delete sends SIGTERM and `K` sends SIGKILL to the
+  selected process; right-clicking a row offers both in a menu. The
+  selection is pinned to the process's PID, so it follows the process
+  through re-sorts and clears when the process exits.
 - NVIDIA GDDR6/GDDR6X VRAM temperature on Linux through an optional
   `vram-temp` helper (`contrib/vram-temp/`). It reads the memory sensor
   registers that `nvidia-smi`/NVML do not expose on GeForce cards and feeds

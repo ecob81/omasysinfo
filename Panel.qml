@@ -827,6 +827,46 @@ Panel {
   property var procRows: []
   function refreshProcRows() {
     root.procRows = root.procSort()
+    // Selection is pinned to a PID, not an index: the table re-sorts every
+    // tick, so an index would silently point at a different process by the
+    // time a key lands. Re-resolve the index from the stored PID; clear the
+    // selection if that process has left the table.
+    if (root.procSelectedPid >= 0) {
+      var i = -1
+      for (var j = 0; j < root.procRows.length; ++j)
+        if (root.procRows[j].pid === root.procSelectedPid) { i = j; break }
+      if (i >= 0) root.procSelected = i
+      else { root.procSelected = -1; root.procSelectedPid = -1 }
+    } else if (root.procSelected >= root.procRows.length)
+      root.procSelected = root.procRows.length - 1
+  }
+  // Selection in the process table: an index into procRows, -1 when nothing
+  // is selected. Arrow keys move it; t sends SIGTERM, K sends SIGKILL
+  // (Delete/x also sends SIGTERM); right-clicking a row offers both.
+  property int procSelected: -1
+  // PID of the selected process; keeps the selection on the same process
+  // across re-sorts and table refreshes (see refreshProcRows).
+  property int procSelectedPid: -1
+  property string procStatus: ""
+  function procMove(dy) {
+    var n = root.procRows.length
+    if (n === 0) return
+    var i = root.procSelected + dy
+    if (i < 0) i = 0
+    else if (i > n - 1) i = n - 1
+    root.procSelected = i
+    root.procSelectedPid = root.procRows[i].pid
+  }
+  function procKillRow(i, sig, name) {
+    if (i < 0 || i >= root.procRows.length) return
+    var pid = root.procRows[i].pid
+    killProc.exec(["/bin/kill", sig, String(pid)])
+    root.procStatus = "Sending " + name + " to " + pid + "…"
+  }
+  // Tab cycles the two main tabs (the key catcher's tabRequested target).
+  function switchPanel(direction) {
+    if (root.procsInMain) return
+    root.persistSettings({ mainTab: root.mainTab === 0 ? 1 : 0 })
   }
   // Fallback table width for small screens (the outer flicker scrolls
   // horizontally when the window is narrower than this). At normal size the
@@ -1306,6 +1346,33 @@ Panel {
        + settingsPanel.contentWidth / 2
   }
 
+  // One-shot /bin/kill for the process table's t/K keys and right-click
+  // menu; it exits in milliseconds, so one shared instance is enough.
+  Process {
+    id: killProc
+    onExited: function(code) {
+      if (code !== 0) root.procStatus = "Could not signal the process"
+      else root.procStatusTimer.restart()
+    }
+  }
+  Timer {
+    id: procStatusTimer
+    interval: 3000
+    onTriggered: root.procStatus = ""
+  }
+  Controls.Menu {
+    id: procMenu
+    x: 0; y: 0
+    Controls.MenuItem {
+      text: "Terminate (t)"
+      onTriggered: root.procKillRow(root.procSelected, "TERM", "SIGTERM")
+    }
+    Controls.MenuItem {
+      text: "Kill (K)"
+      onTriggered: root.procKillRow(root.procSelected, "KILL", "SIGKILL")
+    }
+  }
+
   // ---- Popup panel -------------------------------------------------------
   KeyboardPanel {
     id: panel
@@ -1335,6 +1402,17 @@ Panel {
         Qt.callLater(function() { root.closingIntentionally = false })
       }
       onTabRequested: function(direction) { root.switchPanel(direction) }
+      onMoveRequested: function(dx, dy) {
+        if (procSec.visible && dy !== 0) root.procMove(dy)
+      }
+      onDeleteRequested: {
+        if (procSec.visible) root.procKillRow(root.procSelected, "TERM", "SIGTERM")
+      }
+      onTextKey: function(t, mods) {
+        if (!procSec.visible) return
+        if (t === "t") root.procKillRow(root.procSelected, "TERM", "SIGTERM")
+        else if (t === "K") root.procKillRow(root.procSelected, "KILL", "SIGKILL")
+      }
 
       Flickable {
         id: flicker
@@ -2527,9 +2605,23 @@ Panel {
                 font.pixelSize: Style.font.subtitle
                 font.bold: true
               }
+              // Transient kill feedback ("Sending SIGTERM to 1234…"), shown
+              // for a few seconds after t/K/Delete or the right-click menu.
+              Text {
+                id: procStatusText
+                textFormat: Text.PlainText
+                visible: root.procStatus !== ""
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.procStatus
+                color: Commons.Color.muted
+                font.family: root.bar.fontFamily
+                font.pixelSize: Style.font.bodySmall
+              }
               // Section rule: a line from after the title to the right edge.
               Rectangle {
-                width: Math.max(0, parent.width - procTitleText.implicitWidth - Style.space(8))
+                width: Math.max(0, parent.width - procTitleText.implicitWidth
+                       - (procStatusText.visible ? procStatusText.implicitWidth + Style.space(4) : 0)
+                       - Style.space(8))
                 height: 2
                 anchors.verticalCenter: parent.verticalCenter
                 color: root.palRule
@@ -2568,6 +2660,7 @@ Panel {
                 width: 36
                 spacing: Style.space(8)
                 Text {
+                  id: pidHeader
                   textFormat: Text.PlainText
                   width: parent.width
                   text: "PID" + (root.procSortKey === "pid"
@@ -3104,8 +3197,48 @@ Panel {
               }
 
               }
+
+            // Selection band behind the active row. The table is
+            // column-based, so one full-width band beats eight per-cell
+            // backgrounds; the geometry is exact by construction (header
+            // height + 8px gap, then 16px rows at 6px pitch). Sibling of the
+            // table Row inside the Flickable — anchored children break a Row's
+            // layout ("Row will not function"), which blanked the whole table.
+            Rectangle {
+              id: procSelHi
+              z: -1
+              anchors.left: procTable.left
+              anchors.right: procTable.right
+              height: Style.space(16)
+              visible: root.procSelected >= 0 && root.procRows.length > 0
+              y: pidHeader.implicitHeight + Style.space(8)
+                 + root.procSelected * (Style.space(16) + Style.space(6))
+              radius: 3
+              color: "#2e7aa2f7"
+            }
+
+            // Right-click a row for the kill menu. Left-button events are
+            // passed through so column flicks and header clicks work.
+            MouseArea {
+              id: procMouse
+              anchors.fill: procTable
+              z: 1
+              onPressed: {
+                if (mouse.button !== Qt.RightButton) { event.accepted = false; return }
+                var rowTop = pidHeader.implicitHeight + Style.space(8)
+                var i = Math.floor((mouse.y - rowTop) / (Style.space(16) + Style.space(6)))
+                if (i >= 0 && i < root.procRows.length) {
+                  root.procSelected = i
+                  root.procSelectedPid = root.procRows[i].pid
+                  var p = procMouse.mapToItem(root, mouse.x, mouse.y)
+                  procMenu.x = p.x
+                  procMenu.y = p.y + 4
+                  procMenu.popup()
+                }
+              }
             }
             }
+          }
           }
 
           // ---------- Extra Sensors ----------
