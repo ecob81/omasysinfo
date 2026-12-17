@@ -509,14 +509,15 @@ def _nvidia_proc_usage():
     return out
 
 
-def procs(prev_ticks, prev_gpu_ns, prev_gpu_last, prev_ts, now, tick):
+def procs(prev_ticks, prev_gpu_ns, prev_gpu_last, prev_io, prev_ts, now, tick):
     """Per-process rows for the PROCESSES tab.
 
     CPU % is a delta of /proc/<pid>/stat ticks against the previous sample;
     GPU % and VRAM come from amdgpu drm counters read from fdinfo every
-    third tick (reading fds for every process is expensive). Returns
-    (rows, ticks_now, gpu_ns_now, gpu_last_now) — the three maps are kept in
-    state.json because each sample runs as a fresh process.
+    third tick (reading fds for every process is expensive); disk read/write
+    rates are deltas of /proc/<pid>/io bytes. Returns (rows, ticks_now,
+    gpu_ns_now, gpu_last_now, io_now) — the maps are kept in state.json
+    because each sample runs as a fresh process.
     """
     clk = os.sysconf("SC_CLK_TCK")
     dt = max(now - prev_ts, 0.001) if prev_ts else None
@@ -524,7 +525,7 @@ def procs(prev_ticks, prev_gpu_ns, prev_gpu_last, prev_ts, now, tick):
     nv = nvidia_smi()
     is_nvidia = nv is not None and hwmon_dir("amdgpu") is None
     nv_procs = _nvidia_proc_usage() if (is_nvidia and scan_gpu) else {}
-    rows, ticks_now, gpu_ns_now, gpu_last_now = [], {}, {}, {}
+    rows, ticks_now, gpu_ns_now, gpu_last_now, io_now = [], {}, {}, {}, {}
     for pid in os.listdir("/proc"):
         if not pid.isdigit():
             continue
@@ -559,6 +560,21 @@ def procs(prev_ticks, prev_gpu_ns, prev_gpu_last, prev_ts, now, tick):
                 argv = [os.path.basename(parts[0].decode("utf-8", "replace"))] + args
                 command = " ".join(" ".join(argv).split())[:40]
         except OSError:
+            pass
+        read_bps, write_bps = 0.0, 0.0
+        try:
+            io = {}
+            with open("/proc/%s/io" % pid) as f:
+                for line in f:
+                    k, _, v = line.partition(":")
+                    if k in ("read_bytes", "write_bytes"):
+                        io[k] = int(v)
+            pio = prev_io.get(pid)
+            if isinstance(pio, list) and len(pio) == 3 and dt:
+                read_bps = max(io.get("read_bytes", 0) - pio[0], 0) / dt
+                write_bps = max(io.get("write_bytes", 0) - pio[1], 0) / dt
+            io_now[pid] = [io.get("read_bytes", 0), io.get("write_bytes", 0), now]
+        except (OSError, ValueError):
             pass
         prev = prev_ticks.get(pid)
         cpu = (utime + stime - prev) / clk / dt * 100 if prev is not None and dt else 0.0
@@ -605,8 +621,11 @@ def procs(prev_ticks, prev_gpu_ns, prev_gpu_last, prev_ts, now, tick):
             "gpu_pct": None if gpu_pct is None else round(gpu_pct, 1),
             "vram_mib": round(vram_mib, 1),
             "cpu_pct": round(min(cpu, 1600.0), 1),
+            "read_bps": round(read_bps),
+            "write_bps": round(write_bps),
+            "io_bps": round(read_bps + write_bps),
         })
-    return rows, ticks_now, gpu_ns_now, gpu_last_now
+    return rows, ticks_now, gpu_ns_now, gpu_last_now, io_now
 
 
 def dpm_states(path):
@@ -1129,7 +1148,7 @@ HWMON_OVERRIDES = {
     ("aquaero", "fan1"): ("Fan 1 RPM", "Fan1", "Extra Sensors"),
     ("aquaero", "fan2"): ("Fan 2 RPM", "Fan2", "Extra Sensors"),
     ("aquaero", "fan3"): ("Fan 3 RPM", "Fan3", "Extra Sensors"),
-    ("aquaero", "fan4"): ("Fan 4 RPM", "Fan4", "Extra Sensors"),
+    ("aquaero", "fan4"): ("Fan 4 RPM", "Fan4", "GPU"),
 }
 
 
@@ -1754,6 +1773,46 @@ def main():
         except (OSError, ValueError):
             print("{}")
         return 0
+    if args and args[0] == "settings-export":
+        # Improvement #8: dump the current settings (passed as JSON by the
+        # panel) to a portable file in the home dir, for moving a setup to a
+        # new machine. Prints the path on success, ERROR: ... on failure.
+        try:
+            doc = json.loads(args[1]) if len(args) > 1 else {}
+        except ValueError:
+            print("ERROR: bad settings JSON")
+            return 0
+        out = {k: v for k, v in doc.items()
+               if k not in ("id", "meta", "settingsKeys", "barSensor")} \
+            if isinstance(doc, dict) else {}
+        if not out:
+            print("ERROR: nothing to export")
+            return 0
+        path = os.path.expanduser("~/omasysinfo-settings.json")
+        tmp = path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(out, f, indent=2)
+        os.replace(tmp, path)
+        print(path)
+        return 0
+    if args and args[0] == "settings-import":
+        # Improvement #8: read back the portable export file. Prints its JSON
+        # on success; ERROR: ... when missing/invalid (the QML side shows it).
+        path = os.path.expanduser("~/omasysinfo-settings.json")
+        try:
+            with open(path) as f:
+                doc = json.load(f)
+        except FileNotFoundError:
+            print("ERROR: no export file at ~/omasysinfo-settings.json")
+            return 0
+        except ValueError:
+            print("ERROR: export file is not valid JSON")
+            return 0
+        if not isinstance(doc, dict) or not doc:
+            print("ERROR: export file is empty")
+            return 0
+        print(json.dumps(doc))
+        return 0
 
     now = time.time()
     state = load_state()
@@ -1780,9 +1839,10 @@ def main():
     gpu_row = gpu()
     vram_row = vram()
     tick = int(state.get("tick", 0)) + 1
-    procs_rows, pt_now, pg_ns, pg_last = procs(
+    procs_rows, pt_now, pg_ns, pg_last, p_io = procs(
         state.get("proc_ticks") or {}, state.get("proc_gpu_ns") or {},
-        state.get("proc_gpu_last") or {}, prev_ts, now, tick)
+        state.get("proc_gpu_last") or {}, state.get("proc_io") or {},
+        prev_ts, now, tick)
     ai_row, ai_state = ai(state.get("ai"), now)
 
     doc = {
@@ -1827,6 +1887,7 @@ def main():
         "proc_ticks": pt_now,
         "proc_gpu_ns": pg_ns,
         "proc_gpu_last": pg_last,
+        "proc_io": p_io,
         "ai": ai_state,
     })
 

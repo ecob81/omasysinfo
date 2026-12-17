@@ -153,6 +153,18 @@
         "label": "Dashboard tab",
         "defaultValue": 0,
         "description": "Last selected dashboard tab (0 = system, 1 = processes). Remembered automatically; hidden when the process list is in the main window."
+      },
+      {
+        "key": "procSortKey",
+        "type": "string",
+        "defaultValue": "cpu_pct",
+        "description": "Process list sort column (pid, name, command, user, cpu_pct, mem_mib, gpu_pct, vram_mib). Remembered automatically."
+      },
+      {
+        "key": "procSortDesc",
+        "type": "bool",
+        "defaultValue": true,
+        "description": "Process list sorted descending. Remembered automatically."
       }
     ]
   }

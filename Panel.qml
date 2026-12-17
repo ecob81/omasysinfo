@@ -61,12 +61,23 @@ Panel {
   // procsInMain the list lives in the main window, so there is one tab only.
   readonly property bool procsInMain: setting("procsInMain", false)
   readonly property string aiAgent: setting("aiAgent", "")
+  // "Show cloud AI" checkbox: forces the agents view even when a local
+  // llama-server is running (aiMode honours it like an explicit agent pick).
+  readonly property bool preferCloudAI: setting("preferCloudAI", false)
   readonly property bool ramSidePsi: setting("ramSidePsi", false)
   readonly property int mainTab: root.procsInMain ? 0 : Math.min(1, Math.max(0, setting("mainTab", 0)))
   // How often system values are read (text), and how much time the graph
   // x-axis covers. See the Other settings tab.
   readonly property int refreshRate: root.rateClamped(setting("refreshRate", 2))
   readonly property int graphRange: root.rangeClamped(setting("graphRange", 1))
+  // Threshold alerts (improvement #6): 0 disables a check.
+  readonly property int alertDiskPct: setting("alertDiskPct", 90)
+  readonly property int alertTempC: setting("alertTempC", 85)
+  readonly property int alertRamPct: setting("alertRamPct", 95)
+  // Idle sampling rate while the dashboard is closed but the bar shows a live
+  // value: the sampler spawns subprocesses (nvidia-smi & co) per run, so a
+  // hidden panel drops to this slower interval instead of the full refreshRate.
+  readonly property int idleSampleRate: Math.max(5, root.refreshRate)
 
   // Measured against the reference widget layout: each graph's top edge sits 4px
   // below the baseline of the text line above it (voffsets + Xft point-size
@@ -386,8 +397,9 @@ Panel {
   }
   function aiMode() {
     var a = root.metrics ? root.metrics.ai : null
-    // An explicit agent choice shows that agent, even with a local server up.
-    if (root.aiAgent !== "" && root.agentsPresent()) return "agents"
+    // An explicit agent choice or the "show cloud AI" checkbox shows agents,
+    // even with a local server up.
+    if ((root.aiAgent !== "" || root.preferCloudAI) && root.agentsPresent()) return "agents"
     if (a && a.running) return "local"
     return root.agentsPresent() ? "agents" : "none"
   }
@@ -508,7 +520,6 @@ Panel {
       { section: "GPU", id: "gpu-busy", desc: "busy · graph + text" },
       { section: "GPU", id: "gpu-temp", desc: "temperature · text" },
       { section: "GPU", id: "gpu-power", desc: "power · graph + text" },
-      { section: "GPU", id: "aq-fan-4", desc: "fan · text + graph" },
       { section: "VRAM", id: "vram-mclk", desc: "memory clock · text" },
       { section: "VRAM", id: "vram-temp", desc: "temperature · text" },
       { section: "VRAM", id: "vram-tj", desc: "junction temp · text + graph" },
@@ -520,6 +531,7 @@ Panel {
       { section: "Extra Sensors", id: "aq-fan-1", desc: "text + graph" },
       { section: "Extra Sensors", id: "aq-fan-2", desc: "text + graph" },
       { section: "Extra Sensors", id: "aq-fan-3", desc: "text + graph" },
+      { section: "Extra Sensors", id: "aq-fan-4", desc: "text + graph" },
       { section: "WiFi", id: "wifi-temp", desc: "temperature · text" },
       { section: "WiFi", id: "wifi-down", desc: "download · graph + text" },
       { section: "WiFi", id: "wifi-up", desc: "upload · graph + text" }
@@ -802,11 +814,29 @@ Panel {
     return h
   }
 
-  property string procSortKey: "cpu_pct"
-  property bool procSortDesc: true
+  // Sort state persists across shell restarts (same pattern as mainTab).
+  property string procSortKey: setting("procSortKey", "cpu_pct")
+  property bool procSortDesc: setting("procSortDesc", true)
+  // Process-list filter: "/" enters filter mode, typed characters narrow rows
+  // by PID/name/command; Esc or Enter clears and leaves filter mode. The
+  // selection is pinned by PID, so it survives filtering (and comes back when
+  // the filter is cleared).
+  property string procFilter: ""
+  property bool procFilterActive: false
+  function procFilterClear() {
+    root.procFilterActive = false
+    procFilterInput.text = ""
+  }
   function procSort() {
     if (!root.metrics || !root.metrics.procs) return []
     var rows = root.metrics.procs.slice()
+    var f = root.procFilter.trim().toLowerCase()
+    if (f !== "")
+      rows = rows.filter(function(r) {
+        return String(r.pid).indexOf(f) >= 0 ||
+               (r.name || "").toLowerCase().indexOf(f) >= 0 ||
+               (r.command || "").toLowerCase().indexOf(f) >= 0
+      })
     var key = root.procSortKey, desc = root.procSortDesc
     rows.sort(function(a, b) {
       var x = (a[key] === undefined || a[key] === null) ? -1 : a[key]
@@ -818,6 +848,7 @@ Panel {
   function procHeaderClick(key) {
     if (root.procSortKey === key) root.procSortDesc = !root.procSortDesc
     else { root.procSortKey = key; root.procSortDesc = true }
+    root.persistSettings({ procSortKey: root.procSortKey, procSortDesc: root.procSortDesc })
     refreshProcRows()
   }
   // Rows for the process table: sorted once per sample (or per sort click)
@@ -871,9 +902,11 @@ Panel {
   // Fallback table width for small screens (the outer flicker scrolls
   // horizontally when the window is narrower than this). At normal size the
   // table is flexible instead: fixed columns PID 36, Program 175, User 48,
-  // CPU 50, Mem 48, GPU 42, VRAM 40 plus seven 12px gaps, and Command takes
-  // the rest so the table ends exactly 4px short of the section's right edge.
-  readonly property real procTableWidth: 743
+  // CPU 50, Mem 48, GPU 42, VRAM 40, I/O 76 plus eight 12px gaps, and Command
+  // takes the rest so the table ends exactly 4px short of the section's right
+  // edge (780 = 515 fixed + 96 gaps + 169 minimum Command width; stays under
+  // the ~788px tab viewport so no column is ever clipped).
+  readonly property real procTableWidth: 780
   // Capped height of the process list when embedded in the main window
   // (procsInMain); the table scrolls inside it (procScroll).
   readonly property real procListHeight: 300
@@ -994,7 +1027,80 @@ Panel {
     latestSensors = doc.sensors || []
     refreshProcRows()
     refreshDiskRows()
+    root.checkAlerts()
     sampleSeq++
+  }
+
+  // ---- Threshold alerts (improvement #6) --------------------------------
+  // Disk %, temperature and RAM % against user thresholds. Each category
+  // latches on the rising edge and fires one desktop notification; the latch
+  // clears only when the value drops ALERT_HYSTERESIS below the threshold, so
+  // a value hovering at the limit doesn't spam. Any latch active badges the
+  // bar widget (WidgetButton.active paints the urgent color).
+  property bool alertDisk: false
+  property bool alertTemp: false
+  property bool alertRam: false
+  readonly property bool alertAny: alertDisk || alertTemp || alertRam
+  readonly property real alertHysteresis: 3
+
+  function alertLevel(value, threshold, latched) {
+    if (threshold <= 0) return false
+    if (value >= threshold) return true
+    if (value < threshold - alertHysteresis) return false
+    return latched
+  }
+
+  function checkAlerts() {
+    if (!root.metrics) return
+    var m = root.metrics
+    // Disk: worst used_frac across all rows.
+    var diskPct = 0, diskMount = ""
+    var disks = m.disks || []
+    for (var i = 0; i < disks.length; i++) {
+      var f = disks[i].used_frac
+      if (f === null || f === undefined) continue
+      if (f * 100 > diskPct) { diskPct = f * 100; diskMount = disks[i].mount }
+    }
+    // Temperature: worst of CPU/GPU/RAM/DIMM plus the aquaero temps.
+    var tempC = 0, tempSrc = ""
+    var tsrc = [
+      ["CPU", m.cpu ? m.cpu.temp_c : null],
+      ["GPU", m.gpu ? m.gpu.temp_c : null],
+      ["RAM", m.ram ? m.ram.ram_temp_c : null],
+    ]
+    var atemps = (m.aquaero && m.aquaero.temps) || []
+    for (var a = 0; a < atemps.length; a++) tsrc.push(["Aquaero " + (a + 1), atemps[a]])
+    for (var t = 0; t < tsrc.length; t++) {
+      var tv = tsrc[t][1]
+      if (tv === null || tv === undefined) continue
+      if (tv > tempC) { tempC = tv; tempSrc = tsrc[t][0] }
+    }
+    // RAM: used vs total.
+    var ramPct = 0
+    if (m.ram && m.ram.total_gib) ramPct = m.ram.used_gib / m.ram.total_gib * 100
+
+    var diskNow = alertLevel(diskPct, root.alertDiskPct, root.alertDisk)
+    if (diskNow && !root.alertDisk)
+      root.sendAlert("Disk usage above " + root.alertDiskPct + "%",
+        diskMount + " at " + Math.round(diskPct) + "%")
+    root.alertDisk = diskNow
+
+    var tempNow = alertLevel(tempC, root.alertTempC, root.alertTemp)
+    if (tempNow && !root.alertTemp)
+      root.sendAlert("Temperature above " + root.alertTempC + "°C",
+        tempSrc + " at " + Math.round(tempC) + "°C")
+    root.alertTemp = tempNow
+
+    var ramNow = alertLevel(ramPct, root.alertRamPct, root.alertRam)
+    if (ramNow && !root.alertRam)
+      root.sendAlert("RAM usage above " + root.alertRamPct + "%",
+        Math.round(ramPct) + "% of " + (m.ram ? m.ram.total_gib : "?") + " GiB used")
+    root.alertRam = ramNow
+  }
+
+  function sendAlert(title, body) {
+    alertProc.command = ["notify-send", "-u", "critical", "-a", "omasysinfo", title, body]
+    alertProc.running = true
   }
 
   // Push one graph point per new sample (called by the graph timer). Each key
@@ -1065,6 +1171,14 @@ Panel {
   function fmt(v, unit, digits) {
     if (v === null || v === undefined) return "—"
     return Number(v).toFixed(digits === undefined ? 0 : digits) + (unit || "")
+  }
+  // Human bytes-per-second for the process I/O column: 0, 3.4K, 1.2M, 8.9G.
+  function fmtRate(bps) {
+    var v = Number(bps) || 0
+    if (v >= 1073741824) return (v / 1073741824).toFixed(1) + "G"
+    if (v >= 1048576) return (v / 1048576).toFixed(1) + "M"
+    if (v >= 1024) return (v / 1024).toFixed(1) + "K"
+    return v.toFixed(0)
   }
 
   // ---- Graph rendering (one shared paint for all graphs) ----------------
@@ -1204,7 +1318,43 @@ Panel {
     }
   }
 
+  // Threshold-alert notifications (improvement #6): fire-and-forget
+  // notify-send; the shell's notification daemon renders the toast.
+  Process {
+    id: alertProc
+  }
+
   property string settingsOp: ""
+  property string settingsStatus: ""
+
+  Timer {
+    id: settingsStatusTimer
+    interval: 4000
+    onTriggered: root.settingsStatus = ""
+  }
+
+  // ---- Settings export/import (improvement #8) --------------------------
+  // Export dumps the user-facing settings (bar sensors, bindings, disks,
+  // thresholds...) to ~/omasysinfo-settings.json; import reads that file
+  // back and merges it into the live entry. Use it to move a setup between
+  // machines. The state-dir backup (settings-save/load) stays separate.
+  function exportSettings() {
+    if (settingsProc.running || !cliPath) return
+    var snap = {}
+    for (var k in root.settings)
+      if (k !== "id" && k !== "meta" && k !== "settingsKeys" && k !== "barSensor")
+        snap[k] = root.settings[k]
+    settingsOp = "export"
+    settingsProc.command = [cliPath, "settings-export", JSON.stringify(snap)]
+    settingsProc.running = true
+  }
+
+  function importSettings() {
+    if (settingsProc.running || !cliPath) return
+    settingsOp = "import"
+    settingsProc.command = [cliPath, "settings-import"]
+    settingsProc.running = true
+  }
 
   function saveSettingsBackup() {
     if (settingsProc.running || !cliPath) return
@@ -1225,6 +1375,29 @@ Panel {
   function onSettingsCmd(text) {
     var op = settingsOp
     settingsOp = ""
+    if (op === "export") {
+      root.settingsStatus = text.indexOf("ERROR") === 0 ? text : "Exported to " + text
+      settingsStatusTimer.restart()
+      return
+    }
+    if (op === "import") {
+      if (text.indexOf("{") !== 0) {
+        root.settingsStatus = text.indexOf("ERROR") === 0 ? text : "Nothing to import"
+        settingsStatusTimer.restart()
+        return
+      }
+      var imp = null
+      try { imp = JSON.parse(text) } catch (e) { imp = null }
+      if (!imp || typeof imp !== "object" || Object.keys(imp).length === 0) {
+        root.settingsStatus = "Import file is empty or invalid"
+        settingsStatusTimer.restart()
+        return
+      }
+      root.persistSettings(imp)
+      root.settingsStatus = "Imported " + Object.keys(imp).length + " settings"
+      settingsStatusTimer.restart()
+      return
+    }
     if (op !== "load") return
     var doc = null
     try { doc = JSON.parse(text) } catch (e) { return }
@@ -1241,7 +1414,11 @@ Panel {
   Component.onCompleted: root.restoreSettingsFromBackup()
 
   Timer {
-    interval: root.refreshRate * 1000
+    // Adaptive rate: full refreshRate while the panel is open (graphs need
+    // fresh points); while closed with the bar in Value mode, drop to the
+    // slow idle interval so the sampler subprocesses don't spawn every tick.
+    // Opening snaps back instantly via onOpenedChanged's sampleNow().
+    interval: root.opened ? root.refreshRate * 1000 : root.idleSampleRate * 1000
     repeat: true
     triggeredOnStart: true
     // Keep sampling while the panel is open (graphs) or the bar shows a live
@@ -1294,6 +1471,7 @@ Panel {
       // nf-md-memory (U+F035B), a CPU chip
       text: "󰍛"
       tooltipText: "Omasysinfo — system monitor"
+      active: root.alertAny
       onPressed: function(b) {
         if (b === Qt.RightButton) root.sampleNow()
         else root.toggle()
@@ -1306,6 +1484,7 @@ Panel {
         id: segment
         bar: root.bar
         keepSpace: true
+        active: root.alertAny
         text: root.metrics
           ? (root.barLabels ? root.barName(modelData) + " " : "")
             + root.sensorDisplay(modelData)
@@ -1342,8 +1521,8 @@ Panel {
     id: settingsAnchor
     width: 0
     height: 0
-    x: barRow.width / 2 + panel.contentWidth / 2 + settingsPanel.gap
-       + settingsPanel.contentWidth / 2
+    x: barRow.width / 2 + panel.contentWidth / 2 + settingsPopup.gap
+       + settingsPopup.contentWidth / 2
   }
 
   // One-shot /bin/kill for the process table's t/K keys and right-click
@@ -1395,6 +1574,10 @@ Panel {
     PanelKeyCatcher {
       id: keyCatcher
       anchors.fill: parent
+      // Documented PanelKeyCatcher pattern: while the inline filter editor has
+      // focus, forward ALL keys to it (text, j/k/x, Tab, Esc) instead of
+      // driving the process actions.
+      blocked: procFilterInput.activeFocus
       onCloseRequested: {
         // Escape is an intentional close, so stay-open mode must not undo it.
         root.closingIntentionally = true
@@ -1410,13 +1593,62 @@ Panel {
       }
       onTextKey: function(t, mods) {
         if (!procSec.visible) return
+        if (t === "/") { root.procFilterActive = true; return }
         if (t === "t") root.procKillRow(root.procSelected, "TERM", "SIGTERM")
         else if (t === "K") root.procKillRow(root.procSelected, "KILL", "SIGKILL")
+      }
+
+      // btop-style key legend: key/action chips pinned to the bottom of the
+      // card — keys bold + muted, actions in the foreground color, chips
+      // divided by accent bars, mirroring btop's bottom menu bar.
+      Row {
+        id: procLegend
+        visible: root.mainTab === 1 || root.procsInMain
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        leftPadding: Style.space(6)
+        spacing: Style.space(5)
+        Repeater {
+          model: [
+            { k: "↑↓/jk", a: "select" },
+            { k: "t/x", a: "terminate" },
+            { k: "K", a: "kill" },
+            { k: "/", a: "filter" },
+            { k: "right-click", a: "kill menu" },
+            { k: "Tab", a: "switch tabs" },
+            { k: "Esc", a: "close" }
+          ]
+          delegate: Row {
+            spacing: Style.space(5)
+            Text {
+              visible: index > 0
+              text: "│"
+              color: Commons.Color.accent
+              font.pixelSize: Style.font.bodySmall
+            }
+            Row {
+              spacing: Style.space(3)
+              Text {
+                text: modelData.k
+                color: Commons.Color.muted
+                font.bold: true
+                font.pixelSize: Style.font.bodySmall
+              }
+              Text {
+                text: modelData.a
+                color: Commons.Color.foreground
+                font.pixelSize: Style.font.bodySmall
+              }
+            }
+          }
+        }
       }
 
       Flickable {
         id: flicker
         anchors.fill: parent
+        anchors.bottomMargin: procLegend.visible ? procLegend.implicitHeight + Style.space(6) : 0
         contentHeight: column.implicitHeight
         // The process table is wider than the window only on small screens;
         // normally it fits. Long cell text scrolls per-column instead (each
@@ -1435,6 +1667,7 @@ Panel {
 
           // ---------- Error / waiting ----------
           Text {
+            id: errorMeasure
             width: parent.width
             visible: root.errorText !== "" || (root.metrics === null && root.opened)
             text: root.errorText !== "" ? root.errorText : "Sampling…"
@@ -2583,17 +2816,29 @@ Panel {
           // than the window, so flicker scrolls it horizontally.
           Rectangle {
             id: procSec
+            // On its own tab the section fills the card viewport (flicker's
+            // visible height) instead of sizing to the whole list, so the
+            // list scrolls inside itself and the header row stays put —
+            // same behaviour as the procsInMain box. The page itself has
+            // nothing left to scroll, so the header can't drift off-screen.
+            readonly property bool tabMode: root.mainTab === 1 && !root.procsInMain
+            implicitHeight: tabMode
+              ? Math.max(0, flicker.height - headerRow.implicitHeight
+                  - tabRow.implicitHeight - Style.space(14) * 3
+                  - (root.errorText !== "" || (root.metrics === null && root.opened)
+                     ? errorMeasure.implicitHeight + Style.space(14) : 0))
+              : procSecCol.implicitHeight + Style.space(12)
             visible: root.mainTab === 1 || root.procsInMain
             width: parent.width
             color: "transparent"
-            implicitHeight: procSecCol.implicitHeight + Style.space(12)
             Column {
               id: procSecCol
               anchors.fill: parent
               anchors.margins: Style.space(6)
-              spacing: Style.space(6)
+              spacing: Style.space(3)
 
             Row {
+              id: procTitleRow
               spacing: Style.space(4)
               Text {
                 id: procTitleText
@@ -2604,6 +2849,32 @@ Panel {
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.subtitle
                 font.bold: true
+              }
+              // Filter field ("/" enters, Esc/Enter exits). While it holds
+              // focus the keyCatcher is blocked (see below), so j/k/x type
+              // into the filter instead of driving process actions. Uses the
+              // shell kit's TextField (qs.Ui) for placeholder + focus styling.
+              TextField {
+                id: procFilterInput
+                visible: root.procFilterActive || root.procFilter !== ""
+                anchors.verticalCenter: parent.verticalCenter
+                width: 196
+                verticalPadding: 3
+                font.pixelSize: Style.font.bodySmall
+                placeholderText: "filter…"
+                focus: root.procFilterActive
+                onTextChanged: {
+                  root.procFilter = text
+                  root.refreshProcRows()
+                }
+                onAccepted: root.procFilterClear()
+                Keys.onEscapePressed: { root.procFilterClear(); event.accepted = true }
+                Keys.onTabPressed: {
+                  root.procFilterClear(); root.switchPanel(1); event.accepted = true
+                }
+                Keys.onBacktabPressed: {
+                  root.procFilterClear(); root.switchPanel(-1); event.accepted = true
+                }
               }
               // Transient kill feedback ("Sending SIGTERM to 1234…"), shown
               // for a few seconds after t/K/Delete or the right-click menu.
@@ -2628,12 +2899,163 @@ Panel {
               }
             }
 
-            // The table is column-based: every column is one block (header on
-            // top, all rows below), so Program/Command/User can each scroll
-            // horizontally as a whole — click-drag anywhere in the column or
-            // use its mini scrollbar along the top. In the main window the
-            // list is capped at procListHeight and scrolls inside this box,
-            // keeping the sections below it reachable without page scrolling.
+            // Sticky column-header row: pinned above the scrolling list so the
+            // sort headers stay visible while the rows scroll beneath
+            // (btop-style). Widths, spacing and x/width mirror procTable's
+            // columns exactly, so every label stays aligned over its column.
+            Row {
+              id: procHeaderRow
+              x: Style.space(4)
+              width: parent.width - Style.space(8)
+              spacing: Style.space(12)
+
+              Text {
+                width: 36
+                textFormat: Text.PlainText
+                text: "PID" + (root.procSortKey === "pid"
+                      ? (root.procSortDesc ? " ▾" : " ▴") : "")
+                color: root.palAqTemp
+                font.family: root.bar.fontFamily
+                font.pixelSize: Style.font.body
+                font.bold: true
+                MouseArea {
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: root.procHeaderClick("pid")
+                }
+              }
+              Text {
+                width: 175
+                textFormat: Text.PlainText
+                text: "Program" + (root.procSortKey === "name"
+                      ? (root.procSortDesc ? " ▾" : " ▴") : "")
+                color: root.palAqTemp
+                font.family: root.bar.fontFamily
+                font.pixelSize: Style.font.body
+                font.bold: true
+                MouseArea {
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: root.procHeaderClick("name")
+                }
+              }
+              Text {
+                width: parent.width - 611 - 18
+                textFormat: Text.PlainText
+                text: "Command" + (root.procSortKey === "command"
+                      ? (root.procSortDesc ? " ▾" : " ▴") : "")
+                color: root.palAqTemp
+                font.family: root.bar.fontFamily
+                font.pixelSize: Style.font.body
+                font.bold: true
+                MouseArea {
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: root.procHeaderClick("command")
+                }
+              }
+              Text {
+                width: 48
+                textFormat: Text.PlainText
+                text: "User" + (root.procSortKey === "user"
+                      ? (root.procSortDesc ? " ▾" : " ▴") : "")
+                color: root.palAqTemp
+                font.family: root.bar.fontFamily
+                font.pixelSize: Style.font.body
+                font.bold: true
+                MouseArea {
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: root.procHeaderClick("user")
+                }
+              }
+              Text {
+                width: 50
+                textFormat: Text.PlainText
+                text: "CPU" + (root.procSortKey === "cpu_pct"
+                      ? (root.procSortDesc ? " ▾" : " ▴") : "")
+                color: root.palAqTemp
+                font.family: root.bar.fontFamily
+                font.pixelSize: Style.font.body
+                font.bold: true
+                MouseArea {
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: root.procHeaderClick("cpu_pct")
+                }
+              }
+              Text {
+                width: 48
+                horizontalAlignment: Text.AlignRight
+                textFormat: Text.PlainText
+                text: "Mem" + (root.procSortKey === "mem_mib"
+                      ? (root.procSortDesc ? " ▾" : " ▴") : "")
+                color: root.palAqTemp
+                font.family: root.bar.fontFamily
+                font.pixelSize: Style.font.body
+                font.bold: true
+                MouseArea {
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: root.procHeaderClick("mem_mib")
+                }
+              }
+              Text {
+                width: 42
+                horizontalAlignment: Text.AlignRight
+                textFormat: Text.PlainText
+                text: "GPU" + (root.procSortKey === "gpu_pct"
+                      ? (root.procSortDesc ? " ▾" : " ▴") : "")
+                color: root.palAqTemp
+                font.family: root.bar.fontFamily
+                font.pixelSize: Style.font.body
+                font.bold: true
+                MouseArea {
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: root.procHeaderClick("gpu_pct")
+                }
+              }
+              Text {
+                width: 40
+                horizontalAlignment: Text.AlignRight
+                textFormat: Text.PlainText
+                text: "VRAM" + (root.procSortKey === "vram_mib"
+                      ? (root.procSortDesc ? " ▾" : " ▴") : "")
+                color: root.palAqTemp
+                font.family: root.bar.fontFamily
+                font.pixelSize: Style.font.body
+                font.bold: true
+                MouseArea {
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: root.procHeaderClick("vram_mib")
+                }
+              }
+              Text {
+                width: 76
+                horizontalAlignment: Text.AlignRight
+                textFormat: Text.PlainText
+                text: "I/O" + (root.procSortKey === "io_bps"
+                      ? (root.procSortDesc ? " ▾" : " ▴") : "")
+                color: root.palAqTemp
+                font.family: root.bar.fontFamily
+                font.pixelSize: Style.font.body
+                font.bold: true
+                MouseArea {
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: root.procHeaderClick("io_bps")
+                }
+              }
+            }
+
+            // The table is column-based: every column is one block of rows,
+            // so Program/Command/User can each scroll horizontally as a whole
+            // — click-drag anywhere in the column or use its mini scrollbar
+            // along the top. In the main window the list is capped at
+            // procListHeight and scrolls inside this box, keeping the sections
+            // below it reachable without page scrolling.
             Flickable {
               id: procScroll
               // 4px of breathing room on each side of the table; the Command
@@ -2641,17 +3063,38 @@ Panel {
               x: Style.space(4)
               width: parent.width - Style.space(8)
               height: root.procsInMain
-                ? Math.min(root.procListHeight, procTable.implicitHeight)
-                : procTable.implicitHeight
-              contentHeight: procTable.implicitHeight
+                ? Math.min(root.procListHeight, procTable.implicitHeight + Style.space(8))
+                : procSec.tabMode
+                  ? Math.max(Style.space(40), procSecCol.height
+                      - procTitleRow.implicitHeight - procHeaderRow.implicitHeight
+                      - Style.space(6) * 2)
+                  : procTable.implicitHeight + Style.space(8)
+              contentHeight: procTable.implicitHeight + Style.space(8)
               clip: true
               boundsBehavior: Flickable.StopAtBounds
+              // Hover over the list reveals the vertical bar (see the
+              // ScrollBar's opacity binding below).
+              HoverHandler {
+                id: procListHover
+              }
               Controls.ScrollBar.vertical: Controls.ScrollBar {
-                policy: Controls.ScrollBar.AsNeeded
+                id: procVBar
+                policy: Controls.ScrollBar.AlwaysOn
+                // Hover-only: fade the bar in over the list, out otherwise.
+                // `moving` keeps it visible while a flick is in progress.
+                opacity: (procListHover.hovered || procScroll.moving) ? 1.0 : 0.0
+                // Opaque handle (the default overlay style is too faint here).
+                contentItem: Rectangle {
+                  implicitWidth: 6
+                  radius: 3
+                  color: Commons.Color.foreground
+                  opacity: 0.55
+                }
               }
 
               Row {
                 id: procTable
+                y: 0
                 spacing: Style.space(12)
                 width: parent.width
 
@@ -2659,25 +3102,16 @@ Panel {
               Column {
                 width: 36
                 spacing: Style.space(8)
-                Text {
-                  id: pidHeader
-                  textFormat: Text.PlainText
-                  width: parent.width
-                  text: "PID" + (root.procSortKey === "pid"
-                        ? (root.procSortDesc ? " ▾" : " ▴") : "")
-                  color: root.palAqTemp
-                  font.family: root.bar.fontFamily
-                  font.pixelSize: Style.font.body
-                  font.bold: true
-                  MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.procHeaderClick("pid")
-                  }
-                }
                 Column {
                   width: parent.width
-                  spacing: Style.space(6)
+                  spacing: Style.space(4)
+                  // Blank strip reserved at the top so these rows stay aligned
+                  // with the scrollable columns, whose mini scrollbar sits over
+                  // an identical reserved strip.
+                  Item {
+                    width: 1
+                    height: 5
+                  }
                   Repeater {
                     model: root.procRows
                     delegate: Text {
@@ -2697,34 +3131,9 @@ Panel {
               Column {
                 width: 175
                 spacing: Style.space(8)
-                Text {
-                  textFormat: Text.PlainText
-                  width: parent.width
-                  text: "Program" + (root.procSortKey === "name"
-                        ? (root.procSortDesc ? " ▾" : " ▴") : "")
-                  color: root.palAqTemp
-                  font.family: root.bar.fontFamily
-                  font.pixelSize: Style.font.body
-                  font.bold: true
-                  MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.procHeaderClick("name")
-                  }
-                }
                 Item {
                   width: parent.width
                   height: progCol.implicitHeight
-                  // Hover detector: sits below the Flickable (z-order) so it
-                  // never blocks column dragging; QML hover tracking is not
-                  // exclusive, so it still sees the pointer over the Flickable.
-                  MouseArea {
-                    id: progHover
-                    y: -8
-                    width: parent.width
-                    height: parent.height + 8
-                    hoverEnabled: true
-                  }
                   Flickable {
                     id: progScroll
                     anchors.fill: parent
@@ -2736,7 +3145,14 @@ Panel {
 
                     Column {
                       id: progCol
-                      spacing: Style.space(6)
+                      spacing: Style.space(4)
+                      // Blank strip reserved at the top so the mini scrollbar
+                      // can sit over it (inside the column) instead of floating
+                      // above it, where the hover detector could not reach it.
+                      Item {
+                        width: 1
+                        height: 5
+                      }
                       Repeater {
                         model: root.procRows
                         delegate: Text {
@@ -2750,6 +3166,18 @@ Panel {
                       }
                     }
                   }
+                  // Column hover detector. A HoverHandler, not a MouseArea:
+                  // Omarchy's CursorSurface contract forbids reading a
+                  // MouseArea's containsMouse for hover state (and a NoButton
+                  // MouseArea's containsMouse is unreliable anyway). margin: 8
+                  // reaches up into the 8px gap so the bar strip counts as
+                  // "hovering the column". It does not block the bar's own
+                  // MouseArea (blocking defaults to false), so dragging the
+                  // handle still works.
+                  HoverHandler {
+                    id: progHover
+                    margin: 8
+                  }
 
                   // Mini scrollbar along the top of the column, shown while
                   // hovering the column (or dragging the handle). Sibling of
@@ -2757,13 +3185,24 @@ Panel {
                   Item {
                     id: progBar
                     x: 0
-                    // Sits in the 8px gap between the header and the first row,
-                    // so it never covers text.
-                    y: -8
+                    // Sits over the blank strip reserved at the top of the
+                    // column content, so it never covers a process name and
+                    // stays inside the column's hovered region.
+                    y: 0
                     width: parent.width
-                    height: 8
-                    visible: (progHover.containsMouse || progBarMa.pressed)
+                    height: 7
+                    // The column HoverHandler's margin does not reliably cover
+                    // this strip (it sits above the column's tracked bounds), so
+                    // the bar carries its own hover detector. OR-ing both keeps
+                    // it visible while the cursor is on the column OR on the bar
+                    // itself, so the handle can be grabbed and dragged.
+                    visible: (progHover.hovered || progBarHover.hovered
+                              || progBarMa.pressed)
                              && progScroll.contentWidth > progScroll.width
+                    HoverHandler {
+                      id: progBarHover
+                      margin: 4
+                    }
                     Rectangle {
                       anchors.fill: parent
                       radius: 4
@@ -2781,7 +3220,6 @@ Panel {
                     MouseArea {
                       id: progBarMa
                       anchors.fill: parent
-                      cursorShape: Qt.PointingHandCursor
                       property real grabX: 0
                       property real grabPos: 0
                       onPressed: {
@@ -2811,36 +3249,15 @@ Panel {
 
               // ---- Command (flexible: absorbs the leftover width so the
               //      table always ends exactly 4px short of the right edge;
-              //      523 = the other seven columns (439) + seven 12px gaps) ----
+              //      611 = the other eight columns (515) + eight 12px gaps.
+              //      The extra -18 reserves a blank column on the right for the
+              //      vertical scrollbar, so it sits over blank space, not I/O.) ----
               Column {
-                width: parent.width - 523
+                width: parent.width - 611 - 18
                 spacing: Style.space(8)
-                Text {
-                  textFormat: Text.PlainText
-                  width: parent.width
-                  text: "Command" + (root.procSortKey === "command"
-                        ? (root.procSortDesc ? " ▾" : " ▴") : "")
-                  color: root.palAqTemp
-                  font.family: root.bar.fontFamily
-                  font.pixelSize: Style.font.body
-                  font.bold: true
-                  MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.procHeaderClick("command")
-                  }
-                }
                 Item {
                   width: parent.width
                   height: cmdCol.implicitHeight
-                  // Hover detector below the Flickable (see Program column).
-                  MouseArea {
-                    id: cmdHover
-                    y: -8
-                    width: parent.width
-                    height: parent.height + 8
-                    hoverEnabled: true
-                  }
                   Flickable {
                     id: cmdScroll
                     anchors.fill: parent
@@ -2852,7 +3269,13 @@ Panel {
 
                     Column {
                       id: cmdCol
-                      spacing: Style.space(6)
+                      spacing: Style.space(4)
+                      // Blank strip reserved at the top for the mini scrollbar
+                      // (see Program column).
+                      Item {
+                        width: 1
+                        height: 5
+                      }
                       Repeater {
                         model: root.procRows
                         delegate: Text {
@@ -2866,6 +3289,11 @@ Panel {
                       }
                     }
                   }
+                  // Column hover detector (HoverHandler; see Program column).
+                  HoverHandler {
+                    id: cmdHover
+                    margin: 8
+                  }
 
                   // Mini scrollbar along the top of the column, shown while
                   // hovering the column (or dragging the handle). Sibling of
@@ -2873,13 +3301,18 @@ Panel {
                   Item {
                     id: cmdBar
                     x: 0
-                    // Sits in the 8px gap between the header and the first row,
-                    // so it never covers text.
-                    y: -8
+                    // Over the blank strip reserved at the top of the column
+                    // content (see Program column).
+                    y: 0
                     width: parent.width
-                    height: 8
-                    visible: (cmdHover.containsMouse || cmdBarMa.pressed)
+                    height: 7
+                    visible: (cmdHover.hovered || cmdBarHover.hovered
+                              || cmdBarMa.pressed)
                              && cmdScroll.contentWidth > cmdScroll.width
+                    HoverHandler {
+                      id: cmdBarHover
+                      margin: 4
+                    }
                     Rectangle {
                       anchors.fill: parent
                       radius: 4
@@ -2897,7 +3330,6 @@ Panel {
                     MouseArea {
                       id: cmdBarMa
                       anchors.fill: parent
-                      cursorShape: Qt.PointingHandCursor
                       property real grabX: 0
                       property real grabPos: 0
                       onPressed: {
@@ -2930,32 +3362,9 @@ Panel {
               Column {
                 width: 48
                 spacing: Style.space(8)
-                Text {
-                  textFormat: Text.PlainText
-                  width: parent.width
-                  text: "User" + (root.procSortKey === "user"
-                        ? (root.procSortDesc ? " ▾" : " ▴") : "")
-                  color: root.palAqTemp
-                  font.family: root.bar.fontFamily
-                  font.pixelSize: Style.font.body
-                  font.bold: true
-                  MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.procHeaderClick("user")
-                  }
-                }
                 Item {
                   width: parent.width
                   height: userCol.implicitHeight
-                  // Hover detector below the Flickable (see Program column).
-                  MouseArea {
-                    id: userHover
-                    y: -8
-                    width: parent.width
-                    height: parent.height + 8
-                    hoverEnabled: true
-                  }
                   Flickable {
                     id: userScroll
                     anchors.fill: parent
@@ -2967,7 +3376,13 @@ Panel {
 
                     Column {
                       id: userCol
-                      spacing: Style.space(6)
+                      spacing: Style.space(4)
+                      // Blank strip reserved at the top for the mini scrollbar
+                      // (see Program column).
+                      Item {
+                        width: 1
+                        height: 5
+                      }
                       Repeater {
                         model: root.procRows
                         delegate: Text {
@@ -2981,6 +3396,11 @@ Panel {
                       }
                     }
                   }
+                  // Column hover detector (HoverHandler; see Program column).
+                  HoverHandler {
+                    id: userHover
+                    margin: 8
+                  }
 
                   // Mini scrollbar along the top of the column, shown while
                   // hovering the column (or dragging the handle). Sibling of
@@ -2988,13 +3408,18 @@ Panel {
                   Item {
                     id: userBar
                     x: 0
-                    // Sits in the 8px gap between the header and the first row,
-                    // so it never covers text.
-                    y: -8
+                    // Over the blank strip reserved at the top of the column
+                    // content (see Program column).
+                    y: 0
                     width: parent.width
-                    height: 8
-                    visible: (userHover.containsMouse || userBarMa.pressed)
+                    height: 7
+                    visible: (userHover.hovered || userBarHover.hovered
+                              || userBarMa.pressed)
                              && userScroll.contentWidth > userScroll.width
+                    HoverHandler {
+                      id: userBarHover
+                      margin: 4
+                    }
                     Rectangle {
                       anchors.fill: parent
                       radius: 4
@@ -3012,7 +3437,6 @@ Panel {
                     MouseArea {
                       id: userBarMa
                       anchors.fill: parent
-                      cursorShape: Qt.PointingHandCursor
                       property real grabX: 0
                       property real grabPos: 0
                       onPressed: {
@@ -3046,24 +3470,16 @@ Panel {
               Column {
                 width: 50
                 spacing: Style.space(8)
-                Text {
-                  textFormat: Text.PlainText
-                  width: parent.width
-                  text: "CPU" + (root.procSortKey === "cpu_pct"
-                        ? (root.procSortDesc ? " ▾" : " ▴") : "")
-                  color: root.palAqTemp
-                  font.family: root.bar.fontFamily
-                  font.pixelSize: Style.font.body
-                  font.bold: true
-                  MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.procHeaderClick("cpu_pct")
-                  }
-                }
                 Column {
                   width: parent.width
-                  spacing: Style.space(6)
+                  spacing: Style.space(4)
+                  // Blank strip reserved at the top so these rows stay aligned
+                  // with the scrollable columns, whose mini scrollbar sits over
+                  // an identical reserved strip.
+                  Item {
+                    width: 1
+                    height: 5
+                  }
                   Repeater {
                     model: root.procRows
                     delegate: Text {
@@ -3082,25 +3498,16 @@ Panel {
               Column {
                 width: 48
                 spacing: Style.space(8)
-                Text {
-                  textFormat: Text.PlainText
-                  width: parent.width
-                  horizontalAlignment: Text.AlignRight
-                  text: "Mem" + (root.procSortKey === "mem_mib"
-                        ? (root.procSortDesc ? " ▾" : " ▴") : "")
-                  color: root.palAqTemp
-                  font.family: root.bar.fontFamily
-                  font.pixelSize: Style.font.body
-                  font.bold: true
-                  MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.procHeaderClick("mem_mib")
-                  }
-                }
                 Column {
                   width: parent.width
-                  spacing: Style.space(6)
+                  spacing: Style.space(4)
+                  // Blank strip reserved at the top so these rows stay aligned
+                  // with the scrollable columns, whose mini scrollbar sits over
+                  // an identical reserved strip.
+                  Item {
+                    width: 1
+                    height: 5
+                  }
                   Repeater {
                     model: root.procRows
                     delegate: Text {
@@ -3121,25 +3528,16 @@ Panel {
               Column {
                 width: 42
                 spacing: Style.space(8)
-                Text {
-                  textFormat: Text.PlainText
-                  width: parent.width
-                  horizontalAlignment: Text.AlignRight
-                  text: "GPU" + (root.procSortKey === "gpu_pct"
-                        ? (root.procSortDesc ? " ▾" : " ▴") : "")
-                  color: root.palAqTemp
-                  font.family: root.bar.fontFamily
-                  font.pixelSize: Style.font.body
-                  font.bold: true
-                  MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.procHeaderClick("gpu_pct")
-                  }
-                }
                 Column {
                   width: parent.width
-                  spacing: Style.space(6)
+                  spacing: Style.space(4)
+                  // Blank strip reserved at the top so these rows stay aligned
+                  // with the scrollable columns, whose mini scrollbar sits over
+                  // an identical reserved strip.
+                  Item {
+                    width: 1
+                    height: 5
+                  }
                   Repeater {
                     model: root.procRows
                     delegate: Text {
@@ -3161,25 +3559,16 @@ Panel {
               Column {
                 width: 40
                 spacing: Style.space(8)
-                Text {
-                  textFormat: Text.PlainText
-                  width: parent.width
-                  horizontalAlignment: Text.AlignRight
-                  text: "VRAM" + (root.procSortKey === "vram_mib"
-                        ? (root.procSortDesc ? " ▾" : " ▴") : "")
-                  color: root.palAqTemp
-                  font.family: root.bar.fontFamily
-                  font.pixelSize: Style.font.body
-                  font.bold: true
-                  MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.procHeaderClick("vram_mib")
-                  }
-                }
                 Column {
                   width: parent.width
-                  spacing: Style.space(6)
+                  spacing: Style.space(4)
+                  // Blank strip reserved at the top so these rows stay aligned
+                  // with the scrollable columns, whose mini scrollbar sits over
+                  // an identical reserved strip.
+                  Item {
+                    width: 1
+                    height: 5
+                  }
                   Repeater {
                     model: root.procRows
                     delegate: Text {
@@ -3188,6 +3577,39 @@ Panel {
                       height: Style.space(16)
                       horizontalAlignment: Text.AlignRight
                       text: modelData.vram_mib.toFixed(0)
+                      color: Commons.Color.foreground
+                      font.family: root.bar.fontFamily
+                      font.pixelSize: Style.font.bodySmall
+                    }
+                  }
+                }
+              }
+
+              // ---- I/O (disk read/write rate; ↓ read, ↑ write) ----
+              Column {
+                width: 76
+                spacing: Style.space(8)
+                Column {
+                  width: parent.width
+                  spacing: Style.space(4)
+                  // Blank strip reserved at the top so these rows stay aligned
+                  // with the scrollable columns, whose mini scrollbar sits over
+                  // an identical reserved strip.
+                  Item {
+                    width: 1
+                    height: 5
+                  }
+                  Repeater {
+                    model: root.procRows
+                    delegate: Text {
+                      textFormat: Text.PlainText
+                      width: parent.width
+                      height: Style.space(16)
+                      horizontalAlignment: Text.AlignRight
+                      text: ((modelData.read_bps || 0) + (modelData.write_bps || 0)) === 0
+                            ? "—"
+                            : "↓" + root.fmtRate(modelData.read_bps || 0)
+                              + " ↑" + root.fmtRate(modelData.write_bps || 0)
                       color: Commons.Color.foreground
                       font.family: root.bar.fontFamily
                       font.pixelSize: Style.font.bodySmall
@@ -3211,29 +3633,49 @@ Panel {
               anchors.right: procTable.right
               height: Style.space(16)
               visible: root.procSelected >= 0 && root.procRows.length > 0
-              y: pidHeader.implicitHeight + Style.space(8)
-                 + root.procSelected * (Style.space(16) + Style.space(6))
+              // Offset by the reserved top strip (5px spacer + row spacing) so
+              // the band lines up with the rows, which start below the strip.
+              y: procTable.y + 5 + Style.space(4)
+                 + root.procSelected * (Style.space(16) + Style.space(4))
               radius: 3
               color: "#2e7aa2f7"
             }
 
-            // Right-click a row for the kill menu. Left-button events are
-            // passed through so column flicks and header clicks work.
+            // Right-click a row for the kill menu. Covers only the row area:
+            // the header row above keeps its own sort-click MouseAreas —
+            // a MouseArea over them swallows the clicks, and setting
+            // accepted=false does not forward the press in Qt 6. Left-button
+            // presses on rows are still passed through for column flicks.
             MouseArea {
               id: procMouse
-              anchors.fill: procTable
+              anchors.left: procTable.left
+              anchors.right: procTable.right
+              y: procTable.y
+              height: Math.max(0, procTable.height)
               z: 1
+              // A plain MouseArea does not accept the right button by
+              // default; without this the press falls through to the card's
+              // click-swallower and dies silently.
+              acceptedButtons: Qt.LeftButton | Qt.RightButton
               onPressed: {
-                if (mouse.button !== Qt.RightButton) { event.accepted = false; return }
-                var rowTop = pidHeader.implicitHeight + Style.space(8)
-                var i = Math.floor((mouse.y - rowTop) / (Style.space(16) + Style.space(6)))
-                if (i >= 0 && i < root.procRows.length) {
+                var pitch = Style.space(16) + Style.space(6)
+                var i = Math.floor(mouse.y / pitch)
+                var hit = i >= 0 && i < root.procRows.length
+                if (hit) {
                   root.procSelected = i
                   root.procSelectedPid = root.procRows[i].pid
-                  var p = procMouse.mapToItem(root, mouse.x, mouse.y)
-                  procMenu.x = p.x
-                  procMenu.y = p.y + 4
-                  procMenu.popup()
+                }
+                if (mouse.button === Qt.RightButton) {
+                  if (hit) {
+                    // Parent the menu to procMouse so it pops up inside the
+                    // card's window (it is declared at root level, in the bar's
+                    // window, which renders *under* the card overlay).
+                    procMenu.popup(procMouse, mouse.x, mouse.y + 4)
+                  }
+                } else {
+                  // Row already selected above; let the press continue so the
+                  // list can still be drag-scrolled.
+                  mouse.accepted = false
                 }
               }
             }
@@ -4067,7 +4509,7 @@ Panel {
                         }
                         Rectangle {
                           width: Math.max(0, parent.width - Style.space(120)
-                            - Style.space(34) - Style.space(44) - Style.space(12))
+                            - Style.space(34) - Style.space(58) - Style.space(12))
                           height: Style.space(6)
                           radius: Style.space(3)
                           anchors.verticalCenter: parent.verticalCenter
@@ -4091,8 +4533,9 @@ Panel {
                         }
                         Text {
                           textFormat: Text.PlainText
-                          width: Style.space(44)
+                          width: Style.space(58)
                           horizontalAlignment: Text.AlignRight
+                          elide: Text.ElideRight
                           text: modelData.reset
                           color: root.secondaryText
                           font.family: root.bar.fontFamily
@@ -4339,763 +4782,10 @@ Panel {
   }
 
   // ---- Settings popup (cog) ---------------------------------------------
-  // Three tabs: raw sensor discovery, dashboard bindings, bar selection.
-  KeyboardPanel {
-    id: settingsPanel
+  // Extracted to SettingsPopup.qml (improvement #9); host = this root.
+  SettingsPopup {
+    id: settingsPopup
+    host: root
     anchorItem: settingsAnchor
-    owner: root
-    bar: root.bar
-    open: root.settingsOpen
-    focusTarget: settingsKeyCatcher
-    contentWidth: settingsPanel.fittedContentWidth(Style.space(620))
-    contentHeight: settingsPanel.fittedContentHeight(settingsFlicker.contentHeight)
-
-    property var settingsTabs: [
-      { id: "sensors", label: "Sensors" },
-      { id: "window", label: "Window" },
-      { id: "bar", label: "Bar" },
-      { id: "other", label: "Other" }
-    ]
-    property int settingsTabIndex: 0
-
-    PanelKeyCatcher {
-      id: settingsKeyCatcher
-      anchors.fill: parent
-      onCloseRequested: root.closeSettings()
-
-      Flickable {
-        id: settingsFlicker
-        anchors.fill: parent
-        contentHeight: settingsColumn.implicitHeight + Style.space(8)
-        boundsBehavior: Flickable.StopAtBounds
-        clip: true
-
-        Column {
-          id: settingsColumn
-          width: parent.width
-          spacing: Style.space(8)
-
-          // Tab bar.
-          Row {
-            spacing: Style.space(6)
-            Repeater {
-              model: settingsPanel.settingsTabs
-              delegate: Button {
-                text: modelData.label
-                selected: index === settingsPanel.settingsTabIndex
-                onClicked: settingsPanel.settingsTabIndex = index
-              }
-            }
-          }
-
-          // ---------- Tab 1: raw sensors ----------
-          Column {
-            width: parent.width
-            spacing: Style.space(6)
-            visible: settingsPanel.settingsTabIndex === 0
-
-            Text {
-              textFormat: Text.PlainText
-              text: "SENSORS"
-              color: Commons.Color.accent
-              font.family: root.bar.fontFamily
-              font.pixelSize: Style.font.subtitle
-              font.bold: true
-            }
-            Text {
-              width: parent.width
-              wrapMode: Text.WordWrap
-              textFormat: Text.PlainText
-              text: "Everything found on this machine. Unchecked sensors are hidden from the Window and Bar tabs."
-              color: Commons.Color.muted
-              font.family: root.bar.fontFamily
-              font.pixelSize: Style.font.bodySmall
-            }
-
-            Row {
-              width: parent.width
-              spacing: Style.space(16)
-              Repeater {
-                model: root.sensorColumnSplit
-                delegate: Column {
-                  width: (parent.width - Style.space(16)) / 2
-                  spacing: Style.space(0)
-                  Repeater {
-                    model: modelData
-                    delegate: Column {
-                      width: parent.width
-                      spacing: Style.space(2)
-                      Item {
-                        visible: index > 0
-                        width: parent.width
-                        height: index > 0 ? Style.space(26) : 0
-                        Rectangle {
-                          y: Style.space(13)
-                          width: parent.width - Style.space(10)
-                          height: Style.space(2)
-                          anchors.horizontalCenter: parent.horizontalCenter
-                          color: Commons.Color.muted
-                          opacity: 0.4
-                        }
-                      }
-                Row {
-                  width: parent.width
-                  height: Style.space(20)
-                  spacing: Style.space(8)
-                  Rectangle {
-                    id: categoryCheck
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Style.space(14)
-                    height: Style.space(14)
-                    radius: Style.space(3)
-                    color: root.categoryAllEnabled(modelData.name) ? Commons.Color.accent : "transparent"
-                    border.width: 1.5
-                    border.color: root.categoryAllEnabled(modelData.name) ? Commons.Color.accent : Commons.Color.muted
-                    MouseArea {
-                      anchors.fill: parent
-                      onClicked: root.toggleCategory(modelData.name)
-                    }
-                  }
-                  Text {
-                    textFormat: Text.PlainText
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: modelData.name
-                    color: Commons.Color.muted
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.bodySmall
-                    font.bold: true
-                  }
-                }
-                Repeater {
-                  model: modelData.sensors
-                  delegate: Item {
-                    width: parent.width
-                    height: Style.space(20)
-                    property bool enabledState: root.sensorEnabled(modelData.key)
-
-                    Row {
-                      anchors.fill: parent
-                      spacing: Style.space(8)
-                      Rectangle {
-                        id: rawCheck
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Style.space(14)
-                        height: Style.space(14)
-                        radius: Style.space(3)
-                        color: enabledState ? Commons.Color.accent : "transparent"
-                        border.width: 1.5
-                        border.color: enabledState ? Commons.Color.accent : Commons.Color.muted
-                        MouseArea {
-                          anchors.fill: parent
-                          onClicked: root.toggleSensorEnabled(modelData.key)
-                        }
-                      }
-                      Text {
-                        width: Math.max(0, parent.width - rawCheck.width
-                          - rawValue.width - Style.space(16))
-                        anchors.verticalCenter: parent.verticalCenter
-                        textFormat: Text.PlainText
-                        text: modelData.name
-                        elide: Text.ElideRight
-                        color: Commons.Color.foreground
-                        font.family: root.bar.fontFamily
-                        font.pixelSize: Style.font.body
-                      }
-                      Text {
-                        id: rawValue
-                        width: Style.space(86)
-                        horizontalAlignment: Text.AlignRight
-                        anchors.verticalCenter: parent.verticalCenter
-                        textFormat: Text.PlainText
-                        text: root.sensorDisplay(modelData.key)
-                        color: Commons.Color.muted
-                        font.family: root.bar.fontFamily
-                        font.pixelSize: Style.font.bodySmall
-                      }
-                    }
-                  }
-                }
-              }
-            }
-            }
-            }
-            }
-          }
-
-          // ---------- Tab 2: dashboard bindings and names ----------
-          Column {
-            width: parent.width
-            spacing: Style.space(6)
-            visible: settingsPanel.settingsTabIndex === 1
-
-            Text {
-              textFormat: Text.PlainText
-              text: "MAIN WINDOW"
-              color: Commons.Color.accent
-              font.family: root.bar.fontFamily
-              font.pixelSize: Style.font.subtitle
-              font.bold: true
-            }
-            Text {
-              width: parent.width
-              wrapMode: Text.WordWrap
-              textFormat: Text.PlainText
-              text: "Pick which sensor feeds each dashboard text and graph, and the name shown beside it."
-              color: Commons.Color.muted
-              font.family: root.bar.fontFamily
-              font.pixelSize: Style.font.bodySmall
-            }
-            Row {
-              visible: root.ramTempPresent() && root.ramPsiPresent()
-              width: parent.width
-              spacing: Style.space(8)
-
-              Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: Style.space(14)
-                height: Style.space(14)
-                radius: Style.space(3)
-                color: root.ramSidePsi ? Commons.Color.accent : "transparent"
-                border.width: 1.5
-                border.color: root.ramSidePsi ? Commons.Color.accent : Commons.Color.muted
-                MouseArea {
-                  anchors.fill: parent
-                  onClicked: root.persistSettings({ ramSidePsi: !root.ramSidePsi })
-                }
-              }
-              Text {
-                textFormat: Text.PlainText
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Use memory pressure graph instead of RAM temperature"
-                color: Commons.Color.foreground
-                font.family: root.bar.fontFamily
-                font.pixelSize: Style.font.body
-              }
-            }
-            Row {
-              width: parent.width
-              spacing: Style.space(16)
-              Repeater {
-                model: root.windowColumnSplit
-                delegate: Column {
-                  width: (parent.width - Style.space(16)) / 2
-                  spacing: Style.space(0)
-                  Repeater {
-                    model: modelData
-                    delegate: Column {
-                      width: parent.width
-                      spacing: Style.space(2)
-                      Item {
-                        visible: index > 0
-                        width: parent.width
-                        height: index > 0 ? Style.space(30) : 0
-                        Rectangle {
-                          y: Style.space(15)
-                          width: parent.width - Style.space(10)
-                          height: Style.space(2)
-                          anchors.horizontalCenter: parent.horizontalCenter
-                          color: Commons.Color.muted
-                          opacity: 0.4
-                        }
-                      }
-                Row {
-                  width: parent.width
-                  height: Style.space(20)
-                  spacing: Style.space(8)
-                  Rectangle {
-                    id: sectionCheck
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Style.space(14)
-                    height: Style.space(14)
-                    radius: Style.space(3)
-                    color: root.windowSectionEnabled(modelData.name) ? Commons.Color.accent : "transparent"
-                    border.width: 1.5
-                    border.color: root.windowSectionEnabled(modelData.name) ? Commons.Color.accent : Commons.Color.muted
-                    MouseArea {
-                      anchors.fill: parent
-                      onClicked: root.toggleWindowSection(modelData.name)
-                    }
-                  }
-                  Text {
-                    textFormat: Text.PlainText
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - sectionCheck.width - sectionNameField.width
-                      - Style.space(8) * 2
-                    elide: Text.ElideRight
-                    text: modelData.name
-                    color: Commons.Color.muted
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.bodySmall
-                    font.bold: true
-                  }
-                  TextField {
-                    id: sectionNameField
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Style.space(130)
-                    verticalPadding: Style.space(2)
-                    text: root.sectionNames[modelData.name] || ""
-                    placeholderText: root.sectionTitle(modelData.name)
-                    onEditingFinished: root.setSectionName(modelData.name, text)
-                  }
-                }
-                Repeater {
-                  model: modelData.targets
-                  delegate: Column {
-                    width: parent.width
-                    spacing: Style.space(2)
-
-                    // Per-disk on/off row, shown above each disk's first target.
-                    Row {
-                      id: diskRow
-                      visible: modelData.mount !== undefined && modelData.id.endsWith(":used")
-                      width: parent.width
-                      height: Style.space(20)
-                      spacing: Style.space(8)
-                      readonly property int diskIndex: {
-                        if (modelData.mount === undefined) return -1
-                        var d = root.orderedDisks()
-                        for (var i = 0; i < d.length; i++)
-                          if (d[i].mount === modelData.mount) return i
-                        return -1
-                      }
-                      readonly property int diskTotal: root.orderedDisks().length
-                      Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Style.space(14)
-                        height: Style.space(14)
-                        radius: Style.space(3)
-                        color: root.diskEnabled(modelData.mount) ? Commons.Color.accent : "transparent"
-                        border.width: 1.5
-                        border.color: root.diskEnabled(modelData.mount) ? Commons.Color.accent : Commons.Color.muted
-                        MouseArea {
-                          anchors.fill: parent
-                          onClicked: root.toggleDisk(modelData.mount)
-                        }
-                      }
-                      Text {
-                        textFormat: Text.PlainText
-                        anchors.verticalCenter: parent.verticalCenter
-                        elide: Text.ElideRight
-                        width: Math.max(0, parent.width - Style.space(14) - diskArrows.width
-                          - Style.space(8) * 2)
-                        text: modelData.label + "  (" + modelData.mount + ")"
-                        color: Commons.Color.foreground
-                        font.family: root.bar.fontFamily
-                        font.pixelSize: Style.font.body
-                      }
-                      Row {
-                        id: diskArrows
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: Style.space(4)
-
-                        Item {
-                          width: Style.space(18)
-                          height: Style.space(18)
-                          Rectangle {
-                            anchors.fill: parent
-                            radius: Style.space(3)
-                            border.width: 1
-                            border.color: Commons.Color.muted
-                            color: "transparent"
-                          }
-                          Text {
-                            anchors.centerIn: parent
-                            text: "\u2193"
-                            color: diskRow.diskIndex < diskRow.diskTotal - 1
-                              ? Commons.Color.foreground : Commons.Color.muted
-                            font.family: root.bar.fontFamily
-                            font.pixelSize: Style.font.bodySmall
-                          }
-                          MouseArea {
-                            anchors.fill: parent
-                            enabled: diskRow.diskIndex >= 0 && diskRow.diskIndex < diskRow.diskTotal - 1
-                            onClicked: root.moveDisk(modelData.mount, 1)
-                          }
-                        }
-                        Item {
-                          width: Style.space(18)
-                          height: Style.space(18)
-                          Rectangle {
-                            anchors.fill: parent
-                            radius: Style.space(3)
-                            border.width: 1
-                            border.color: Commons.Color.muted
-                            color: "transparent"
-                          }
-                          Text {
-                            anchors.centerIn: parent
-                            text: "\u2191"
-                            color: diskRow.diskIndex > 0 ? Commons.Color.foreground : Commons.Color.muted
-                            font.family: root.bar.fontFamily
-                            font.pixelSize: Style.font.bodySmall
-                          }
-                          MouseArea {
-                            anchors.fill: parent
-                            enabled: diskRow.diskIndex > 0
-                            onClicked: root.moveDisk(modelData.mount, -1)
-                          }
-                        }
-                      }
-                    }
-
-                    Column {
-                      width: parent.width
-                      spacing: Style.space(2)
-                      visible: modelData.mount === undefined || root.diskEnabled(modelData.mount)
-
-                    Row {
-                      width: parent.width
-                      height: Style.space(20)
-                      spacing: Style.space(8)
-                      Rectangle {
-                        id: targetCheck
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Style.space(14)
-                        height: Style.space(14)
-                        radius: Style.space(3)
-                        color: root.windowTargetEnabled(modelData.id) ? Commons.Color.accent : "transparent"
-                        border.width: 1.5
-                        border.color: root.windowTargetEnabled(modelData.id) ? Commons.Color.accent : Commons.Color.muted
-                        MouseArea {
-                          anchors.fill: parent
-                          onClicked: root.toggleWindowTarget(modelData.id)
-                        }
-                      }
-                      Text {
-                        visible: root.textOnlyTarget(modelData.id)
-                        width: parent.width - windowName.width - targetCheck.width - Style.space(8) * 2
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "text only"
-                        color: Commons.Color.muted
-                        font.family: root.bar.fontFamily
-                        font.pixelSize: Style.font.body
-                        elide: Text.ElideRight
-                      }
-                      FlatDropdown {
-                        visible: !root.textOnlyTarget(modelData.id)
-                        width: parent.width - windowName.width - targetCheck.width - Style.space(8) * 2
-                        rowHeight: Style.space(20)
-                        showLabel: false
-                        placeholderText: "select sensor"
-                        options: root.enabledSensorOptions
-                        value: root.boundKey(modelData.id)
-                        onChanged: function(v) { root.setBinding(modelData.id, v) }
-                      }
-                      TextField {
-                        id: windowName
-                        width: Style.space(130)
-                        verticalPadding: Style.space(2)
-                        text: root.windowNames[modelData.id] || ""
-                        placeholderText: root.defaultNameFor(modelData.id)
-                          || root.sensorName(root.boundKey(modelData.id))
-                          || modelData.desc
-                        onEditingFinished: root.setName(modelData.id, text)
-                      }
-                    }
-                  }
-                  }
-                }
-              }
-            }
-            }
-            }
-            }
-          }
-
-          // ---------- Tab 3: bar sensors and names ----------
-          Column {
-            width: parent.width
-            spacing: Style.space(6)
-            visible: settingsPanel.settingsTabIndex === 2
-
-            Text {
-              textFormat: Text.PlainText
-              text: "BAR"
-              color: Commons.Color.accent
-              font.family: root.bar.fontFamily
-              font.pixelSize: Style.font.subtitle
-              font.bold: true
-            }
-            Row {
-              spacing: Style.space(10)
-              ToggleSwitch {
-                trackHeight: 11
-                checked: root.barMode === "Value"
-                onToggled: root.persistSettings({ barMode: root.barMode === "Value" ? "Icon" : "Value" })
-              }
-              Text {
-                textFormat: Text.PlainText
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Live values in bar"
-                color: Commons.Color.foreground
-                font.family: root.bar.fontFamily
-                font.pixelSize: Style.font.body
-              }
-            }
-            Row {
-              spacing: Style.space(10)
-              ToggleSwitch {
-                trackHeight: 11
-                checked: root.barLabels
-                onToggled: root.persistSettings({ barLabels: !root.barLabels })
-              }
-              Text {
-                textFormat: Text.PlainText
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Show sensor labels"
-                color: Commons.Color.foreground
-                font.family: root.bar.fontFamily
-                font.pixelSize: Style.font.body
-              }
-            }
-            Row {
-              width: parent.width
-              spacing: Style.space(16)
-              Repeater {
-                model: root.barColumnSplit
-                delegate: Column {
-                  width: (parent.width - Style.space(16)) / 2
-                  spacing: Style.space(0)
-                  Repeater {
-                    model: modelData
-                    delegate: Column {
-                      width: parent.width
-                      spacing: Style.space(2)
-                      Item {
-                        visible: index > 0
-                        width: parent.width
-                        height: index > 0 ? Style.space(28) : 0
-                        Rectangle {
-                          y: Style.space(15)
-                          width: parent.width - Style.space(10)
-                          height: Style.space(2)
-                          anchors.horizontalCenter: parent.horizontalCenter
-                          color: Commons.Color.muted
-                          opacity: 0.4
-                        }
-                      }
-                Text {
-                  textFormat: Text.PlainText
-                  height: Style.space(14)
-                  verticalAlignment: Text.AlignVCenter
-                  text: modelData.name
-                  color: Commons.Color.muted
-                  font.family: root.bar.fontFamily
-                  font.pixelSize: Style.font.bodySmall
-                  font.bold: true
-                }
-                Repeater {
-                  model: modelData.sensors
-                  delegate: Item {
-                    width: parent.width
-                    height: Style.space(20)
-                    property bool isChecked: root.barSensors.indexOf(modelData.key) >= 0
-                    property int rowIndex: root.barSensors.indexOf(modelData.key)
-
-                    Row {
-                      anchors.fill: parent
-                      spacing: Style.space(8)
-
-                      Rectangle {
-                        id: barCheck
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Style.space(14)
-                        height: Style.space(14)
-                        radius: Style.space(3)
-                        color: isChecked ? Commons.Color.accent : "transparent"
-                        border.width: 1.5
-                        border.color: isChecked ? Commons.Color.accent : Commons.Color.muted
-                        MouseArea {
-                          anchors.fill: parent
-                          onClicked: root.toggleBarSensor(modelData.key)
-                        }
-                      }
-                      Row {
-                        id: barArrows
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: Style.space(4)
-                        opacity: isChecked ? 1 : 0
-
-                        Item {
-                          width: Style.space(18)
-                          height: Style.space(18)
-                          Rectangle {
-                            anchors.fill: parent
-                            radius: Style.space(3)
-                            border.width: 1
-                            border.color: Commons.Color.muted
-                            color: "transparent"
-                          }
-                          Text {
-                            anchors.centerIn: parent
-                            text: "\u2193"
-                            color: rowIndex < root.barSensors.length - 1
-                              ? Commons.Color.foreground : Commons.Color.muted
-                            font.family: root.bar.fontFamily
-                            font.pixelSize: Style.font.bodySmall
-                          }
-                          MouseArea {
-                            anchors.fill: parent
-                            enabled: isChecked && rowIndex < root.barSensors.length - 1
-                            onClicked: root.moveBarSensor(modelData.key, 1)
-                          }
-                        }
-                        Item {
-                          width: Style.space(18)
-                          height: Style.space(18)
-                          Rectangle {
-                            anchors.fill: parent
-                            radius: Style.space(3)
-                            border.width: 1
-                            border.color: Commons.Color.muted
-                            color: "transparent"
-                          }
-                          Text {
-                            anchors.centerIn: parent
-                            text: "\u2191"
-                            color: rowIndex > 0 ? Commons.Color.foreground : Commons.Color.muted
-                            font.family: root.bar.fontFamily
-                            font.pixelSize: Style.font.bodySmall
-                          }
-                          MouseArea {
-                            anchors.fill: parent
-                            enabled: isChecked && rowIndex > 0
-                            onClicked: root.moveBarSensor(modelData.key, -1)
-                          }
-                        }
-                      }
-                      Text {
-                        width: Math.max(0, parent.width - barCheck.width - barArrows.width
-                          - barNameField.width - Style.space(8) * 3)
-                        anchors.verticalCenter: parent.verticalCenter
-                        textFormat: Text.PlainText
-                        text: modelData.name
-                        elide: Text.ElideRight
-                        color: Commons.Color.foreground
-                        font.family: root.bar.fontFamily
-                        font.pixelSize: Style.font.body
-                      }
-                      TextField {
-                        id: barNameField
-                        width: Style.space(96)
-                        verticalPadding: Style.space(2)
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: root.barNames[modelData.key] || ""
-                        placeholderText: modelData.short
-                        onEditingFinished: root.setBarName(modelData.key, text)
-                      }
-                    }
-                  }
-                }
-              }
-            }
-            }
-            }
-            }
-          }
-          // ---------- Tab 4: other settings ----------
-          Column {
-            width: parent.width
-            spacing: Style.space(6)
-            visible: settingsPanel.settingsTabIndex === 3
-
-            Text {
-              textFormat: Text.PlainText
-              text: "OTHER"
-              color: Commons.Color.accent
-              font.family: root.bar.fontFamily
-              font.pixelSize: Style.font.subtitle
-              font.bold: true
-            }
-
-            Row {
-              spacing: Style.space(10)
-              Text {
-                textFormat: Text.PlainText
-                anchors.verticalCenter: parent.verticalCenter
-                text: "AI agent"
-                color: Commons.Color.foreground
-                font.family: root.bar.fontFamily
-                font.pixelSize: Style.font.body
-              }
-              Dropdown {
-                width: Style.space(230)
-                showLabel: false
-                options: root.aiAgentOptions()
-                value: root.aiAgent
-                onChanged: function(v) { root.persistSettings({ aiAgent: v }) }
-              }
-            }
-            Text {
-              width: parent.width
-              wrapMode: Text.WordWrap
-              textFormat: Text.PlainText
-              text: "Only one agent is shown in the AI section. Choosing an agent shows it instead of a local llama-server; Auto uses the local server when one is running, else the first available agent."
-              color: Commons.Color.muted
-              font.family: root.bar.fontFamily
-              font.pixelSize: Style.font.bodySmall
-            }
-
-            NumberField {
-              label: "Refresh rate (seconds)"
-              value: root.refreshRate
-              from: 1
-              to: 10
-              stepSize: 1
-              fontFamily: root.bar.fontFamily
-              onModified: root.persistSettings({ refreshRate: value })
-            }
-            Text {
-              textFormat: Text.PlainText
-              text: "How often system values are read."
-              color: Commons.Color.foreground
-              font.family: root.bar.fontFamily
-              font.pixelSize: Style.font.bodySmall
-            }
-
-            NumberField {
-              label: "Graph range (minutes)"
-              value: root.graphRange
-              from: 1
-              to: 30
-              stepSize: 1
-              fontFamily: root.bar.fontFamily
-              onModified: root.persistSettings({ graphRange: value })
-            }
-            Text {
-              textFormat: Text.PlainText
-              text: "How much time the graph x-axis covers."
-              color: Commons.Color.foreground
-              font.family: root.bar.fontFamily
-              font.pixelSize: Style.font.bodySmall
-            }
-
-            Row {
-              spacing: Style.space(10)
-              ToggleSwitch {
-                trackHeight: 11
-                checked: root.procsInMain
-                onToggled: root.persistSettings({ procsInMain: !root.procsInMain })
-              }
-              Text {
-                textFormat: Text.PlainText
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Process list in main window"
-                color: Commons.Color.foreground
-                font.family: root.bar.fontFamily
-                font.pixelSize: Style.font.body
-              }
-            }
-            Text {
-              textFormat: Text.PlainText
-              text: "Shows the processes below the GPU/VRAM section instead of on a separate tab."
-              color: Commons.Color.foreground
-              font.family: root.bar.fontFamily
-              font.pixelSize: Style.font.bodySmall
-            }
-          }
-        }
-      }
-    }
   }
 }

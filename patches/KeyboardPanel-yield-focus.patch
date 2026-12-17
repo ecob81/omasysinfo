@@ -1,0 +1,15 @@
+--- /usr/share/omarchy/shell/Ui/KeyboardPanel.qml	2026-12-09 23:13:59.000000000 +0000
++++ /home/ecob/.hermes/cache/scratch/KeyboardPanel.qml.patched	2026-12-16 20:43:26.603830615 +0000
+@@ -154,7 +154,11 @@
+   // focus when the previously focused application has constrained the pointer.
+   // The brief prime covers both cases; OnDemand then releases compositor-wide
+   // pointer hit-testing so clicks can reach the dismissal windows below.
+-  WlrLayershell.keyboardFocus: open && !yielding
++  // Keyboard focus also applies in yielding (stay-open) mode: the card takes
++  // focus while open so its Keys handlers (process-list arrows, t/K) work and
++  // give it up as soon as the user clicks another window. The stay-open
++  // pass-through is the mask below, not this property.
++  WlrLayershell.keyboardFocus: open
+     ? (focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
+     : WlrKeyboardFocus.None
+ 
