@@ -382,7 +382,7 @@ Item {
       label("RAM", ramX + ramW / 2, ramY + ramH + 12, diagram.labelDim, "center")
 
       // ---- GPU (water block) below the CPU ------------------------------
-      var gpuX = mbX + 20, gpuY = cpuY + cpuS + 56, gpuW = mbW - 60, gpuH = 44
+      var gpuX = mbX + 20, gpuY = cpuY + cpuS + 76, gpuW = mbW - 60, gpuH = 44
       roundRect(gpuX, gpuY, gpuW, gpuH, 3)
       fillStroke(diagram.radFill, diagram.dieColor(gpuT), 2)
       label("GPU", gpuX + gpuW / 2, gpuY + gpuH / 2, diagram.label, "center")
@@ -397,7 +397,7 @@ Item {
 
       // Point lists for each circuit.
       var cpuLoop = [[322, 249], [322, 261], [110, 261], [110, botRadY + 13], [650, botRadY + 13], [650, 217], [354, 217]]
-      var gpuLoop = [[280, 327], [280, 160], [110, 160], [110, topRadY + 13], [650, topRadY + 13], [650, 160], [530, 160], [530, 327], [470, 327]]
+      var gpuLoop = [[280, 347], [280, 160], [110, 160], [110, topRadY + 13], [650, topRadY + 13], [650, 160], [530, 160], [530, 347], [470, 347]]
 
       // Stroke a polyline through a point list.
       function strokePath(pts) {
@@ -476,8 +476,8 @@ Item {
       // heat (0–90°C), RAM by DIMM heat on its 30–70°C band.
       thermometer(372, 200, 34, cpuT, diagram.dieColor(cpuT), 0, 90)
       tempTextCentred(fmtT(cpuT), 372, 260, diagram.dieColor(cpuT))
-      thermometer(488, 310, 34, gpuT, diagram.dieColor(gpuT), 0, 90)
-      tempTextCentred(fmtT(gpuT), 488, 370, diagram.dieColor(gpuT))
+      thermometer(488, 330, 34, gpuT, diagram.dieColor(gpuT), 0, 90)
+      tempTextCentred(fmtT(gpuT), 488, 390, diagram.dieColor(gpuT))
       thermometer(495, 193, 34, ramTemp, diagram.coolantColor(ramTemp, 30, 70), 30, 70)
       tempTextCentred(fmtT(ramTemp), 495, 253, diagram.coolantColor(ramTemp, 30, 70))
       // Margin readouts (x=42) — one unified bar size (h=34), evenly spaced:
