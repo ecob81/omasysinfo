@@ -303,11 +303,12 @@ Item {
         ctx.stroke()
       }
       // Radiator captions: 10px visible gap to the slab, both sides.
-      // 12px monospace with textBaseline "middle" puts the ink ~6px above and
-      // ~1.5px below the anchor (measured on the live render), so the offsets
-      // below are slabEdge ± (10 + ink offset). Changing the font means
-      // re-measuring, not re-guessing.
-      label("GPU RAD FANS " + Math.round(diagram.fanRpmTop) + "rpm", W / 2, topRadY + 26 + 17, diagram.labelDim, "center")
+      // Measured on the live render (grim + row-ink scan): 12px monospace with
+      // textBaseline "middle" puts the dense ink ~6px above and ~1.5px below
+      // the anchor, so offsets are slabEdge ± (10 + ink offset) -> +18 below
+      // the top slab, -13 above the bottom slab. After any font/geometry
+      // change, re-measure with a screenshot — don't re-guess.
+      label("GPU RAD FANS " + Math.round(diagram.fanRpmTop) + "rpm", W / 2, topRadY + 26 + 18, diagram.labelDim, "center")
 
       function fan(cx, cy, r, angle) {
         // Fan ring + hub + 5 blades, rotated by `angle` so the group spins.
