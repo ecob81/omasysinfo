@@ -464,7 +464,7 @@ Item {
       // CPU pump on the CPU loop's front riser (CPU rad, 20–40 band); GPU pump
       // on the GPU loop (GPU rad, 30–40 band). Fill and outline both match each
       // loop's tubing colour.
-      pump(650, 340, diagram.pumpAngleCpu, diagram.coolantColor(cpuRadT))
+      pump(650, 380, diagram.pumpAngleCpu, diagram.coolantColor(cpuRadT))
       pump(650, topRadY + 88, diagram.pumpAngleGpu, diagram.coolantColor(gpuRadT, 30, 40))
 
       // ---- live readings overlay ----------------------------------------
@@ -505,7 +505,7 @@ Item {
       // right-aligned to end just clear of the impeller (robust to any label
       // length); the GPU pump's readout sits in the clear front margin above
       // it, right of the top-right fan. Labels come from panel (CPUpump/GPUpump).
-      tempTextRight(diagram.aqName("aq-fan-2", "CPUpump") + " " + Math.round(diagram.pumpRpmCpu) + " RPM", 626, 360, diagram.label)
+      tempTextRight(Math.round(diagram.pumpRpmCpu) + " RPM", 626, 380, diagram.label)
       tempText(diagram.aqName("aq-fan-4", "GPUpump") + " " + Math.round(diagram.pumpRpmGpu) + " RPM", 612, 82, diagram.label)
 
       // ---- orientation hint ---------------------------------------------
