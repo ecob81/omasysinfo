@@ -547,3 +547,8 @@ single `radGap = 20`:
   nudged 514→524 to track the lowered slab (text stays 574, clear of the case floor).
 qmllint: no errors (only the pre-existing qs.Commons import + block-scope-var
 warnings). Deployed, qmlcache cleared, shell restarted. Awaiting user visual check.
+
+Follow-up (commit `3f3cba1`): GPU block down 20px (`gpuY` offset 56→76; now spans
+325..369). gpuLoop connect points 327→347 (new GPU centre), GPU thermometer 310→330
+with readout 370→390 (stays centred on the block, 18px right, text 20px below bulb).
+No collisions: 76px clear of the CPU above, 45px of the MOTHERBOARD label below.
