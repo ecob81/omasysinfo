@@ -440,9 +440,10 @@ Item {
       // block outline (die heat). CPU scale is 0–90 °C.
       thermometer(372, 212, 40, cpuT, diagram.dieColor(cpuT), 0, 90)
       tempText(fmtT(cpuT), 383, 232, diagram.dieColor(cpuT))
-      // GPU block thermometer (right of the block), VRAM below it.
-      thermometer(488, 306, 30, gpuT, diagram.loopGpu, 0, 90)
-      tempText(fmtT(gpuT), 499, 320, diagram.loopGpu)
+      // GPU block thermometer (right of block), coloured to match the GPU
+      // block outline (die heat). VRAM below it. GPU scale is 0–90 °C.
+      thermometer(488, 306, 30, gpuT, diagram.dieColor(gpuT), 0, 90)
+      tempText(fmtT(gpuT), 499, 320, diagram.dieColor(gpuT))
       thermometer(488, 352, 16, vramT, diagram.loopGpu, 0, 90)
       tempText("VRAM " + fmtT(vramT), 499, 362, diagram.labelDim)
       // Top radiator (GPU loop) coolant — rear margin, upper. Coloured by the
