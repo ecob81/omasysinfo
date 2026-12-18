@@ -610,7 +610,8 @@ pumps are unchanged (CASE sits on the case midline; pumps ride the risers).
 Verified: all four gaps exact (30/20/20/30), top slab 20>16, bottom slab 570<584.
 
 Follow-up (commit, CASE captions): the "GPU RAD FANS" / "CPU RAD FANS" captions
-moved out of the fan<->rad gap centre to sit 10px from their radiator slab —
-GPU caption y = topRadY+26+10 (56, i.e. 10px below the top slab), CPU caption
-y = botRadY-10 (534, i.e. 10px above the bottom slab). Text is centred on that y
-(textBaseline middle), so the glyph box straddles the 10px mark.
+moved out of the fan<->rad gap centre to sit 10px clear of their radiator slab —
+measured slab-edge-to-glyph (visible gap), per user. Font is 12px JetBrains Mono
+with textBaseline "middle"; its cap-tops sit ~4.4px above the anchor, so the
+centres sit 14px from the slab: GPU caption y = topRadY+26+14 (60), CPU caption
+y = botRadY-14 (530). That puts the glyph edge exactly ~10px from each slab.
