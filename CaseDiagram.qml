@@ -441,11 +441,13 @@ Item {
       thermometer(372, 212, 40, cpuT, diagram.dieColor(cpuT), 0, 90)
       tempText(fmtT(cpuT), 383, 232, diagram.dieColor(cpuT))
       // GPU block thermometer (right of block), coloured to match the GPU
-      // block outline (die heat). VRAM below it. GPU scale is 0–90 °C.
+      // block outline (die heat). GPU scale is 0–90 °C.
       thermometer(488, 306, 30, gpuT, diagram.dieColor(gpuT), 0, 90)
       tempText(fmtT(gpuT), 499, 320, diagram.dieColor(gpuT))
-      thermometer(488, 352, 16, vramT, diagram.loopGpu, 0, 90)
-      tempText("VRAM " + fmtT(vramT), 499, 362, diagram.labelDim)
+      // VRAM sits just to the right of the GPU temp (bar + text side by side),
+      // centred against the GPU thermometer.
+      thermometer(540, 313, 16, vramT, diagram.loopGpu, 0, 90)
+      tempText("VRAM " + fmtT(vramT), 551, 320, diagram.labelDim)
       // Top radiator (GPU loop) coolant — rear margin, upper. Coloured by the
       // fluid's heat on its 30–40°C band (same scale as the tubing) so it
       // matches the loop.
@@ -470,8 +472,8 @@ Item {
       // right-aligned to end just clear of the impeller (robust to any label
       // length); the GPU pump's readout sits in the clear front margin above it.
       // Labels come from the panel (CPUpump / GPUpump).
-      tempTextRight(diagram.aqName("aq-fan-2", "CPUpump") + " " + Math.round(diagram.pumpRpmCpu) + " RPM", 626, 358, diagram.accent)
-      tempText(diagram.aqName("aq-fan-4", "GPUpump") + " " + Math.round(diagram.pumpRpmGpu) + " RPM", 586, 82, diagram.loopGpu)
+      tempTextRight(diagram.aqName("aq-fan-2", "CPUpump") + " " + Math.round(diagram.pumpRpmCpu) + " RPM", 626, 358, diagram.label)
+      tempText(diagram.aqName("aq-fan-4", "GPUpump") + " " + Math.round(diagram.pumpRpmGpu) + " RPM", 586, 82, diagram.label)
 
       // ---- orientation hint ---------------------------------------------
       // Front of the case is the RIGHT side — where the pumps live.
