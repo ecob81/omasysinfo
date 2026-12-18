@@ -503,3 +503,11 @@ Verified live: state.json now carries `btime`; pid 1382 shows `[0.0, 0.0]`;
 llama-server (pid 1602) keeps its real ~22.6 GB across scan ticks. Deployed
 (md5 `2c73b6acb8663374b1ee58b885a9c901` both sides); no shell restart needed —
 the sampler runs as a fresh process per sample.
+
+## Release 1.4.0-alpha.3 (2026-12-18)
+
+CHANGELOG [Unreleased] completed with the post-alpha.2 work (I/O column,
+persisted sorting, scrollbar/padding polish, fan4→GPU, VRAM-leak fix) and
+manifest bumped to `1.4.0-alpha.3`. Tagged and pushed. Next alpha folds in
+whatever changes come after; ProcTable.qml extraction (#9 chunk 2) remains
+parked — dependency map is in the checkpoint section above.

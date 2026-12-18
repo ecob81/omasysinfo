@@ -30,6 +30,12 @@ semantic versioning. The plugin is pre-release: development builds carry an
   `nvidia-smi pmon` when the driver exposes it. AMD keeps the DRM-fdinfo path;
   when a driver has no number, the process tab shows `—` rather than a
   misleading 0.
+- Process table I/O column: per-process disk read/write rates from
+  `/proc/<pid>/io` deltas (↓ read, ↑ write), human-readable (3.4K, 1.2M,
+  8.9G), and sortable like the other columns.
+- Process table sorting: clicking a column header sorts the table by that
+  column and clicking it again reverses the direction; the chosen column
+  and direction are persisted across restarts.
 - The AI section now falls back to the built-in `omarchy.agents` usage
   records (plan, limit meters, reset times, today's tokens) when no local
   llama-server is running. The agents plugin's provider switches are honored.
@@ -54,6 +60,12 @@ semantic versioning. The plugin is pre-release: development builds carry an
   are unaffected.
 - The VRAM dashboard section shows **Tj** when the junction sensor is
   available, and **VRAM temp °C** can be selected for the bar's Value mode.
+- Process-table scrollbars: every column reserves a blank strip at the top
+  and the mini scrollbar appears only while the pointer is over the column
+  or its bar (and stays visible and draggable while hovered); the main
+  vertical scrollbar sits in a reserved blank column after I/O. Top padding
+  and row spacing are tighter.
+- Aquaero Fan 4 is categorised with the GPU sensors.
 - Settings pages: the two columns auto-balance by real content height (rows,
   section headers, dividers and per-disk header rows), all tabs use a 20 px
   row/control height, the Window tab aligns section names to the sensor/name
@@ -76,6 +88,11 @@ semantic versioning. The plugin is pre-release: development builds carry an
 - Usage bars keep their gradient anchored to the full track and clipped to
   the fill, so a short bar stays green instead of fading through orange/red;
   the red end only appears as the bar approaches full.
+- Per-process GPU/VRAM values no longer leak across reboots: the sampler
+  records the boot time and drops its per-pid state when it changes, and
+  kernel threads never carry GPU values. Previously a pid reused by a kernel
+  thread inherited a dead process's VRAM (an iwlwifi IRQ thread showed
+  ~22.5 GB taken from a former llama-server).
 
 ### Security
 
