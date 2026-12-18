@@ -413,9 +413,11 @@ Item {
 
       // ---- live readings overlay ----------------------------------------
       // Drawn last so the thermometers and readouts sit on top of the tubing.
-      // Thermometer colours follow the loop they belong to: red = CPU loop,
-      // cyan = GPU loop, neutral = case. The three rear (left-margin) readouts
-      // sit in the empty strip between the case wall and the loop lanes.
+      // The two radiator thermometers are coloured by the fluid's heat (the
+      // same blue→red scale as the tubing) so they match their loops; the CPU/
+      // GPU/VRAM block thermometers keep their identity colours and the case
+      // reading stays neutral. The rear (left-margin) readouts sit in the empty
+      // strip between the case wall and the loop lanes.
       // CPU block thermometer (right of the block). CPU/GPU scale 0–90 °C.
       thermometer(372, 212, 40, cpuT, diagram.accent, 0, 90)
       tempText(fmtT(cpuT), 383, 232, diagram.accent)
@@ -424,14 +426,15 @@ Item {
       tempText(fmtT(gpuT), 499, 320, diagram.loopGpu)
       thermometer(488, 352, 16, vramT, diagram.loopGpu, 0, 90)
       tempText("VRAM " + fmtT(vramT), 499, 362, diagram.labelDim)
-      // Top radiator (GPU loop) coolant — rear margin, upper. Rads scale 0–50 °C.
-      thermometer(42, 32, 34, gpuRadT, diagram.loopGpu, 0, 50)
+      // Top radiator (GPU loop) coolant — rear margin, upper. Coloured by the
+      // fluid's heat (same blue→red scale as the tubing) so it matches the loop.
+      thermometer(42, 32, 34, gpuRadT, diagram.coolantColor(gpuRadT), 0, 50)
       label("TOP RAD", 55, 80, diagram.labelDim, "center")
-      tempText(fmtT(gpuRadT), 55, 94, diagram.loopGpu)
-      // Bottom radiator (CPU loop) coolant — rear margin, lower.
-      thermometer(42, 388, 34, cpuRadT, diagram.accent, 0, 50)
+      tempText(fmtT(gpuRadT), 55, 94, diagram.coolantColor(gpuRadT))
+      // Bottom radiator (CPU loop) coolant — rear margin, lower. Same heat colour.
+      thermometer(42, 388, 34, cpuRadT, diagram.coolantColor(cpuRadT), 0, 50)
       label("BOT RAD", 55, 436, diagram.labelDim, "center")
-      tempText(fmtT(cpuRadT), 55, 450, diagram.accent)
+      tempText(fmtT(cpuRadT), 55, 450, diagram.coolantColor(cpuRadT))
       // Case temperature — rear of the case (left wall), centre. 0–50 °C scale.
       thermometer(42, 200, 50, caseT, diagram.label, 0, 50)
       label("CASE", 55, 190, diagram.labelDim, "center")
