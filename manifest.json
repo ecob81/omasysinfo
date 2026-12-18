@@ -24,7 +24,8 @@
       ],
       "barLabels": true,
       "aiAgent": "",
-      "ramSidePsi": false
+      "ramSidePsi": false,
+      "showCaseDiagram": false
     },
     "schema": [
       {
@@ -148,11 +149,18 @@
         "description": "When both a DIMM temperature sensor and memory pressure are available, show the memory-pressure graph in the RAM section. Edit via the Window settings tab."
       },
       {
+        "key": "showCaseDiagram",
+        "type": "bool",
+        "label": "Show case diagram tab",
+        "defaultValue": false,
+        "description": "Adds a CASE tab to the main window with a diagram of the build. Edit via the Window settings tab."
+      },
+      {
         "key": "mainTab",
         "type": "int",
         "label": "Dashboard tab",
         "defaultValue": 0,
-        "description": "Last selected dashboard tab (0 = system, 1 = processes). Remembered automatically; hidden when the process list is in the main window."
+        "description": "Last selected dashboard tab (0 = system, 1 = processes, 2 = case diagram when enabled). Remembered automatically; hidden when the process list is in the main window."
       },
       {
         "key": "procSortKey",

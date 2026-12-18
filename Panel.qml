@@ -57,15 +57,21 @@ Panel {
   // through the panel (only the card takes input). Escape, clicking the bar
   // segment, or switching to another bar panel still closes it.
   readonly property bool stayOpen: setting("stayOpen", false)
-  // Main window tabs: 0 = system dashboard, 1 = process list. With
-  // procsInMain the list lives in the main window, so there is one tab only.
+  // Main window tabs: 0 = system dashboard, 1 = process list, 2 = case
+  // diagram (only when showCaseDiagram is on). With procsInMain the list
+  // lives in the main window, so there is one tab only.
   readonly property bool procsInMain: setting("procsInMain", false)
   readonly property string aiAgent: setting("aiAgent", "")
   // "Show cloud AI" checkbox: forces the agents view even when a local
   // llama-server is running (aiMode honours it like an explicit agent pick).
   readonly property bool preferCloudAI: setting("preferCloudAI", false)
   readonly property bool ramSidePsi: setting("ramSidePsi", false)
-  readonly property int mainTab: root.procsInMain ? 0 : Math.min(1, Math.max(0, setting("mainTab", 0)))
+  // CASE tab: schematic of the build (CaseDiagram.qml). Off by default;
+  // the tab row only grows the third entry while it is on.
+  readonly property bool showCaseDiagram: setting("showCaseDiagram", false)
+  readonly property int mainTab: root.procsInMain ? 0
+    : (setting("mainTab", 0) >= 2 && !root.showCaseDiagram ? 0
+       : Math.min(root.showCaseDiagram ? 2 : 1, Math.max(0, setting("mainTab", 0))))
   // How often system values are read (text), and how much time the graph
   // x-axis covers. See the Other settings tab.
   readonly property int refreshRate: root.rateClamped(setting("refreshRate", 2))
@@ -795,6 +801,11 @@ Panel {
   // they are actually shown, so the window never reserves space for a
   // hidden section.
   readonly property real tabBaseHeight: {
+    // CASE tab: the diagram is the only content, so it sizes the window.
+    if (root.mainTab === 2)
+      return headerRow.implicitHeight + Style.space(14)
+           + tabRow.implicitHeight + Style.space(14)
+           + caseSec.implicitHeight
     var h = headerRow.implicitHeight + Style.space(14)
           + tabRow.implicitHeight + Style.space(14)
           + Math.max(cpuSec.implicitHeight, ramSec.implicitHeight) + Style.space(12) + Style.space(14)
@@ -1766,7 +1777,7 @@ Panel {
             visible: !root.procsInMain
             spacing: Style.space(8)
             Repeater {
-              model: ["SYSTEM", "PROCESSES"]
+              model: root.showCaseDiagram ? ["SYSTEM", "PROCESSES", "CASE"] : ["SYSTEM", "PROCESSES"]
               delegate: Button {
                 text: modelData
                 selected: index === root.mainTab
@@ -3681,6 +3692,56 @@ Panel {
             }
             }
           }
+          }
+
+          // ---------- CASE (build diagram) ----------
+          // Third tab, shown only while "show case diagram" is on (Window
+          // settings tab). The schematic lives in CaseDiagram.qml; every
+          // part there carries an id so live sensor values can be bound to
+          // it later.
+          Rectangle {
+            visible: root.mainTab === 2
+            width: parent.width
+            color: "transparent"
+            implicitHeight: caseSec.implicitHeight + Style.space(12)
+            Column {
+              id: caseSec
+              anchors.fill: parent
+              anchors.margins: Style.space(6)
+              spacing: Style.space(6)
+              Row {
+                width: parent.width
+                spacing: Style.space(4)
+                Text {
+                  id: caseIcon
+                  textFormat: Text.PlainText
+                  text: ""
+                  color: Commons.Color.accent
+                  font.family: root.bar.fontFamily
+                  font.pixelSize: Style.font.subtitle
+                }
+                Text {
+                  id: caseTitle
+                  textFormat: Text.PlainText
+                  text: "CASE"
+                  color: Commons.Color.foreground
+                  font.family: root.bar.fontFamily
+                  font.pixelSize: Style.font.subtitle
+                  font.bold: true
+                }
+                // Section rule: a line from after the title to the right edge.
+                Rectangle {
+                  width: Math.max(0, parent.width - caseIcon.implicitWidth - caseTitle.width - Style.space(8))
+                  height: 2
+                  anchors.verticalCenter: parent.verticalCenter
+                  color: root.palRule
+                }
+              }
+              CaseDiagram {
+                id: caseDiagram
+                width: parent.width
+              }
+            }
           }
 
           // ---------- Extra Sensors ----------

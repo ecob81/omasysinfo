@@ -1,0 +1,226 @@
+import QtQuick
+import qs.Commons
+import qs.Commons as Commons
+
+// Case diagram — schematic of the build inside the Montech KING 95 PRO
+// (side cutaway: front of the case on the left). Shown on the CASE tab,
+// which only exists while the "show case diagram" setting is on.
+//
+// Static for now; every part carries an id (topRad, bottomRad, fans,
+// motherboard, cpu, gpu, pumps) so live sensor values can be bound to it
+// later without re-laying-out the drawing.
+//
+// The drawing lives in a fixed 760x540 logical space and is scaled to the
+// available width, so the section header above it stays the only thing that
+// moves when the window resizes.
+Item {
+  id: diagram
+
+  // Panel.qml root — reserved for the future live-value bindings.
+  property var host: null
+
+  readonly property real logicalWidth: 760
+  readonly property real logicalHeight: 540
+
+  // Palette: the plugin's hardcoded Tokyo Night tokens (see Panel.qml).
+  readonly property color bg: "#1a1b26"
+  readonly property color caseLine: "#414868"
+  readonly property color partFill: "#24283b"
+  readonly property color partLine: "#565f89"
+  readonly property color accent: "#f7768e"     // red accent: pumps + loop
+  readonly property color radFill: "#2f3549"
+  readonly property color fanBlade: "#7aa2f7"
+  readonly property color label: "#a9b1d6"
+  readonly property color labelDim: "#565f89"
+
+  width: parent ? parent.width : logicalWidth
+  implicitHeight: width * logicalHeight / logicalWidth
+
+  Canvas {
+    id: canvas
+    width: diagram.width
+    height: diagram.implicitHeight
+    renderStrategy: Canvas.Cooperative
+
+    onPaint: {
+      var ctx = getContext("2d")
+      var s = width / diagram.logicalWidth   // scale factor
+      ctx.save()
+      ctx.scale(s, s)
+      ctx.clearRect(0, 0, diagram.logicalWidth, diagram.logicalHeight)
+
+      var W = diagram.logicalWidth
+      var H = diagram.logicalHeight
+
+      // ---- helpers -------------------------------------------------------
+      function roundRect(x, y, w, h, r) {
+        ctx.beginPath()
+        ctx.moveTo(x + r, y)
+        ctx.arcTo(x + w, y, x + w, y + h, r)
+        ctx.arcTo(x + w, y + h, x, y + h, r)
+        ctx.arcTo(x, y + h, x, y, r)
+        ctx.arcTo(x, y, x + w, y, r)
+        ctx.closePath()
+      }
+      function fillStroke(fill, line, lw) {
+        ctx.fillStyle = fill
+        ctx.fill()
+        ctx.strokeStyle = line
+        ctx.lineWidth = lw || 1.5
+        ctx.stroke()
+      }
+      function label(text, x, y, color, align) {
+        ctx.fillStyle = color || diagram.label
+        ctx.font = "13px monospace"
+        ctx.textAlign = align || "left"
+        ctx.textBaseline = "middle"
+        ctx.fillText(text, x, y)
+      }
+
+      // ---- case shell ----------------------------------------------------
+      // Outer chassis with a slight rounded corner; front (left) and top are
+      // the glass panels of the KING 95 PRO, drawn as a brighter edge.
+      roundRect(20, 16, W - 40, H - 32, 10)
+      fillStroke(diagram.bg, diagram.caseLine, 2)
+      // Glass front panel hint: brighter left edge.
+      ctx.strokeStyle = diagram.partLine
+      ctx.lineWidth = 3
+      ctx.beginPath()
+      ctx.moveTo(23, 30)
+      ctx.lineTo(23, H - 30)
+      ctx.stroke()
+
+      // ---- top radiator + 3 fans (exhaust) ------------------------------
+      // Radiator slab across the top, fans hung below it.
+      roundRect(70, 34, W - 140, 26, 4)
+      fillStroke(diagram.radFill, diagram.partLine, 1.5)
+      // Fin hatch on the radiator.
+      ctx.strokeStyle = diagram.partLine
+      ctx.lineWidth = 1
+      for (var fx = 80; fx < W - 80; fx += 10) {
+        ctx.beginPath()
+        ctx.moveTo(fx, 38)
+        ctx.lineTo(fx, 56)
+        ctx.stroke()
+      }
+      label("TOP RADIATOR · EXHAUST", W / 2, 76, diagram.labelDim, "center")
+
+      function fan(cx, cy, r) {
+        // Fan ring + hub + 5 blades.
+        ctx.beginPath()
+        ctx.arc(cx, cy, r, 0, 2 * Math.PI)
+        fillStroke(diagram.partFill, diagram.partLine, 1.5)
+        ctx.strokeStyle = diagram.fanBlade
+        ctx.lineWidth = 2
+        for (var b = 0; b < 5; b++) {
+          var a = b * (2 * Math.PI / 5) - Math.PI / 2
+          ctx.beginPath()
+          ctx.moveTo(cx + Math.cos(a) * r * 0.25, cy + Math.sin(a) * r * 0.25)
+          ctx.quadraticCurveTo(
+            cx + Math.cos(a + 0.5) * r * 0.7, cy + Math.sin(a + 0.5) * r * 0.7,
+            cx + Math.cos(a + 0.9) * r * 0.85, cy + Math.sin(a + 0.9) * r * 0.85)
+          ctx.stroke()
+        }
+        ctx.beginPath()
+        ctx.arc(cx, cy, r * 0.22, 0, 2 * Math.PI)
+        ctx.fillStyle = diagram.partLine
+        ctx.fill()
+      }
+      var fanY = 116
+      var fanR = 26
+      fan(180, fanY, fanR)
+      fan(380, fanY, fanR)
+      fan(580, fanY, fanR)
+
+      // ---- bottom radiator + 3 fans (intake) ----------------------------
+      // Fans above the slab; the slab sits at the very bottom of the case.
+      var bFanY = H - 118
+      fan(180, bFanY, fanR)
+      fan(380, bFanY, fanR)
+      fan(580, bFanY, fanR)
+      roundRect(70, H - 78, W - 140, 26, 4)
+      fillStroke(diagram.radFill, diagram.partLine, 1.5)
+      ctx.strokeStyle = diagram.partLine
+      ctx.lineWidth = 1
+      for (var bx = 80; bx < W - 80; bx += 10) {
+        ctx.beginPath()
+        ctx.moveTo(bx, H - 74)
+        ctx.lineTo(bx, H - 56)
+        ctx.stroke()
+      }
+      label("BOTTOM RADIATOR · INTAKE", W / 2, H - 96, diagram.labelDim, "center")
+
+      // ---- pumps: front of the case, above the 3rd (rear) bottom fan ----
+      // Two pump/reservoir units stacked vertically, red-accented, just
+      // above the rear-most bottom fan and in front of the motherboard.
+      function pump(cx, cy) {
+        ctx.beginPath()
+        ctx.arc(cx, cy, 17, 0, 2 * Math.PI)
+        fillStroke(diagram.partFill, diagram.accent, 2)
+        ctx.beginPath()
+        ctx.arc(cx, cy, 7, 0, 2 * Math.PI)
+        ctx.strokeStyle = diagram.accent
+        ctx.lineWidth = 1.5
+        ctx.stroke()
+      }
+      pump(580, bFanY - 62)
+      pump(580, bFanY - 96)
+      label("PUMPS", 580, bFanY - 122, diagram.accent, "center")
+
+      // ---- motherboard (vertical, centre-right of the cutaway) ----------
+      var mbX = 250, mbY = 190, mbW = 260, mbH = 210
+      roundRect(mbX, mbY, mbW, mbH, 4)
+      fillStroke(diagram.partFill, diagram.partLine, 1.5)
+      label("MOTHERBOARD", mbX + mbW / 2, mbY + mbH - 16, diagram.labelDim, "center")
+
+      // ---- CPU (water block) on the board -------------------------------
+      var cpuX = mbX + 40, cpuY = mbY + 34, cpuS = 64
+      roundRect(cpuX, cpuY, cpuS, cpuS, 3)
+      fillStroke(diagram.radFill, diagram.accent, 2)
+      label("CPU", cpuX + cpuS / 2, cpuY + cpuS / 2, diagram.label, "center")
+
+      // ---- GPU (water block) below the CPU ------------------------------
+      var gpuX = mbX + 20, gpuY = cpuY + cpuS + 34, gpuW = mbW - 60, gpuH = 44
+      roundRect(gpuX, gpuY, gpuW, gpuH, 3)
+      fillStroke(diagram.radFill, diagram.accent, 2)
+      label("GPU", gpuX + gpuW / 2, gpuY + gpuH / 2, diagram.label, "center")
+
+      // ---- cooling loop: CPU block -> pumps -> radiators -> GPU block ---
+      // Simple right-angle tubing in the accent colour, drawn last so it
+      // sits on top of the parts it connects.
+      ctx.strokeStyle = diagram.accent
+      ctx.lineWidth = 2.5
+      ctx.lineJoin = "round"
+      // CPU block out the top, over to the pump column, down to the pumps.
+      ctx.beginPath()
+      ctx.moveTo(cpuX + cpuS / 2, cpuY)
+      ctx.lineTo(cpuX + cpuS / 2, mbY - 24)
+      ctx.lineTo(580, mbY - 24)
+      ctx.lineTo(580, bFanY - 113)
+      ctx.stroke()
+      // Pumps down to the bottom radiator, then along to the GPU block.
+      ctx.beginPath()
+      ctx.moveTo(580, bFanY - 45)
+      ctx.lineTo(580, H - 78)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.moveTo(gpuX + gpuW / 2, gpuY + gpuH)
+      ctx.lineTo(gpuX + gpuW / 2, H - 150)
+      ctx.lineTo(180, H - 150)
+      ctx.lineTo(180, H - 78)
+      ctx.stroke()
+      // Top radiator feed: from the pump column up the right side.
+      ctx.beginPath()
+      ctx.moveTo(597, bFanY - 96)
+      ctx.lineTo(W - 60, bFanY - 96)
+      ctx.lineTo(W - 60, 47)
+      ctx.lineTo(W - 70, 47)
+      ctx.stroke()
+
+      // ---- orientation hint ---------------------------------------------
+      label("FRONT", 34, H / 2, diagram.labelDim, "left")
+
+      ctx.restore()
+    }
+  }
+}

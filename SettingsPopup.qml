@@ -261,6 +261,39 @@ import qs.Ui
             }
             Row {
               width: parent.width
+              spacing: Style.space(8)
+
+              Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Style.space(14)
+                height: Style.space(14)
+                radius: Style.space(3)
+                color: host.showCaseDiagram ? Commons.Color.accent : "transparent"
+                border.width: 1.5
+                border.color: host.showCaseDiagram ? Commons.Color.accent : Commons.Color.muted
+                MouseArea {
+                  anchors.fill: parent
+                  onClicked: {
+                    var v = !host.showCaseDiagram
+                    // Turning the tab off while it is open drops back to
+                    // SYSTEM, so the window never sits on a hidden tab.
+                    var patch = { showCaseDiagram: v }
+                    if (!v && host.mainTab === 2) patch.mainTab = 0
+                    host.persistSettings(patch)
+                  }
+                }
+              }
+              Text {
+                textFormat: Text.PlainText
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Show case diagram tab (CASE)"
+                color: Commons.Color.foreground
+                font.family: host.bar.fontFamily
+                font.pixelSize: Style.font.body
+              }
+            }
+            Row {
+              width: parent.width
               spacing: Style.space(16)
               Repeater {
                 model: host.windowColumnSplit
