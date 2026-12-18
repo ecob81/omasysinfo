@@ -552,3 +552,10 @@ Follow-up (commit `3f3cba1`): GPU block down 20px (`gpuY` offset 56→76; now sp
 325..369). gpuLoop connect points 327→347 (new GPU centre), GPU thermometer 310→330
 with readout 370→390 (stays centred on the block, 18px right, text 20px below bulb).
 No collisions: 76px clear of the CPU above, 45px of the MOTHERBOARD label below.
+
+Follow-up (commit `25e0ed1`): GPU thermometer + readout up 20px (topY 330→310,
+text 390→370 — now 20px above the GPU block centre by request); RAM block down
+20px (ramY offset mbY+24→mbY+44; block 186..274, DIMM hatch + label follow
+automatically) with its thermometer topY 193→213 and readout 253→273 (stays
+centred on the block). RAM bottom clears the GPU top by 51px; RAM readout (273)
+clears the GPU bar top (310) by 37px.
