@@ -858,7 +858,10 @@ def gpu():
     card = gpu_card()
     sclk_cur, sclk_max = dpm_states(os.path.join(card, "pp_dpm_sclk")) if card else (None, None)
     power_uw = read_int(os.path.join(d, "power1_average")) if d else None
-    temp = read_int(os.path.join(d, "temp1_input")) if d else None
+    # Junction (hottest point) is the meaningful core temp; fall back to edge.
+    temp = amdgpu_label_temp("junction")
+    if temp is None and d:
+        temp = read_int(os.path.join(d, "temp1_input"))
     row = {
         "model": gpu_model_name(),
         "sclk_mhz": sclk_cur,
@@ -1151,8 +1154,8 @@ CHIP_CATEGORY = {
 # Hardware channels whose purpose is known; name, short label and category.
 HWMON_OVERRIDES = {
     ("k10temp", "temp1"): ("CPU temp °C", "CPUTemp", "CPU"),
-    ("amdgpu", "temp1"): ("GPU temp °C", "GPUTemp", "GPU"),
-    ("amdgpu", "temp2"): ("amdgpu junction °C", "GPUjunct", "GPU"),
+    ("amdgpu", "temp1"): ("amdgpu edge °C", "GPUedge", "GPU"),
+    ("amdgpu", "temp2"): ("GPU temp °C", "GPUTemp", "GPU"),
     ("amdgpu", "temp3"): ("amdgpu mem °C", "GPUmem", "GPU"),
     ("aquaero", "temp1"): ("Temp 1 °C", "Temp1", "Extra Sensors"),
     ("aquaero", "temp2"): ("Temp 2 °C", "Temp2", "Extra Sensors"),
@@ -1385,8 +1388,9 @@ def build_defaults(sensors, disk_rows, wifi_iface, models):
 
     cpu_temp = pick(lambda s: s["category"] == "CPU" and s["kind"] == "temp",
                     ("hwmon.k10temp.temp1", "hwmon.coretemp.temp1"))
+    # Junction (temp2) is the main GPU temp; edge (temp1) is no longer shown.
     gpu_temp = pick(lambda s: s["category"] == "GPU" and s["kind"] == "temp",
-                    ("hwmon.amdgpu.temp1", "gpu.temp"))
+                    preferred=("hwmon.amdgpu.temp2", "gpu.temp"))
 
     defaults = {
         "cpu-model": {"key": "", "name": models.get("cpu", "")},
@@ -1408,10 +1412,10 @@ def build_defaults(sensors, disk_rows, wifi_iface, models):
                              or s["key"] == "vram.temp")),
             "name": "",
         },
-        # Junction (Tjmax) temp — VRAM summary line + orange graph overlay.
+        # VRAM junction (Tjmax) — NVIDIA's synthesized vram.tj only. On AMD
+        # the GPU junction is the main GPU temp row, so no Tj line here.
         "vram-tj": {
-            "key": pick(lambda s: s["category"] == "GPU" and s["kind"] == "temp"
-                        and "junction" in s["name"].lower()),
+            "key": "vram.tj" if "vram.tj" in keys else "",
             "name": "",
         },
         "vram-mclk": {"key": "", "name": ""},
