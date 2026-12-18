@@ -528,3 +528,22 @@ Deployed to ~/.config/omarchy/plugins/omasysinfo/, qmlcache cleared, shell resta
 clean ("Panel.qml loaded", no QML errors); qmllint clean. Awaiting user visual check.
 Open: bottom fans sit 4px off their slab — exact contact would make the bottom board
 gap 34px instead of 30; user may want it nudged.
+
+## Case diagram: 20px fan↔radiator clearance (2026-12-18, commit `3e1500d`)
+Follow-up to the 30px board-spacing pass. User asked for a 20px gap between each
+fan row and its radiator (previously the top fans touched the top slab, gap 0;
+bottom fans sat 4px off the bottom slab). CaseDiagram.qml now derives both from a
+single `radGap = 20`:
+- Top rad slab up to `topRadY = 20` (spans 20..46); top fan centre `fanY =
+  topRadY + 26 + radGap + fanR` → fans span 66..118, exactly 20px below the slab.
+- Bottom rad slab down to `botRadY = H - 82 + radGap` (spans 538..564), 20px below
+  the fan row (466..518); slab bottom leaves 20px to the case floor.
+- "GPU RAD FANS" caption re-centred in the fan↔board gap at y (118+142)/2 = 130;
+  "CPU RAD FANS" caption unchanged (H-147). Board comment updated (top clearance
+  now 24px, bottom 30px).
+- cpuLoop/gpuLoop runs re-anchored to `botRadY + 13` / `topRadY + 13` (new slab
+  centres 551 / 33); GPU pump follows the slab (`topRadY + 88` = 108); top rad
+  thermometer tracks `topRadY - 2` (text `topRadY + 58`); bottom rad thermometer
+  nudged 514→524 to track the lowered slab (text stays 574, clear of the case floor).
+qmllint: no errors (only the pre-existing qs.Commons import + block-scope-var
+warnings). Deployed, qmlcache cleared, shell restarted. Awaiting user visual check.
