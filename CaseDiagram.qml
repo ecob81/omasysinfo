@@ -43,15 +43,6 @@ Item {
   onFanAngleBottomChanged: canvas.requestPaint()
   onFanAngleTopChanged: canvas.requestPaint()
 
-  // Coolant flow: a scroll offset (px) for the dashed flow overlay on each loop
-  // plus a 0..1 phase for tracer droplets that ride the tubing. Advanced by a
-  // timer scaled to the pump RPM, so the fluid streams faster when the pumps
-  // spin faster.
-  property real flowOffset: 0
-  property real flowPhase: 0
-  onFlowOffsetChanged: canvas.requestPaint()
-  onFlowPhaseChanged: canvas.requestPaint()
-
   // Resolve an Aquaero target ("aq-fan-1", "aq-temp-2", …) to its live sensor
   // through the panel's own binding + label system, so the diagram always shows
   // the same channel the panel labels instead of hardcoded hwmon indices.
@@ -83,19 +74,6 @@ Item {
     var r = Math.round(0x7d + (0xf7 - 0x7d) * f)
     var g = Math.round(0xcf + (0x76 - 0xcf) * f)
     var b = Math.round(0xff + (0x8e - 0xff) * f)
-    return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)
-  }
-
-  // Brighter tint of the coolant colour for the moving flow overlay drawn on
-  // top of the tubing, so the streaming fluid reads as lighter than the hose.
-  function flowColor(t) {
-    var f = Math.max(0, Math.min(1, (t || 0) / 50))
-    var r0 = 0x7d + (0xf7 - 0x7d) * f
-    var g0 = 0xcf + (0x76 - 0xcf) * f
-    var b0 = 0xff + (0x8e - 0xff) * f
-    var r = Math.round(r0 + (255 - r0) * 0.55)
-    var g = Math.round(g0 + (255 - g0) * 0.55)
-    var b = Math.round(b0 + (255 - b0) * 0.55)
     return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)
   }
 
@@ -132,11 +110,6 @@ Item {
       var pg = Math.min(0.5, diagram.pumpRpmGpu * 0.0002)
       diagram.pumpAngleCpu = (diagram.pumpAngleCpu + pc) % twoPi
       diagram.pumpAngleGpu = (diagram.pumpAngleGpu + pg) % twoPi
-      // Coolant flow: scroll the dash overlay and advance the tracer droplets,
-      // scaled to the pump RPM so the fluid streams faster as the pumps spin up.
-      var flow = Math.min(3, (diagram.pumpRpmCpu + diagram.pumpRpmGpu) * 0.0004)
-      diagram.flowOffset = (diagram.flowOffset + flow) % 100000
-      diagram.flowPhase = (diagram.flowPhase + flow * 0.012) % 1
     }
   }
 
@@ -357,13 +330,11 @@ Item {
       // Both circuits run out to the same outer lanes (x=110 and x=650) and
       // cross their radiator into both ends. The tubing colour is the live
       // coolant heat — blue when cool, red when hot — from each loop's own
-      // radiator reading. On top of the hose a brighter dashed overlay scrolls
-      // and tracer droplets ride the path (both advanced by the pump-RPM-scaled
-      // flow timer), so the fluid reads as actually streaming. The pumps are
-      // drawn after this, so the stream passes through their casings.
+      // radiator reading. Solid lines only; the pumps are drawn after this with
+      // open (unfilled) casings so the line shows through the middle of each.
       ctx.lineJoin = "round"
 
-      // Point lists for each circuit (also used to place the flow tracers).
+      // Point lists for each circuit.
       var cpuLoop = [[322, 274], [322, 286], [110, 286], [110, 475], [650, 475], [650, 242], [354, 242]]
       var gpuLoop = [[280, 308], [280, 166], [110, 166], [110, 47], [650, 47], [650, 166], [460, 166], [460, 308]]
 
@@ -374,68 +345,27 @@ Item {
         for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1])
         ctx.stroke()
       }
-      // Position at `dist` px along a polyline (for the tracer droplets).
-      function pathPoint(pts, dist) {
-        var acc = 0
-        for (var i = 0; i < pts.length - 1; i++) {
-          var dx = pts[i + 1][0] - pts[i][0], dy = pts[i + 1][1] - pts[i][1]
-          var len = Math.sqrt(dx * dx + dy * dy)
-          if (acc + len >= dist) {
-            var u = len > 0 ? (dist - acc) / len : 0
-            return [pts[i][0] + dx * u, pts[i][1] + dy * u]
-          }
-          acc += len
-        }
-        return pts[pts.length - 1]
-      }
-      // Moving-fluid overlay for one loop: a lighter dashed line whose offset
-      // scrolls with time, plus bright tracer droplets riding the path.
-      function drawFlow(pts, t) {
-        var col = diagram.flowColor(t)
-        var total = 0, i
-        for (i = 0; i < pts.length - 1; i++)
-          total += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1])
-        ctx.strokeStyle = col
-        ctx.lineWidth = 1.5
-        ctx.setLineDash([7, 6])
-        ctx.lineDashOffset = -diagram.flowOffset
-        strokePath(pts)
-        ctx.setLineDash([])
-        // Tracer droplets, evenly spaced around the circuit.
-        ctx.fillStyle = col
-        for (var k = 0; k < 4; k++) {
-          var p = pathPoint(pts, ((diagram.flowPhase + k / 4) % 1) * total)
-          ctx.beginPath()
-          ctx.arc(p[0], p[1], 2, 0, 2 * Math.PI)
-          ctx.fill()
-        }
-      }
 
       // CPU circuit — closed loop via the bottom radiator; colour = CPUrad heat.
       ctx.lineWidth = 2.5
       ctx.strokeStyle = diagram.coolantColor(cpuRadT)
       strokePath(cpuLoop)
-      drawFlow(cpuLoop, cpuRadT)
 
       // GPU circuit — closed loop via the top radiator, into both ends;
       // colour = GPUrad heat.
       ctx.strokeStyle = diagram.coolantColor(gpuRadT)
       strokePath(gpuLoop)
-      drawFlow(gpuLoop, gpuRadT)
 
       // ---- pumps: seated in the loop runs at the front of the case -------
-      // Each pump sits on its own loop's front (right-lane) riser and is drawn
-      // after the tubing, so the opaque casing reads as the line flowing
-      // through it. The impeller (swept-back vanes + hub) turns by that pump's
-      // own live angle; the casing/impeller colour matches the loop it serves
-      // (CPU = red accent, GPU = cyan), which also ties it to its RPM readout.
+      // Each pump sits on its own loop's front (right-lane) riser. The casing is
+      // an open ring drawn over the tubing with no fill, so the solid coolant
+      // line stays visible through the middle of the pump — entering one side,
+      // crossing the impeller, leaving the other. The impeller (swept-back vanes
+      // + hub) turns by that pump's own live angle; the colour matches the loop
+      // it serves (CPU = red accent, GPU = cyan).
       function pump(cx, cy, angle, color) {
-        // Outer casing.
-        ctx.beginPath()
-        ctx.arc(cx, cy, 17, 0, 2 * Math.PI)
-        fillStroke(diagram.partFill, color, 2)
         // Impeller vanes: curved, swept back in the direction of rotation.
-        var hubR = 5, rimR = 14, n = 6, sweep = 0.7
+        var hubR = 4, rimR = 13, n = 6, sweep = 0.7
         ctx.strokeStyle = color
         ctx.lineWidth = 1.5
         for (var b = 0; b < n; b++) {
@@ -448,13 +378,17 @@ Item {
             cx + Math.cos(a + sweep) * rimR, cy + Math.sin(a + sweep) * rimR)
           ctx.stroke()
         }
-        // Hub.
+        // Hub: a small open ring so the tubing stays visible through the centre.
         ctx.beginPath()
         ctx.arc(cx, cy, hubR, 0, 2 * Math.PI)
-        ctx.fillStyle = diagram.partFill
-        ctx.fill()
         ctx.strokeStyle = color
         ctx.lineWidth = 1.5
+        ctx.stroke()
+        // Outer casing: open ring (no fill) so the solid line shows through.
+        ctx.beginPath()
+        ctx.arc(cx, cy, 17, 0, 2 * Math.PI)
+        ctx.strokeStyle = color
+        ctx.lineWidth = 2
         ctx.stroke()
       }
       // CPU pump on the CPU loop's front riser; GPU pump on the GPU loop's.
