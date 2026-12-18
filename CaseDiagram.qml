@@ -335,17 +335,17 @@ Item {
       fan(180, bFanY, fanR, diagram.fanAngleBottom)
       fan(380, bFanY, fanR, diagram.fanAngleBottom)
       fan(580, bFanY, fanR, diagram.fanAngleBottom)
-      roundRect(70, H - 72, W - 140, 26, 4)
+      roundRect(70, H - 78, W - 140, 26, 4)
       fillStroke(diagram.radFill, diagram.partLine, 1.5)
       ctx.strokeStyle = diagram.partLine
       ctx.lineWidth = 1
       for (var bx = 80; bx < W - 80; bx += 10) {
         ctx.beginPath()
-        ctx.moveTo(bx, H - 68)
-        ctx.lineTo(bx, H - 50)
+        ctx.moveTo(bx, H - 74)
+        ctx.lineTo(bx, H - 56)
         ctx.stroke()
       }
-      label("BOTTOM RADIATOR · INTAKE", W / 2, H - 84, diagram.labelDim, "center")
+      label("BOTTOM RADIATOR · INTAKE", W / 2, H - 90, diagram.labelDim, "center")
 
       // ---- motherboard (vertical, centre-right of the cutaway) ----------
       // Centred in the gap between the top and bottom fan rows (142..436), so
@@ -488,9 +488,9 @@ Item {
       label("CASE", 42, 271, diagram.labelDim, "center")
       tempTextCentred(fmtT(caseT), 42, 343, diagram.label)
       // Bottom radiator (CPU loop) coolant, 20–40°C band. Bar aligned to the
-      // bottom rad slab (y 528–554).
-      thermometer(42, 520, 34, cpuRadT, diagram.coolantColor(cpuRadT), 0, 50)
-      tempTextCentred(fmtT(cpuRadT), 42, 580, diagram.coolantColor(cpuRadT))
+      // bottom rad slab (y 522–548).
+      thermometer(42, 514, 34, cpuRadT, diagram.coolantColor(cpuRadT), 0, 50)
+      tempTextCentred(fmtT(cpuRadT), 42, 574, diagram.coolantColor(cpuRadT))
       // Fan group RPM readouts (text only; the blades spin with these values).
       // Labels come from the panel (aqName) so they match the user's fan names
       // — GPUfan by the top group, CPUfan by the bottom group.
