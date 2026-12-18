@@ -66,11 +66,12 @@ Item {
   }
 
   // Coolant heat → colour. The fluid is what the radiators cool, so its
-  // temperature is the rad reading. Maps 0°C → cool blue (#7dcfff), 50°C → hot
-  // red (#f7768e), linearly between and clamped at both ends. Returns an
-  // "#rrggbb" string the Canvas can stroke with.
+  // temperature is the rad reading. The fluid runs 20–40°C, so the colour is
+  // scaled to that range: 20°C → cool blue (#7dcfff), 40°C → hot red (#f7768e),
+  // linearly between and clamped at both ends. Returns an "#rrggbb" string the
+  // Canvas can stroke with.
   function coolantColor(t) {
-    var f = Math.max(0, Math.min(1, (t || 0) / 50))
+    var f = Math.max(0, Math.min(1, ((t || 0) - 20) / (40 - 20)))
     var r = Math.round(0x7d + (0xf7 - 0x7d) * f)
     var g = Math.round(0xcf + (0x76 - 0xcf) * f)
     var b = Math.round(0xff + (0x8e - 0xff) * f)
