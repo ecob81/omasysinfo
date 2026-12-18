@@ -574,3 +574,9 @@ x=110..650, then down/up the same outer lanes to the bottom rad. Passes above
 the CPU (200) and RAM (213) thermometer bars instead of through the old y=217
 run; 8px below the GPU loop's y=160 run (parallel, distinct colours). CPU pump
 (650,340) still on its riser.
+
+Follow-up (commit `e968602`): the two RAD FANS captions moved back to sit beside
+their radiators — GPU caption into the top rad<->fan gap (y = topRadY+26+radGap/2
+= 56), CPU caption into the bottom fan<->rad gap (y = (bFanY+fanR+botRadY)/2 =
+528), instead of the fan<->board gap. Left pipe of the CPU loop stays as-is
+(down the left lane into the bottom rad — that IS the CPU rad; user confirmed).
