@@ -381,7 +381,7 @@ Item {
 
       // Point lists for each circuit.
       var cpuLoop = [[322, 264], [322, 276], [110, 276], [110, 541], [650, 541], [650, 232], [354, 232]]
-      var gpuLoop = [[280, 342], [280, 160], [110, 160], [110, 47], [650, 47], [650, 160], [460, 160], [460, 342]]
+      var gpuLoop = [[280, 342], [280, 160], [110, 160], [110, 47], [650, 47], [650, 160], [530, 160], [530, 342], [470, 342]]
 
       // Stroke a polyline through a point list.
       function strokePath(pts) {
@@ -456,14 +456,14 @@ Item {
       // strip between the case wall and the loop lanes.
       // Block thermometers — one unified size (bar h=34), each sitting 18px to
       // the right of its block and vertically centred on it; the temp is centred
-      // on the bar's middle. CPU/GPU coloured by die heat (0–90°C), RAM by DIMM
-      // heat on its 30–70°C band.
+      // below the bulb (matching the margin readouts). CPU/GPU coloured by die
+      // heat (0–90°C), RAM by DIMM heat on its 30–70°C band.
       thermometer(372, 215, 34, cpuT, diagram.dieColor(cpuT), 0, 90)
-      tempText(fmtT(cpuT), 383, 232, diagram.dieColor(cpuT))
+      label(fmtT(cpuT), 372, 275, diagram.dieColor(cpuT), "center")
       thermometer(488, 325, 34, gpuT, diagram.dieColor(gpuT), 0, 90)
-      tempText(fmtT(gpuT), 499, 342, diagram.dieColor(gpuT))
+      label(fmtT(gpuT), 488, 385, diagram.dieColor(gpuT), "center")
       thermometer(495, 208, 34, ramTemp, diagram.coolantColor(ramTemp, 30, 70), 30, 70)
-      tempText("RAM " + fmtT(ramTemp), 506, 225, diagram.coolantColor(ramTemp, 30, 70))
+      label("RAM " + fmtT(ramTemp), 495, 268, diagram.coolantColor(ramTemp, 30, 70), "center")
       // Margin readouts (x=42) — one unified bar size (h=34), evenly spaced:
       // TOP RAD near the top, CASE centred on the case midline (y=300), BOT RAD
       // near the bottom. Each temp sits centred 14px below its bulb.
@@ -483,13 +483,13 @@ Item {
       // Labels come from the panel (aqName) so they match the user's fan names
       // — GPUfan by the top group, CPUfan by the bottom group.
       label(diagram.aqName("aq-fan-3", "GPUfan") + " " + Math.round(diagram.fanRpmTop) + " RPM", 180, 152, diagram.labelDim, "center")
-      label(diagram.aqName("aq-fan-1", "CPUfan") + " " + Math.round(diagram.fanRpmBottom) + " RPM", 180, H - 156, diagram.labelDim, "center")
+      label(diagram.aqName("aq-fan-1", "CPUfan") + " " + Math.round(diagram.fanRpmBottom) + " RPM", 180, H - 100, diagram.labelDim, "center")
       // Pump RPM readouts beside each impeller, colour-matched to the pump/loop
       // they belong to. The CPU pump sits in the front riser, so its readout is
       // right-aligned to end just clear of the impeller (robust to any label
       // length); the GPU pump's readout sits in the clear front margin above it.
       // Labels come from the panel (CPUpump / GPUpump).
-      tempTextRight(diagram.aqName("aq-fan-2", "CPUpump") + " " + Math.round(diagram.pumpRpmCpu) + " RPM", 626, 340, diagram.label)
+      tempTextRight(diagram.aqName("aq-fan-2", "CPUpump") + " " + Math.round(diagram.pumpRpmCpu) + " RPM", 626, 360, diagram.label)
       tempText(diagram.aqName("aq-fan-4", "GPUpump") + " " + Math.round(diagram.pumpRpmGpu) + " RPM", 586, 82, diagram.label)
 
       // ---- orientation hint ---------------------------------------------
