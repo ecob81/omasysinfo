@@ -66,12 +66,15 @@ Item {
   }
 
   // Coolant heat → colour. The fluid is what the radiators cool, so its
-  // temperature is the rad reading. The fluid runs 20–40°C, so the colour is
-  // scaled to that range: 20°C → cool blue (#7dcfff), 40°C → hot red (#f7768e),
-  // linearly between and clamped at both ends. Returns an "#rrggbb" string the
-  // Canvas can stroke with.
-  function coolantColor(t) {
-    var f = Math.max(0, Math.min(1, ((t || 0) - 20) / (40 - 20)))
+  // temperature is the rad reading. Scales across [lo, hi] °C (default the
+  // fluid's 20–40°C run): lo → cool blue (#7dcfff), hi → hot red (#f7768e),
+  // linear between and clamped at both ends. Pass a tighter range for a loop
+  // that runs in a narrower band (e.g. the GPU rad's 30–40°C). Returns an
+  // "#rrggbb" string the Canvas can stroke with.
+  function coolantColor(t, lo, hi) {
+    if (lo === undefined) lo = 20
+    if (hi === undefined) hi = 40
+    var f = Math.max(0, Math.min(1, ((t || 0) - lo) / (hi - lo)))
     var r = Math.round(0x7d + (0xf7 - 0x7d) * f)
     var g = Math.round(0xcf + (0x76 - 0xcf) * f)
     var b = Math.round(0xff + (0x8e - 0xff) * f)
@@ -376,8 +379,8 @@ Item {
       strokePath(cpuLoop)
 
       // GPU circuit — closed loop via the top radiator, into both ends;
-      // colour = GPUrad heat.
-      ctx.strokeStyle = diagram.coolantColor(gpuRadT)
+      // colour = GPUrad heat on its 30–40°C band.
+      ctx.strokeStyle = diagram.coolantColor(gpuRadT, 30, 40)
       strokePath(gpuLoop)
 
       // ---- pumps: seated in the loop runs at the front of the case -------
@@ -387,11 +390,11 @@ Item {
       // impeller is drawn in a dark tone so the vanes stand out against the
       // fluid. The impeller (swept-back vanes + hub) turns by that pump's own
       // live angle.
-      function pump(cx, cy, angle, color, fluidT) {
+      function pump(cx, cy, angle, color, fillColor) {
         // Casing filled with the coolant (same colour as the tubing).
         ctx.beginPath()
         ctx.arc(cx, cy, 17, 0, 2 * Math.PI)
-        ctx.fillStyle = diagram.coolantColor(fluidT)
+        ctx.fillStyle = fillColor
         ctx.fill()
         // Impeller vanes: dark so they stand out against the fluid fill.
         var hubR = 4, rimR = 13, n = 6, sweep = 0.7
@@ -419,9 +422,10 @@ Item {
         ctx.lineWidth = 2
         ctx.stroke()
       }
-      // CPU pump on the CPU loop's front riser; GPU pump on the GPU loop's.
-      pump(650, 358, diagram.pumpAngleCpu, diagram.accent, cpuRadT)
-      pump(650, 106, diagram.pumpAngleGpu, diagram.loopGpu, gpuRadT)
+      // CPU pump on the CPU loop's front riser (CPU rad, 20–40 band); GPU pump
+      // on the GPU loop's (GPU rad, 30–40 band). Fill matches each loop's tubing.
+      pump(650, 358, diagram.pumpAngleCpu, diagram.accent, diagram.coolantColor(cpuRadT))
+      pump(650, 106, diagram.pumpAngleGpu, diagram.loopGpu, diagram.coolantColor(gpuRadT, 30, 40))
 
       // ---- live readings overlay ----------------------------------------
       // Drawn last so the thermometers and readouts sit on top of the tubing.
@@ -439,10 +443,11 @@ Item {
       thermometer(488, 352, 16, vramT, diagram.loopGpu, 0, 90)
       tempText("VRAM " + fmtT(vramT), 499, 362, diagram.labelDim)
       // Top radiator (GPU loop) coolant — rear margin, upper. Coloured by the
-      // fluid's heat (same blue→red scale as the tubing) so it matches the loop.
-      thermometer(42, 32, 34, gpuRadT, diagram.coolantColor(gpuRadT), 0, 50)
+      // fluid's heat on its 30–40°C band (same scale as the tubing) so it
+      // matches the loop.
+      thermometer(42, 32, 34, gpuRadT, diagram.coolantColor(gpuRadT, 30, 40), 0, 50)
       label("TOP RAD", 55, 80, diagram.labelDim, "center")
-      tempText(fmtT(gpuRadT), 55, 94, diagram.coolantColor(gpuRadT))
+      tempText(fmtT(gpuRadT), 55, 94, diagram.coolantColor(gpuRadT, 30, 40))
       // Bottom radiator (CPU loop) coolant — rear margin, lower. Same heat colour.
       thermometer(42, 388, 34, cpuRadT, diagram.coolantColor(cpuRadT), 0, 50)
       label("BOT RAD", 55, 436, diagram.labelDim, "center")
