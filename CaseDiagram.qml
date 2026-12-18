@@ -473,12 +473,12 @@ Item {
       // Block thermometers — one unified size (bar h=34), each sitting 18px to
       // the right of its block; the temp is centred below the bulb (matching the
       // margin readouts). CPU and RAM are vertically centred on their block; the
-      // GPU one sits 20px above its block centre by request. CPU/GPU coloured by
+      // GPU one sits 10px above its block centre by request. CPU/GPU coloured by
       // die heat (0–90°C), RAM by DIMM heat on its 30–70°C band.
       thermometer(372, 200, 34, cpuT, diagram.dieColor(cpuT), 0, 90)
       tempTextCentred(fmtT(cpuT), 372, 260, diagram.dieColor(cpuT))
-      thermometer(488, 310, 34, gpuT, diagram.dieColor(gpuT), 0, 90)
-      tempTextCentred(fmtT(gpuT), 488, 370, diagram.dieColor(gpuT))
+      thermometer(488, 320, 34, gpuT, diagram.dieColor(gpuT), 0, 90)
+      tempTextCentred(fmtT(gpuT), 488, 380, diagram.dieColor(gpuT))
       thermometer(480, 213, 34, ramTemp, diagram.coolantColor(ramTemp, 30, 70), 30, 70)
       tempTextCentred(fmtT(ramTemp), 480, 273, diagram.coolantColor(ramTemp, 30, 70))
       // Margin readouts (x=42) — one unified bar size (h=34), evenly spaced:
