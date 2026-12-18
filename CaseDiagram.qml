@@ -19,6 +19,11 @@ Item {
   // Panel.qml root — reserved for the future live-value bindings.
   property var host: null
 
+  // Pump impeller rotation in radians. The impellers are drawn at this angle;
+  // animate this property later (e.g. a NumberAnimation or a Timer stepping it)
+  // and the Canvas repaints via onPumpAngleChanged, so the pumps appear to spin.
+  property real pumpAngle: 0
+
   readonly property real logicalWidth: 760
   readonly property real logicalHeight: 540
 
@@ -36,6 +41,9 @@ Item {
 
   width: parent ? parent.width : logicalWidth
   implicitHeight: width * logicalHeight / logicalWidth
+
+  // Repaint whenever the impeller angle changes, so animating pumpAngle spins them.
+  onPumpAngleChanged: canvas.requestPaint()
 
   Canvas {
     id: canvas
@@ -154,12 +162,32 @@ Item {
       // ---- pumps: front of the case, above the 3rd (rear) bottom fan ----
       // Two pump/reservoir units stacked vertically, red-accented, just
       // above the rear-most bottom fan and in front of the motherboard.
+      // Each pump shows its impeller (swept-back vanes + hub) turned by
+      // diagram.pumpAngle, so animating that property spins them.
       function pump(cx, cy) {
+        // Outer casing.
         ctx.beginPath()
         ctx.arc(cx, cy, 17, 0, 2 * Math.PI)
         fillStroke(diagram.partFill, diagram.accent, 2)
+        // Impeller vanes: curved, swept back in the direction of rotation.
+        var hubR = 5, rimR = 14, n = 6, sweep = 0.7
+        ctx.strokeStyle = diagram.accent
+        ctx.lineWidth = 1.5
+        for (var b = 0; b < n; b++) {
+          var a = diagram.pumpAngle + b * (2 * Math.PI / n)
+          ctx.beginPath()
+          ctx.moveTo(cx + Math.cos(a) * hubR, cy + Math.sin(a) * hubR)
+          ctx.quadraticCurveTo(
+            cx + Math.cos(a + sweep * 0.35) * (hubR + rimR) / 2,
+            cy + Math.sin(a + sweep * 0.35) * (hubR + rimR) / 2,
+            cx + Math.cos(a + sweep) * rimR, cy + Math.sin(a + sweep) * rimR)
+          ctx.stroke()
+        }
+        // Hub.
         ctx.beginPath()
-        ctx.arc(cx, cy, 7, 0, 2 * Math.PI)
+        ctx.arc(cx, cy, hubR, 0, 2 * Math.PI)
+        ctx.fillStyle = diagram.partFill
+        ctx.fill()
         ctx.strokeStyle = diagram.accent
         ctx.lineWidth = 1.5
         ctx.stroke()
