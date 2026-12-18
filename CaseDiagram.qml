@@ -299,7 +299,7 @@ Item {
         ctx.lineTo(fx, 56)
         ctx.stroke()
       }
-      label("TOP RADIATOR · EXHAUST", W / 2, 76, diagram.labelDim, "center")
+      label("GPU RAD FAN " + Math.round(diagram.fanRpmTop) + "rpm", W / 2, 76, diagram.labelDim, "center")
 
       function fan(cx, cy, r, angle) {
         // Fan ring + hub + 5 blades, rotated by `angle` so the group spins.
@@ -345,7 +345,7 @@ Item {
         ctx.lineTo(bx, H - 56)
         ctx.stroke()
       }
-      label("BOTTOM RADIATOR · INTAKE", W / 2, H - 90, diagram.labelDim, "center")
+      label("CPU RAD FAN " + Math.round(diagram.fanRpmBottom) + "rpm", W / 2, H - 90, diagram.labelDim, "center")
 
       // ---- motherboard (vertical, centre-right of the cutaway) ----------
       // Centred in the gap between the top and bottom fan rows (142..436), so
@@ -491,11 +491,6 @@ Item {
       // bottom rad slab (y 522–548).
       thermometer(42, 514, 34, cpuRadT, diagram.coolantColor(cpuRadT), 0, 50)
       tempTextCentred(fmtT(cpuRadT), 42, 574, diagram.coolantColor(cpuRadT))
-      // Fan group RPM readouts (text only; the blades spin with these values).
-      // Labels come from the panel (aqName) so they match the user's fan names
-      // — GPUfan by the top group, CPUfan by the bottom group.
-      label(diagram.aqName("aq-fan-3", "GPUfan") + " " + Math.round(diagram.fanRpmTop) + " RPM", 180, 152, diagram.labelDim, "center")
-      label(diagram.aqName("aq-fan-1", "CPUfan") + " " + Math.round(diagram.fanRpmBottom) + " RPM", 180, H - 100, diagram.labelDim, "center")
       // Pump RPM readouts beside each impeller, colour-matched to the pump/loop
       // they belong to. The CPU pump sits in the front riser, so its readout is
       // right-aligned to end just clear of the impeller (robust to any label
