@@ -302,10 +302,12 @@ Item {
         ctx.lineTo(fx, topRadY + 22)
         ctx.stroke()
       }
-      // Caption sits 10px clear of the slab. 12px monospace, textBaseline
-      // "middle": measured cap-tops sit 6px above the anchor, so a 16px offset
-      // puts the glyph top exactly 10px below the slab bottom edge.
-      label("GPU RAD FANS " + Math.round(diagram.fanRpmTop) + "rpm", W / 2, topRadY + 26 + 16, diagram.labelDim, "center")
+      // Radiator captions: 10px visible gap to the slab, both sides.
+      // 12px monospace with textBaseline "middle" puts the ink ~6px above and
+      // ~1.5px below the anchor (measured on the live render), so the offsets
+      // below are slabEdge ± (10 + ink offset). Changing the font means
+      // re-measuring, not re-guessing.
+      label("GPU RAD FANS " + Math.round(diagram.fanRpmTop) + "rpm", W / 2, topRadY + 26 + 17, diagram.labelDim, "center")
 
       function fan(cx, cy, r, angle) {
         // Fan ring + hub + 5 blades, rotated by `angle` so the group spins.
@@ -352,11 +354,9 @@ Item {
         ctx.lineTo(bx, botRadY + 22)
         ctx.stroke()
       }
-      // Measured baselines sit 4px below the middle anchor, so a 14px offset
-      // puts the glyph bottom exactly 10px above the slab top edge. (Differs
-      // from the GPU caption's 16px because the glyph box isn't centred on the
-      // anchor: 6px above, 4px below.)
-      label("CPU RAD FANS " + Math.round(diagram.fanRpmBottom) + "rpm", W / 2, botRadY - 14, diagram.labelDim, "center")
+      // See the GPU caption comment above: same 10px visible-gap rule,
+      // mirrored above the bottom slab.
+      label("CPU RAD FANS " + Math.round(diagram.fanRpmBottom) + "rpm", W / 2, botRadY - 13, diagram.labelDim, "center")
 
       // ---- motherboard (vertical, centre-right of the cutaway) ----------
       // Spans 148..442: 20px clear of the top fan row (bottom edge 128) and
