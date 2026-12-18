@@ -224,6 +224,15 @@ Item {
         ctx.textBaseline = "middle"
         ctx.fillText(text, x, y)
       }
+      // Right-aligned variant of tempText (same 11px mono), for readouts that
+      // must end at a fixed x regardless of the label's length.
+      function tempTextRight(text, x, y, color) {
+        ctx.fillStyle = color
+        ctx.font = "11px monospace"
+        ctx.textAlign = "right"
+        ctx.textBaseline = "middle"
+        ctx.fillText(text, x, y)
+      }
 
       // ---- case shell ----------------------------------------------------
       // Outer chassis with a slight rounded corner; front (right) and top are
@@ -298,43 +307,6 @@ Item {
       }
       label("BOTTOM RADIATOR · INTAKE", W / 2, H - 96, diagram.labelDim, "center")
 
-      // ---- pumps: front of the case, above the front-most bottom fan ----
-      // Two pump/reservoir units stacked vertically between the board and the
-      // front panel. Each shows its impeller (swept-back vanes + hub) turned by
-      // its own live angle, coloured to match the loop it serves: the top pump
-      // is the GPU loop (cyan), the bottom pump the CPU loop (red accent).
-      function pump(cx, cy, angle, color) {
-        // Outer casing.
-        ctx.beginPath()
-        ctx.arc(cx, cy, 17, 0, 2 * Math.PI)
-        fillStroke(diagram.partFill, color, 2)
-        // Impeller vanes: curved, swept back in the direction of rotation.
-        var hubR = 5, rimR = 14, n = 6, sweep = 0.7
-        ctx.strokeStyle = color
-        ctx.lineWidth = 1.5
-        for (var b = 0; b < n; b++) {
-          var a = angle + b * (2 * Math.PI / n)
-          ctx.beginPath()
-          ctx.moveTo(cx + Math.cos(a) * hubR, cy + Math.sin(a) * hubR)
-          ctx.quadraticCurveTo(
-            cx + Math.cos(a + sweep * 0.35) * (hubR + rimR) / 2,
-            cy + Math.sin(a + sweep * 0.35) * (hubR + rimR) / 2,
-            cx + Math.cos(a + sweep) * rimR, cy + Math.sin(a + sweep) * rimR)
-          ctx.stroke()
-        }
-        // Hub.
-        ctx.beginPath()
-        ctx.arc(cx, cy, hubR, 0, 2 * Math.PI)
-        ctx.fillStyle = diagram.partFill
-        ctx.fill()
-        ctx.strokeStyle = color
-        ctx.lineWidth = 1.5
-        ctx.stroke()
-      }
-      pump(580, bFanY - 96, diagram.pumpAngleGpu, diagram.loopGpu)
-      pump(580, bFanY - 62, diagram.pumpAngleCpu, diagram.accent)
-      label("PUMPS", 580, bFanY - 122, diagram.accent, "center")
-
       // ---- motherboard (vertical, centre-right of the cutaway) ----------
       // Positioned low but clear of the middle bottom fan (fan top at y=396).
       var mbX = 250, mbY = 176, mbW = 260, mbH = 210
@@ -391,6 +363,44 @@ Item {
       ctx.lineTo(460, 308)                 // down to the GPU, right port
       ctx.stroke()
 
+      // ---- pumps: seated in the loop runs at the front of the case -------
+      // Each pump sits on its own loop's front (right-lane) riser and is drawn
+      // after the tubing, so the opaque casing reads as the line flowing
+      // through it. The impeller (swept-back vanes + hub) turns by that pump's
+      // own live angle; the casing/impeller colour matches the loop it serves
+      // (CPU = red accent, GPU = cyan), which also ties it to its RPM readout.
+      function pump(cx, cy, angle, color) {
+        // Outer casing.
+        ctx.beginPath()
+        ctx.arc(cx, cy, 17, 0, 2 * Math.PI)
+        fillStroke(diagram.partFill, color, 2)
+        // Impeller vanes: curved, swept back in the direction of rotation.
+        var hubR = 5, rimR = 14, n = 6, sweep = 0.7
+        ctx.strokeStyle = color
+        ctx.lineWidth = 1.5
+        for (var b = 0; b < n; b++) {
+          var a = angle + b * (2 * Math.PI / n)
+          ctx.beginPath()
+          ctx.moveTo(cx + Math.cos(a) * hubR, cy + Math.sin(a) * hubR)
+          ctx.quadraticCurveTo(
+            cx + Math.cos(a + sweep * 0.35) * (hubR + rimR) / 2,
+            cy + Math.sin(a + sweep * 0.35) * (hubR + rimR) / 2,
+            cx + Math.cos(a + sweep) * rimR, cy + Math.sin(a + sweep) * rimR)
+          ctx.stroke()
+        }
+        // Hub.
+        ctx.beginPath()
+        ctx.arc(cx, cy, hubR, 0, 2 * Math.PI)
+        ctx.fillStyle = diagram.partFill
+        ctx.fill()
+        ctx.strokeStyle = color
+        ctx.lineWidth = 1.5
+        ctx.stroke()
+      }
+      // CPU pump on the CPU loop's front riser; GPU pump on the GPU loop's.
+      pump(650, 358, diagram.pumpAngleCpu, diagram.accent)
+      pump(650, 106, diagram.pumpAngleGpu, diagram.loopGpu)
+
       // ---- live readings overlay ----------------------------------------
       // Drawn last so the thermometers and readouts sit on top of the tubing.
       // Thermometer colours follow the loop they belong to: red = CPU loop,
@@ -421,11 +431,13 @@ Item {
       // — GPUfan by the top group, CPUfan by the bottom group.
       label(diagram.aqName("aq-fan-3", "GPUfan") + " " + Math.round(diagram.fanRpmTop) + " RPM", 180, 152, diagram.labelDim, "center")
       label(diagram.aqName("aq-fan-1", "CPUfan") + " " + Math.round(diagram.fanRpmBottom) + " RPM", 180, H - 156, diagram.labelDim, "center")
-      // Pump RPM readouts beside each impeller (labels from the panel: CPUpump /
-      // GPUpump). Neutral colour like the fan readouts so they stay legible where
-      // the loop tubing crosses; the names carry the CPU/GPU assignment.
-      tempText(diagram.aqName("aq-fan-2", "CPUpump") + " " + Math.round(diagram.pumpRpmCpu) + " RPM", 602, bFanY - 62, diagram.labelDim)
-      tempText(diagram.aqName("aq-fan-4", "GPUpump") + " " + Math.round(diagram.pumpRpmGpu) + " RPM", 602, bFanY - 96, diagram.labelDim)
+      // Pump RPM readouts beside each impeller, colour-matched to the pump/loop
+      // they belong to. The CPU pump sits in the front riser, so its readout is
+      // right-aligned to end just clear of the impeller (robust to any label
+      // length); the GPU pump's readout sits in the clear front margin above it.
+      // Labels come from the panel (CPUpump / GPUpump).
+      tempTextRight(diagram.aqName("aq-fan-2", "CPUpump") + " " + Math.round(diagram.pumpRpmCpu) + " RPM", 626, 358, diagram.accent)
+      tempText(diagram.aqName("aq-fan-4", "GPUpump") + " " + Math.round(diagram.pumpRpmGpu) + " RPM", 586, 82, diagram.loopGpu)
 
       // ---- orientation hint ---------------------------------------------
       // Front of the case is the RIGHT side — where the pumps live.
