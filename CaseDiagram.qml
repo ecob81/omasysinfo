@@ -141,7 +141,7 @@ Item {
   }
 
   readonly property real logicalWidth: 760
-  readonly property real logicalHeight: 540
+  readonly property real logicalHeight: 600
 
   // Palette: the plugin's hardcoded Tokyo Night tokens (see Panel.qml).
   readonly property color bg: "#1a1b26"
@@ -207,7 +207,7 @@ Item {
       var d = diagram.doc
       var cpuT = d && d.cpu ? d.cpu.temp_c : null
       var gpuT = d && d.gpu ? d.gpu.temp_c : null
-      var vramT = d && d.vram ? d.vram.temp_c : null
+      var ramTemp = d && d.ram ? d.ram.ram_temp_c : null
       var cpuRadT = diagram.aqVal("aq-temp-1")   // CPUrad — bottom (CPU-loop) rad
       var gpuRadT = diagram.aqVal("aq-temp-2")   // GPUrad — top (GPU-loop) rad
       var caseT = diagram.aqVal("aq-temp-3")     // Case — rear of the case
@@ -318,27 +318,29 @@ Item {
 
       // ---- bottom radiator + 3 fans (intake) ----------------------------
       // Fans above the slab; the slab sits at the very bottom of the case.
-      var bFanY = H - 118
+      // With the taller case there's room to push the fans down and place the
+      // "BOTTOM RADIATOR · INTAKE" caption below them (clear of the blades).
+      var bFanY = H - 138
       fan(180, bFanY, fanR, diagram.fanAngleBottom)
       fan(380, bFanY, fanR, diagram.fanAngleBottom)
       fan(580, bFanY, fanR, diagram.fanAngleBottom)
-      roundRect(70, H - 78, W - 140, 26, 4)
+      roundRect(70, H - 84, W - 140, 26, 4)
       fillStroke(diagram.radFill, diagram.partLine, 1.5)
       ctx.strokeStyle = diagram.partLine
       ctx.lineWidth = 1
       for (var bx = 80; bx < W - 80; bx += 10) {
         ctx.beginPath()
-        ctx.moveTo(bx, H - 74)
-        ctx.lineTo(bx, H - 56)
+        ctx.moveTo(bx, H - 80)
+        ctx.lineTo(bx, H - 62)
         ctx.stroke()
       }
       label("BOTTOM RADIATOR · INTAKE", W / 2, H - 96, diagram.labelDim, "center")
 
       // ---- motherboard (vertical, centre-right of the cutaway) ----------
-      // Grown upward (top at y=152) to give the RAM sticks room, but stopping
-      // short of the top fans (their bottom edge is y=142). Bottom stays at
-      // y=386, clear of the middle bottom fan (fan top at y=396).
-      var mbX = 250, mbY = 152, mbW = 260, mbH = 234
+      // Grown upward (top at y=152) for the RAM sticks but stopping short of
+      // the top fans (bottom edge y=142), and extended downward (bottom at
+      // y=426) now the case is taller — still clear of the bottom fans.
+      var mbX = 250, mbY = 152, mbW = 260, mbH = 274
       roundRect(mbX, mbY, mbW, mbH, 4)
       fillStroke(diagram.partFill, diagram.partLine, 1.5)
       label("MOTHERBOARD", mbX + mbW / 2, mbY + mbH - 16, diagram.labelDim, "center")
@@ -350,13 +352,14 @@ Item {
       label("CPU", cpuX + cpuS / 2, cpuY + cpuS / 2, diagram.label, "center")
 
       // ---- RAM modules (vertical sticks) right of the CPU ---------------
-      var ramX = cpuX + cpuS + 12, ramY = mbY + 16, ramW = 72, ramH = cpuS + 24
+      // Two sticks (the board is 2×16 GiB DDR5).
+      var ramX = cpuX + cpuS + 12, ramY = mbY + 16, ramW = 50, ramH = cpuS + 24
       roundRect(ramX, ramY, ramW, ramH, 3)
       fillStroke(diagram.radFill, diagram.partLine, 1.5)
       ctx.strokeStyle = diagram.partLine
       ctx.lineWidth = 2
-      for (var rs = 0; rs < 3; rs++) {
-        var rx = ramX + 14 + rs * 22
+      for (var rs = 0; rs < 2; rs++) {
+        var rx = ramX + 16 + rs * 18
         ctx.beginPath()
         ctx.moveTo(rx, ramY + 8)
         ctx.lineTo(rx, ramY + ramH - 8)
@@ -379,7 +382,7 @@ Item {
       ctx.lineJoin = "round"
 
       // Point lists for each circuit.
-      var cpuLoop = [[322, 274], [322, 286], [110, 286], [110, 475], [650, 475], [650, 242], [354, 242]]
+      var cpuLoop = [[322, 274], [322, 286], [110, 286], [110, 529], [650, 529], [650, 242], [354, 242]]
       var gpuLoop = [[280, 308], [280, 166], [110, 166], [110, 47], [650, 47], [650, 166], [460, 166], [460, 308]]
 
       // Stroke a polyline through a point list.
@@ -461,18 +464,19 @@ Item {
       // block outline (die heat). GPU scale is 0–90 °C.
       thermometer(488, 306, 30, gpuT, diagram.dieColor(gpuT), 0, 90)
       tempText(fmtT(gpuT), 499, 320, diagram.dieColor(gpuT))
-      // VRAM temp sits next to the RAM module on the board, coloured by VRAM
-      // heat on its 40–80°C band (blue → red).
-      thermometer(456, 190, 16, vramT, diagram.coolantColor(vramT, 40, 80), 0, 90)
-      tempText("VRAM " + fmtT(vramT), 467, 198, diagram.coolantColor(vramT, 40, 80))
+      // RAM temp (system DIMM heat) sits next to the RAM module, coloured on
+      // a 30–70°C band (blue → red).
+      thermometer(428, 190, 16, ramTemp, diagram.coolantColor(ramTemp, 30, 70), 30, 70)
+      tempText("RAM " + fmtT(ramTemp), 439, 198, diagram.coolantColor(ramTemp, 30, 70))
       // Top radiator (GPU loop) coolant — rear margin, upper. Bar + temp only
       // (no text label); the temp sits centred under the middle of the bar.
       // Coloured by the fluid's heat on its 30–40°C band.
       thermometer(42, 32, 34, gpuRadT, diagram.coolantColor(gpuRadT, 30, 40), 0, 50)
       label(fmtT(gpuRadT), 42, 92, diagram.coolantColor(gpuRadT, 30, 40), "center")
-      // Bottom radiator (CPU loop) coolant — rear margin, lower. Same layout.
-      thermometer(42, 388, 34, cpuRadT, diagram.coolantColor(cpuRadT), 0, 50)
-      label(fmtT(cpuRadT), 42, 448, diagram.coolantColor(cpuRadT), "center")
+      // Bottom radiator (CPU loop) coolant — rear margin, bar centred on the
+      // bottom rad slab (y 516–542). Same layout as the top rad readout.
+      thermometer(42, 509, 34, cpuRadT, diagram.coolantColor(cpuRadT), 0, 50)
+      label(fmtT(cpuRadT), 42, 569, diagram.coolantColor(cpuRadT), "center")
       // Case temperature — rear of the case (left wall), centre. Keeps its
       // "CASE" label; the temp is centred under the middle of the bar.
       thermometer(42, 200, 50, caseT, diagram.label, 0, 50)
