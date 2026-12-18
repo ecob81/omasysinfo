@@ -299,7 +299,7 @@ Item {
         ctx.lineTo(fx, 56)
         ctx.stroke()
       }
-      label("GPU RAD FAN " + Math.round(diagram.fanRpmTop) + "rpm", W / 2, 76, diagram.labelDim, "center")
+      label("GPU RAD FANS " + Math.round(diagram.fanRpmTop) + "rpm", W / 2, 76, diagram.labelDim, "center")
 
       function fan(cx, cy, r, angle) {
         // Fan ring + hub + 5 blades, rotated by `angle` so the group spins.
@@ -329,8 +329,8 @@ Item {
       fan(580, fanY, fanR, diagram.fanAngleTop)
 
       // ---- bottom radiator + 3 fans (intake) ----------------------------
-      // Mirrors the top: fans above the slab, caption between them. The slab
-      // sits low so the CPU loop's bottom run (y=541) passes through it.
+      // Mirrors the top: fans above the slab, caption between them. The CPU
+      // loop's bottom run (y=535) passes through the slab's centre.
       var bFanY = H - 138
       fan(180, bFanY, fanR, diagram.fanAngleBottom)
       fan(380, bFanY, fanR, diagram.fanAngleBottom)
@@ -345,7 +345,7 @@ Item {
         ctx.lineTo(bx, H - 56)
         ctx.stroke()
       }
-      label("CPU RAD FAN " + Math.round(diagram.fanRpmBottom) + "rpm", W / 2, H - 90, diagram.labelDim, "center")
+      label("CPU RAD FANS " + Math.round(diagram.fanRpmBottom) + "rpm", W / 2, H - 90, diagram.labelDim, "center")
 
       // ---- motherboard (vertical, centre-right of the cutaway) ----------
       // Centred in the gap between the top and bottom fan rows (142..436), so
@@ -392,7 +392,7 @@ Item {
       ctx.lineJoin = "round"
 
       // Point lists for each circuit.
-      var cpuLoop = [[322, 264], [322, 276], [110, 276], [110, 541], [650, 541], [650, 232], [354, 232]]
+      var cpuLoop = [[322, 264], [322, 276], [110, 276], [110, 535], [650, 535], [650, 232], [354, 232]]
       var gpuLoop = [[280, 342], [280, 160], [110, 160], [110, 47], [650, 47], [650, 160], [530, 160], [530, 342], [470, 342]]
 
       // Stroke a polyline through a point list.
