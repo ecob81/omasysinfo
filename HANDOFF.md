@@ -511,3 +511,20 @@ persisted sorting, scrollbar/padding polish, fan4→GPU, VRAM-leak fix) and
 manifest bumped to `1.4.0-alpha.3`. Tagged and pushed. Next alpha folds in
 whatever changes come after; ProcTable.qml extraction (#9 chunk 2) remains
 parked — dependency map is in the checkpoint section above.
+## Case diagram: board lengthened, fans spaced 30px clear (2026-12-18)
+CaseDiagram.qml (commit `54d9a4d`):
+- Motherboard now 260x294 at (250, 142) — spans y 142..436 (was 157..421, 264 tall).
+- Top fan row up 30px (`fanY` 116→86; fans span 60..112, touching the top rad slab);
+  bottom row down 30px (`bFanY` H-138→H-108; fans span 466..518, 4px short of the
+  bottom slab). Result: 30px clearance between each fan row and the board.
+- "GPU RAD FANS"/"CPU RAD FANS" captions tucked into the new fan↔board gaps
+  (y 76→127; H-90→H-147). GPU pump RPM readout shifted x 586→612 to clear the
+  moved top-right fan.
+- CPU/GPU loop polylines and the three thermometer readouts re-anchored to the new
+  component positions (cpuLoop start [322,249]/[322,261], CPU entry [354,217];
+  gpuLoop centre y 327; thermometers/text -15px).
+
+Deployed to ~/.config/omarchy/plugins/omasysinfo/, qmlcache cleared, shell restarted
+clean ("Panel.qml loaded", no QML errors); qmllint clean. Awaiting user visual check.
+Open: bottom fans sit 4px off their slab — exact contact would make the bottom board
+gap 34px instead of 30; user may want it nudged.
