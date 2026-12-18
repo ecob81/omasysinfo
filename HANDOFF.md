@@ -618,3 +618,29 @@ need DIFFERENT offsets for an identical 10px gap: GPU (text below the top slab,
 cap-top faces it) y = topRadY+26+16 (62); CPU (text above the bottom slab,
 baseline faces it) y = botRadY-14 (530). An earlier single 14px offset left the
 top gap at 8px — that mismatch is what the user spotted.
+
+Follow-up (commit 8420d36, caption gap measured on the live render): the 16/14
+offsets above still left the bottom gap 1px larger than the top — the user
+spotted it. Ground truth via grim + row-ink scan on .tmp/screen3_full.png
+(panel open, scale ~1.02): top slab bottom edge row 227, GPU caption dense ink
+rows 237-246 -> top gap 9px; CPU caption dense ink rows 715-723, bottom slab
+top edge row 734 -> bottom gap 10px. The earlier "ink model" (cap-tops 6px /
+baselines 4px around the middle anchor) was off by ~1px. Fix: GPU caption
+offset 17 -> 18 (anchor topRadY+26+18), CPU stays botRadY-13, so both visible
+gaps land at 10px. The comment block above the GPU caption now records the
+measured ink offsets and the rule: after any font/geometry change, re-measure
+with a screenshot, don't re-guess.
+
+Measurement recipe (reusable): export WAYLAND_DISPLAY +
+HYPRLAND_INSTANCE_SIGNATURE from /proc/<quickshell-pid>/environ; grim a full
+shot; slab edges = rows with >500 ink px across x 1300..2100 (luma >55);
+caption ink = rows with >=12 ink px in x 1460..1980 (excludes the panel border
+columns at x~1443/1994); gap = rows between slab edge and first/last ink row.
+Dense-ink rows only — faint descender/AA rows (n<10) don't count as visible
+text.
+
+Verification pending: the shell restart closed the panel and `omarchy-shell
+omasysinfo open` returns OK but does not remap the surface (known quirk — the
+user reopens it by clicking the bar widget). Once the CASE tab is visible,
+re-run the scan: expect top ink start = slab edge + 11 (10 empty rows), bottom
+ink end = slab edge - 11.
