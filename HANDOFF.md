@@ -589,3 +589,9 @@ ORIGINAL routing — out the BOTTOM of the CPU, down the left lane to the bottom
 bottom rad, then up the right lane, across ABOVE the CPU/RAM bars (y=168), and
 down into the TOP of the CPU. So the loop now exits bottom and returns top (two
 separate CPU ports), instead of the earlier both-ends-at-top T-junction.
+
+Follow-up (commit, CASE pump): CPU pump moved down 40px (650,340)->(650,380) on
+its front riser; its RPM readout moved to y=380 so it sits level with the pump
+centre, and the "CPUpump" channel-name prefix was dropped — the readout is now
+just "<rpm> RPM" (tempTextRight, right-aligned at x=626). GPU pump/readout
+untouched.
