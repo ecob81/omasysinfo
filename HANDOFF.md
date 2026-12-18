@@ -580,3 +580,12 @@ their radiators — GPU caption into the top rad<->fan gap (y = topRadY+26+radGa
 = 56), CPU caption into the bottom fan<->rad gap (y = (bFanY+fanR+botRadY)/2 =
 528), instead of the fan<->board gap. Left pipe of the CPU loop stays as-is
 (down the left lane into the bottom rad — that IS the CPU rad; user confirmed).
+
+Follow-up (commit `2a70bcc`): user clarified they wanted the LHS pipe back to its
+ORIGINAL routing — out the BOTTOM of the CPU, down the left lane to the bottom rad
+— with only the RETURN changed. cpuLoop is now
+[[322,249],[322,261],[110,261],[110,botRadY+13],[650,botRadY+13],[650,168],
+[322,168],[322,185]]: bottom-of-CPU exit (as originally) down the left to the
+bottom rad, then up the right lane, across ABOVE the CPU/RAM bars (y=168), and
+down into the TOP of the CPU. So the loop now exits bottom and returns top (two
+separate CPU ports), instead of the earlier both-ends-at-top T-junction.
