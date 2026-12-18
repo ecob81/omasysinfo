@@ -160,7 +160,7 @@
         "type": "int",
         "label": "Dashboard tab",
         "defaultValue": 0,
-        "description": "Last selected dashboard tab (0 = system, 1 = processes, 2 = case diagram when enabled). Remembered automatically; hidden when the process list is in the main window."
+        "description": "Last selected dashboard tab (0 = system, 1 = processes, 2 = case diagram when enabled). Remembered automatically. With the process list in the main window the tab row only appears while the case diagram tab is enabled."
       },
       {
         "key": "procSortKey",

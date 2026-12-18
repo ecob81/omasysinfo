@@ -59,7 +59,8 @@ Panel {
   readonly property bool stayOpen: setting("stayOpen", false)
   // Main window tabs: 0 = system dashboard, 1 = process list, 2 = case
   // diagram (only when showCaseDiagram is on). With procsInMain the list
-  // lives in the main window, so there is one tab only.
+  // lives in the main window, so tab 1 is merged into tab 0 — but the CASE
+  // tab still gets its own row entry when enabled.
   readonly property bool procsInMain: setting("procsInMain", false)
   readonly property string aiAgent: setting("aiAgent", "")
   // "Show cloud AI" checkbox: forces the agents view even when a local
@@ -69,9 +70,14 @@ Panel {
   // CASE tab: schematic of the build (CaseDiagram.qml). Off by default;
   // the tab row only grows the third entry while it is on.
   readonly property bool showCaseDiagram: setting("showCaseDiagram", false)
-  readonly property int mainTab: root.procsInMain ? 0
-    : (setting("mainTab", 0) >= 2 && !root.showCaseDiagram ? 0
-       : Math.min(root.showCaseDiagram ? 2 : 1, Math.max(0, setting("mainTab", 0))))
+  readonly property int mainTab: {
+    var stored = Math.max(0, setting("mainTab", 0))
+    if (root.showCaseDiagram)
+      // A stored PROCESSES pick falls back to SYSTEM when the list is merged
+      // into the main window (that tab does not exist there).
+      return root.procsInMain && stored === 1 ? 0 : Math.min(2, stored)
+    return root.procsInMain ? 0 : Math.min(1, stored)
+  }
   // How often system values are read (text), and how much time the graph
   // x-axis covers. See the Other settings tab.
   readonly property int refreshRate: root.rateClamped(setting("refreshRate", 2))
@@ -905,10 +911,18 @@ Panel {
     killProc.exec(["/bin/kill", sig, String(pid)])
     root.procStatus = "Sending " + name + " to " + pid + "…"
   }
-  // Tab cycles the two main tabs (the key catcher's tabRequested target).
+  // Tab cycles the main tabs (the key catcher's tabRequested target). Only
+  // the tabs that exist are visited: PROCESSES when it is a real tab, CASE
+  // when the diagram is enabled.
   function switchPanel(direction) {
-    if (root.procsInMain) return
-    root.persistSettings({ mainTab: root.mainTab === 0 ? 1 : 0 })
+    var tabs = [0]
+    if (!root.procsInMain) tabs.push(1)
+    if (root.showCaseDiagram) tabs.push(2)
+    if (tabs.length < 2) return
+    var idx = tabs.indexOf(root.mainTab)
+    if (idx < 0) idx = 0
+    var next = (idx + (direction >= 0 ? 1 : -1) + tabs.length) % tabs.length
+    root.persistSettings({ mainTab: tabs[next] })
   }
   // Fallback table width for small screens (the outer flicker scrolls
   // horizontally when the window is narrower than this). At normal size the
@@ -1614,7 +1628,7 @@ Panel {
       // divided by accent bars, mirroring btop's bottom menu bar.
       Row {
         id: procLegend
-        visible: root.mainTab === 1 || root.procsInMain
+        visible: root.mainTab === 1 || (root.procsInMain && root.mainTab === 0)
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -1664,7 +1678,7 @@ Panel {
         // The process table is wider than the window only on small screens;
         // normally it fits. Long cell text scrolls per-column instead (each
         // clipped column has its own mini scrollbar along the top).
-        contentWidth: Math.max(width, (root.mainTab === 1 || root.procsInMain) ? root.procTableWidth : 0)
+        contentWidth: Math.max(width, (root.mainTab === 1 || (root.procsInMain && root.mainTab === 0)) ? root.procTableWidth : 0)
         boundsBehavior: Flickable.StopAtBounds
         clip: true
         Controls.ScrollBar.vertical: Controls.ScrollBar {
@@ -1772,16 +1786,24 @@ Panel {
           }
 
           // ---------- Main tabs ----------
+          // The row stays alive while the diagram tab exists, even with
+          // procsInMain; each entry carries its stable tab id so CASE keeps
+          // id 2 while PROCESSES (1) is merged into SYSTEM.
           Row {
             id: tabRow
-            visible: !root.procsInMain
+            visible: !root.procsInMain || root.showCaseDiagram
             spacing: Style.space(8)
             Repeater {
-              model: root.showCaseDiagram ? ["SYSTEM", "PROCESSES", "CASE"] : ["SYSTEM", "PROCESSES"]
+              model: {
+                var tabs = [{ tabId: 0, label: "SYSTEM" }]
+                if (!root.procsInMain) tabs.push({ tabId: 1, label: "PROCESSES" })
+                if (root.showCaseDiagram) tabs.push({ tabId: 2, label: "CASE" })
+                return tabs
+              }
               delegate: Button {
-                text: modelData
-                selected: index === root.mainTab
-                onClicked: root.persistSettings({ mainTab: index })
+                text: modelData.label
+                selected: modelData.tabId === root.mainTab
+                onClicked: root.persistSettings({ mainTab: modelData.tabId })
               }
             }
           }
@@ -2839,7 +2861,7 @@ Panel {
                   - (root.errorText !== "" || (root.metrics === null && root.opened)
                      ? errorMeasure.implicitHeight + Style.space(14) : 0))
               : procSecCol.implicitHeight + Style.space(12)
-            visible: root.mainTab === 1 || root.procsInMain
+            visible: root.mainTab === 1 || (root.procsInMain && root.mainTab === 0)
             width: parent.width
             color: "transparent"
             Column {
