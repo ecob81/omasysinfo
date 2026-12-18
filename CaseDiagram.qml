@@ -289,8 +289,8 @@ Item {
       // ---- top radiator + 3 fans (exhaust) ------------------------------
       // Radiator slab across the top, fans mounted 20px clear of it; the
       // caption sits in the gap between the fan row and the motherboard.
-      var radGap = 20   // clearance between each fan row and its radiator
-      var topRadY = 20  // slab spans 20..46; fans 66..118 -> 20px gap below it
+      var radGap = 30   // clearance between each fan row and its radiator
+      var topRadY = 20  // slab spans 20..46; fans 76..128 -> 30px gap below it
       roundRect(70, topRadY, W - 140, 26, 4)
       fillStroke(diagram.radFill, diagram.partLine, 1.5)
       // Fin hatch on the radiator.
@@ -334,11 +334,11 @@ Item {
       // ---- bottom radiator + 3 fans (intake) ----------------------------
       // Mirrors the top: slab radGap clear of the fans, caption in the gap to
       // the board. The CPU loop's bottom run passes through the slab centre.
-      var bFanY = H - 108
+      var bFanY = H - 112
       fan(180, bFanY, fanR, diagram.fanAngleBottom)
       fan(380, bFanY, fanR, diagram.fanAngleBottom)
       fan(580, bFanY, fanR, diagram.fanAngleBottom)
-      var botRadY = H - 82 + radGap   // slab top = fan bottom + radGap (slab 538..564)
+      var botRadY = H - 86 + radGap   // slab top = fan bottom + radGap (slab 544..570)
       roundRect(70, botRadY, W - 140, 26, 4)
       fillStroke(diagram.radFill, diagram.partLine, 1.5)
       ctx.strokeStyle = diagram.partLine
@@ -352,9 +352,9 @@ Item {
       label("CPU RAD FANS " + Math.round(diagram.fanRpmBottom) + "rpm", W / 2, (bFanY + fanR + botRadY) / 2, diagram.labelDim, "center")
 
       // ---- motherboard (vertical, centre-right of the cutaway) ----------
-      // Spans 142..436: 24px clear of the top fan row (bottom edge 118) and
-      // 30px of the bottom fan row (top edge 466).
-      var mbX = 250, mbY = 142, mbW = 260, mbH = 294
+      // Spans 148..442: 20px clear of the top fan row (bottom edge 128) and
+      // 20px of the bottom fan row (top edge 462).
+      var mbX = 250, mbY = 148, mbW = 260, mbH = 294
       roundRect(mbX, mbY, mbW, mbH, 4)
       fillStroke(diagram.partFill, diagram.partLine, 1.5)
       label("MOTHERBOARD", mbX + mbW / 2, mbY + mbH - 16, diagram.labelDim, "center")
@@ -400,8 +400,8 @@ Item {
       ctx.lineJoin = "round"
 
       // Point lists for each circuit.
-      var cpuLoop = [[322, 249], [322, 261], [110, 261], [110, botRadY + 13], [650, botRadY + 13], [650, 168], [322, 168], [322, 185]]
-      var gpuLoop = [[280, 347], [280, 160], [110, 160], [110, topRadY + 13], [650, topRadY + 13], [650, 160], [530, 160], [530, 347], [470, 347]]
+      var cpuLoop = [[322, 255], [322, 267], [110, 267], [110, botRadY + 13], [650, botRadY + 13], [650, 168], [322, 168], [322, 191]]
+      var gpuLoop = [[280, 353], [280, 160], [110, 160], [110, topRadY + 13], [650, topRadY + 13], [650, 160], [530, 160], [530, 353], [470, 353]]
 
       // Stroke a polyline through a point list.
       function strokePath(pts) {
@@ -479,12 +479,12 @@ Item {
       // margin readouts). CPU and RAM are vertically centred on their block; the
       // GPU one sits 10px above its block centre by request. CPU/GPU coloured by
       // die heat (0–90°C), RAM by DIMM heat on its 30–70°C band.
-      thermometer(372, 200, 34, cpuT, diagram.dieColor(cpuT), 0, 90)
-      tempTextCentred(fmtT(cpuT), 372, 260, diagram.dieColor(cpuT))
-      thermometer(488, 320, 34, gpuT, diagram.dieColor(gpuT), 0, 90)
-      tempTextCentred(fmtT(gpuT), 488, 380, diagram.dieColor(gpuT))
-      thermometer(480, 213, 34, ramTemp, diagram.coolantColor(ramTemp, 30, 70), 30, 70)
-      tempTextCentred(fmtT(ramTemp), 480, 273, diagram.coolantColor(ramTemp, 30, 70))
+      thermometer(372, 206, 34, cpuT, diagram.dieColor(cpuT), 0, 90)
+      tempTextCentred(fmtT(cpuT), 372, 266, diagram.dieColor(cpuT))
+      thermometer(488, 326, 34, gpuT, diagram.dieColor(gpuT), 0, 90)
+      tempTextCentred(fmtT(gpuT), 488, 386, diagram.dieColor(gpuT))
+      thermometer(480, 219, 34, ramTemp, diagram.coolantColor(ramTemp, 30, 70), 30, 70)
+      tempTextCentred(fmtT(ramTemp), 480, 279, diagram.coolantColor(ramTemp, 30, 70))
       // Margin readouts (x=42) — one unified bar size (h=34), evenly spaced:
       // TOP RAD near the top, CASE centred on the case midline (y=300), BOT RAD
       // near the bottom. Each temp sits centred 14px below its bulb.
@@ -497,9 +497,9 @@ Item {
       label("CASE", 42, 271, diagram.labelDim, "center")
       tempTextCentred(fmtT(caseT), 42, 343, diagram.label)
       // Bottom radiator (CPU loop) coolant, 20–40°C band. Bar tracks the
-      // bottom rad slab (now y 538–564) as far as the case bottom allows.
-      thermometer(42, 524, 34, cpuRadT, diagram.coolantColor(cpuRadT), 0, 50)
-      tempTextCentred(fmtT(cpuRadT), 42, 574, diagram.coolantColor(cpuRadT))
+      // bottom rad slab (now y 544–570) as far as the case bottom allows.
+      thermometer(42, 530, 34, cpuRadT, diagram.coolantColor(cpuRadT), 0, 50)
+      tempTextCentred(fmtT(cpuRadT), 42, 580, diagram.coolantColor(cpuRadT))
       // Pump RPM readouts beside each impeller, colour-matched to the pump/loop
       // they belong to. The CPU pump sits in the front riser, so its readout is
       // right-aligned to end just clear of the impeller (robust to any label
