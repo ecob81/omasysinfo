@@ -302,7 +302,7 @@ Item {
         ctx.lineTo(fx, topRadY + 22)
         ctx.stroke()
       }
-      label("GPU RAD FANS " + Math.round(diagram.fanRpmTop) + "rpm", W / 2, topRadY + 26 + radGap / 2, diagram.labelDim, "center")
+      label("GPU RAD FANS " + Math.round(diagram.fanRpmTop) + "rpm", W / 2, topRadY + 26 + 10, diagram.labelDim, "center")
 
       function fan(cx, cy, r, angle) {
         // Fan ring + hub + 5 blades, rotated by `angle` so the group spins.
@@ -349,7 +349,7 @@ Item {
         ctx.lineTo(bx, botRadY + 22)
         ctx.stroke()
       }
-      label("CPU RAD FANS " + Math.round(diagram.fanRpmBottom) + "rpm", W / 2, (bFanY + fanR + botRadY) / 2, diagram.labelDim, "center")
+      label("CPU RAD FANS " + Math.round(diagram.fanRpmBottom) + "rpm", W / 2, botRadY - 10, diagram.labelDim, "center")
 
       // ---- motherboard (vertical, centre-right of the cutaway) ----------
       // Spans 148..442: 20px clear of the top fan row (bottom edge 128) and
