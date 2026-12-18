@@ -608,3 +608,9 @@ cpuLoop CPU ports 249->255 (bottom) / 185->191 (top), exit stub 261->267;
 gpuLoop GPU side connections 347->353. CASE/top-rad margin thermometers and the
 pumps are unchanged (CASE sits on the case midline; pumps ride the risers).
 Verified: all four gaps exact (30/20/20/30), top slab 20>16, bottom slab 570<584.
+
+Follow-up (commit, CASE captions): the "GPU RAD FANS" / "CPU RAD FANS" captions
+moved out of the fan<->rad gap centre to sit 10px from their radiator slab —
+GPU caption y = topRadY+26+10 (56, i.e. 10px below the top slab), CPU caption
+y = botRadY-10 (534, i.e. 10px above the bottom slab). Text is centred on that y
+(textBaseline middle), so the glyph box straddles the 10px mark.
