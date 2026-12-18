@@ -436,9 +436,10 @@ Item {
       // GPU/VRAM block thermometers keep their identity colours and the case
       // reading stays neutral. The rear (left-margin) readouts sit in the empty
       // strip between the case wall and the loop lanes.
-      // CPU block thermometer (right of the block). CPU/GPU scale 0–90 °C.
-      thermometer(372, 212, 40, cpuT, diagram.accent, 0, 90)
-      tempText(fmtT(cpuT), 383, 232, diagram.accent)
+      // CPU block thermometer (right of block). Coloured to match the CPU
+      // block outline (die heat). CPU scale is 0–90 °C.
+      thermometer(372, 212, 40, cpuT, diagram.dieColor(cpuT), 0, 90)
+      tempText(fmtT(cpuT), 383, 232, diagram.dieColor(cpuT))
       // GPU block thermometer (right of the block), VRAM below it.
       thermometer(488, 306, 30, gpuT, diagram.loopGpu, 0, 90)
       tempText(fmtT(gpuT), 499, 320, diagram.loopGpu)
