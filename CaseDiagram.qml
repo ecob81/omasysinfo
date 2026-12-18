@@ -260,6 +260,18 @@ Item {
         ctx.textBaseline = "middle"
         ctx.fillText(text, x, y)
       }
+      // Centred variant that measures only the numeric part (text before a
+      // trailing "°"), so the degree symbol doesn't push the digits left of the
+      // thermometer's centre. The ° hangs off to the right.
+      function tempTextCentred(text, cx, y, color) {
+        ctx.fillStyle = color
+        ctx.font = "12px monospace"
+        ctx.textBaseline = "middle"
+        ctx.textAlign = "left"
+        var deg = text.endsWith("°")
+        var core = deg ? text.slice(0, -1) : text
+        ctx.fillText(text, cx - ctx.measureText(core).width / 2, y)
+      }
 
       // ---- case shell ----------------------------------------------------
       // Outer chassis with a slight rounded corner; front (right) and top are
@@ -459,26 +471,26 @@ Item {
       // below the bulb (matching the margin readouts). CPU/GPU coloured by die
       // heat (0–90°C), RAM by DIMM heat on its 30–70°C band.
       thermometer(372, 215, 34, cpuT, diagram.dieColor(cpuT), 0, 90)
-      label(fmtT(cpuT), 372, 275, diagram.dieColor(cpuT), "center")
+      tempTextCentred(fmtT(cpuT), 372, 275, diagram.dieColor(cpuT))
       thermometer(488, 325, 34, gpuT, diagram.dieColor(gpuT), 0, 90)
-      label(fmtT(gpuT), 488, 385, diagram.dieColor(gpuT), "center")
+      tempTextCentred(fmtT(gpuT), 488, 385, diagram.dieColor(gpuT))
       thermometer(495, 208, 34, ramTemp, diagram.coolantColor(ramTemp, 30, 70), 30, 70)
-      label("RAM " + fmtT(ramTemp), 495, 268, diagram.coolantColor(ramTemp, 30, 70), "center")
+      tempTextCentred("RAM " + fmtT(ramTemp), 495, 268, diagram.coolantColor(ramTemp, 30, 70))
       // Margin readouts (x=42) — one unified bar size (h=34), evenly spaced:
       // TOP RAD near the top, CASE centred on the case midline (y=300), BOT RAD
       // near the bottom. Each temp sits centred 14px below its bulb.
       // Top radiator (GPU loop) coolant, 30–40°C band.
       thermometer(42, 32, 34, gpuRadT, diagram.coolantColor(gpuRadT, 30, 40), 0, 50)
-      label(fmtT(gpuRadT), 42, 92, diagram.coolantColor(gpuRadT, 30, 40), "center")
+      tempTextCentred(fmtT(gpuRadT), 42, 92, diagram.coolantColor(gpuRadT, 30, 40))
       // Case temperature — rear of the case (left wall), centred. Keeps its
       // "CASE" label above the bar.
       thermometer(42, 283, 34, caseT, diagram.label, 0, 50)
       label("CASE", 42, 271, diagram.labelDim, "center")
-      label(fmtT(caseT), 42, 343, diagram.label, "center")
+      tempTextCentred(fmtT(caseT), 42, 343, diagram.label)
       // Bottom radiator (CPU loop) coolant, 20–40°C band. Bar aligned to the
       // bottom rad slab (y 528–554).
       thermometer(42, 520, 34, cpuRadT, diagram.coolantColor(cpuRadT), 0, 50)
-      label(fmtT(cpuRadT), 42, 580, diagram.coolantColor(cpuRadT), "center")
+      tempTextCentred(fmtT(cpuRadT), 42, 580, diagram.coolantColor(cpuRadT))
       // Fan group RPM readouts (text only; the blades spin with these values).
       // Labels come from the panel (aqName) so they match the user's fan names
       // — GPUfan by the top group, CPUfan by the bottom group.
