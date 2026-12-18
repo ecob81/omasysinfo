@@ -27,7 +27,8 @@ Item {
   readonly property color caseLine: "#414868"
   readonly property color partFill: "#24283b"
   readonly property color partLine: "#565f89"
-  readonly property color accent: "#f7768e"     // red accent: pumps + loop
+  readonly property color accent: "#f7768e"     // red accent: pumps + CPU loop
+  readonly property color loopGpu: "#7dcfff"    // cyan: GPU coolant loop
   readonly property color radFill: "#2f3549"
   readonly property color fanBlade: "#7aa2f7"
   readonly property color label: "#a9b1d6"
@@ -185,36 +186,35 @@ Item {
       fillStroke(diagram.radFill, diagram.accent, 2)
       label("GPU", gpuX + gpuW / 2, gpuY + gpuH / 2, diagram.label, "center")
 
-      // ---- cooling loop: CPU block -> pumps -> radiators -> GPU block ---
-      // Simple right-angle tubing in the accent colour, drawn last so it
-      // sits on top of the parts it connects.
-      ctx.strokeStyle = diagram.accent
-      ctx.lineWidth = 2.5
+      // ---- cooling loops: two independent closed circuits ----------------
+      // CPU loop (red):  CPU block -> down the left lane -> across the bottom
+      //                  radiator -> up the right lane -> back to the CPU.
+      // GPU loop (cyan): GPU block -> up the left of the board -> across the
+      //                  top radiator -> down the right -> back to the GPU.
+      // Each circuit is a closed path; the two cross twice, which is normal
+      // for a 2D cutaway. Drawn last so the tubing sits on top of the parts.
       ctx.lineJoin = "round"
-      // CPU block out the top, over to the pump column, down to the pumps.
+      ctx.lineWidth = 2.5
+
+      // CPU circuit (accent red) — closed loop via the bottom radiator.
+      ctx.strokeStyle = diagram.accent
       ctx.beginPath()
-      ctx.moveTo(cpuX + cpuS / 2, cpuY)
-      ctx.lineTo(cpuX + cpuS / 2, mbY - 24)
-      ctx.lineTo(580, mbY - 24)
-      ctx.lineTo(580, bFanY - 113)
+      ctx.moveTo(322, 288)                 // CPU block, bottom port
+      ctx.lineTo(322, 305)
+      ctx.lineTo(110, 305)                 // out to the left lane
+      ctx.lineTo(110, 475)                 // down to the bottom radiator
+      ctx.lineTo(650, 475)                 // across the bottom radiator
+      ctx.lineTo(650, 256)                 // up the right lane
+      ctx.lineTo(354, 256)                 // back to the CPU, right port
       ctx.stroke()
-      // Pumps down to the bottom radiator, then along to the GPU block.
+
+      // GPU circuit (cyan) — closed loop via the top radiator.
+      ctx.strokeStyle = diagram.loopGpu
       ctx.beginPath()
-      ctx.moveTo(580, bFanY - 45)
-      ctx.lineTo(580, H - 78)
-      ctx.stroke()
-      ctx.beginPath()
-      ctx.moveTo(gpuX + gpuW / 2, gpuY + gpuH)
-      ctx.lineTo(gpuX + gpuW / 2, H - 150)
-      ctx.lineTo(180, H - 150)
-      ctx.lineTo(180, H - 78)
-      ctx.stroke()
-      // Top radiator feed: from the pump column up the right side.
-      ctx.beginPath()
-      ctx.moveTo(597, bFanY - 96)
-      ctx.lineTo(W - 60, bFanY - 96)
-      ctx.lineTo(W - 60, 47)
-      ctx.lineTo(W - 70, 47)
+      ctx.moveTo(280, 322)                 // GPU block, left port
+      ctx.lineTo(280, 47)                  // up to the top radiator
+      ctx.lineTo(460, 47)                  // across the top radiator
+      ctx.lineTo(460, 322)                 // down to the GPU, right port
       ctx.stroke()
 
       // ---- orientation hint ---------------------------------------------
