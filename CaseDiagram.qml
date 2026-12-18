@@ -287,7 +287,8 @@ Item {
       ctx.stroke()
 
       // ---- top radiator + 3 fans (exhaust) ------------------------------
-      // Radiator slab across the top, fans hung below it.
+      // Radiator slab across the top, fans mounted against it; the caption
+      // sits in the 30px gap between the fan row and the motherboard.
       roundRect(70, 34, W - 140, 26, 4)
       fillStroke(diagram.radFill, diagram.partLine, 1.5)
       // Fin hatch on the radiator.
@@ -299,7 +300,7 @@ Item {
         ctx.lineTo(fx, 56)
         ctx.stroke()
       }
-      label("GPU RAD FANS " + Math.round(diagram.fanRpmTop) + "rpm", W / 2, 76, diagram.labelDim, "center")
+      label("GPU RAD FANS " + Math.round(diagram.fanRpmTop) + "rpm", W / 2, 127, diagram.labelDim, "center")
 
       function fan(cx, cy, r, angle) {
         // Fan ring + hub + 5 blades, rotated by `angle` so the group spins.
@@ -322,16 +323,16 @@ Item {
         ctx.fillStyle = diagram.partLine
         ctx.fill()
       }
-      var fanY = 116
+      var fanY = 86
       var fanR = 26
       fan(180, fanY, fanR, diagram.fanAngleTop)
       fan(380, fanY, fanR, diagram.fanAngleTop)
       fan(580, fanY, fanR, diagram.fanAngleTop)
 
       // ---- bottom radiator + 3 fans (intake) ----------------------------
-      // Mirrors the top: fans above the slab, caption between them. The CPU
-      // loop's bottom run (y=535) passes through the slab's centre.
-      var bFanY = H - 138
+      // Mirrors the top: fans against the slab, caption in the gap to the
+      // board. The CPU loop's bottom run (y=535) passes through the centre.
+      var bFanY = H - 108
       fan(180, bFanY, fanR, diagram.fanAngleBottom)
       fan(380, bFanY, fanR, diagram.fanAngleBottom)
       fan(580, bFanY, fanR, diagram.fanAngleBottom)
@@ -345,12 +346,12 @@ Item {
         ctx.lineTo(bx, H - 56)
         ctx.stroke()
       }
-      label("CPU RAD FANS " + Math.round(diagram.fanRpmBottom) + "rpm", W / 2, H - 90, diagram.labelDim, "center")
+      label("CPU RAD FANS " + Math.round(diagram.fanRpmBottom) + "rpm", W / 2, H - 147, diagram.labelDim, "center")
 
       // ---- motherboard (vertical, centre-right of the cutaway) ----------
-      // Centred in the gap between the top and bottom fan rows (142..436), so
-      // it sits equidistant from both (15px clearance top and bottom).
-      var mbX = 250, mbY = 157, mbW = 260, mbH = 264
+      // Spans 142..436: 30px clear of the top fan row (bottom edge 112) and
+      // the bottom fan row (top edge 466).
+      var mbX = 250, mbY = 142, mbW = 260, mbH = 294
       roundRect(mbX, mbY, mbW, mbH, 4)
       fillStroke(diagram.partFill, diagram.partLine, 1.5)
       label("MOTHERBOARD", mbX + mbW / 2, mbY + mbH - 16, diagram.labelDim, "center")
@@ -392,8 +393,8 @@ Item {
       ctx.lineJoin = "round"
 
       // Point lists for each circuit.
-      var cpuLoop = [[322, 264], [322, 276], [110, 276], [110, 535], [650, 535], [650, 232], [354, 232]]
-      var gpuLoop = [[280, 342], [280, 160], [110, 160], [110, 47], [650, 47], [650, 160], [530, 160], [530, 342], [470, 342]]
+      var cpuLoop = [[322, 249], [322, 261], [110, 261], [110, 535], [650, 535], [650, 217], [354, 217]]
+      var gpuLoop = [[280, 327], [280, 160], [110, 160], [110, 47], [650, 47], [650, 160], [530, 160], [530, 327], [470, 327]]
 
       // Stroke a polyline through a point list.
       function strokePath(pts) {
@@ -470,12 +471,12 @@ Item {
       // the right of its block and vertically centred on it; the temp is centred
       // below the bulb (matching the margin readouts). CPU/GPU coloured by die
       // heat (0–90°C), RAM by DIMM heat on its 30–70°C band.
-      thermometer(372, 215, 34, cpuT, diagram.dieColor(cpuT), 0, 90)
-      tempTextCentred(fmtT(cpuT), 372, 275, diagram.dieColor(cpuT))
-      thermometer(488, 325, 34, gpuT, diagram.dieColor(gpuT), 0, 90)
-      tempTextCentred(fmtT(gpuT), 488, 385, diagram.dieColor(gpuT))
-      thermometer(495, 208, 34, ramTemp, diagram.coolantColor(ramTemp, 30, 70), 30, 70)
-      tempTextCentred(fmtT(ramTemp), 495, 268, diagram.coolantColor(ramTemp, 30, 70))
+      thermometer(372, 200, 34, cpuT, diagram.dieColor(cpuT), 0, 90)
+      tempTextCentred(fmtT(cpuT), 372, 260, diagram.dieColor(cpuT))
+      thermometer(488, 310, 34, gpuT, diagram.dieColor(gpuT), 0, 90)
+      tempTextCentred(fmtT(gpuT), 488, 370, diagram.dieColor(gpuT))
+      thermometer(495, 193, 34, ramTemp, diagram.coolantColor(ramTemp, 30, 70), 30, 70)
+      tempTextCentred(fmtT(ramTemp), 495, 253, diagram.coolantColor(ramTemp, 30, 70))
       // Margin readouts (x=42) — one unified bar size (h=34), evenly spaced:
       // TOP RAD near the top, CASE centred on the case midline (y=300), BOT RAD
       // near the bottom. Each temp sits centred 14px below its bulb.
@@ -494,10 +495,10 @@ Item {
       // Pump RPM readouts beside each impeller, colour-matched to the pump/loop
       // they belong to. The CPU pump sits in the front riser, so its readout is
       // right-aligned to end just clear of the impeller (robust to any label
-      // length); the GPU pump's readout sits in the clear front margin above it.
-      // Labels come from the panel (CPUpump / GPUpump).
+      // length); the GPU pump's readout sits in the clear front margin above
+      // it, right of the top-right fan. Labels come from panel (CPUpump/GPUpump).
       tempTextRight(diagram.aqName("aq-fan-2", "CPUpump") + " " + Math.round(diagram.pumpRpmCpu) + " RPM", 626, 360, diagram.label)
-      tempText(diagram.aqName("aq-fan-4", "GPUpump") + " " + Math.round(diagram.pumpRpmGpu) + " RPM", 586, 82, diagram.label)
+      tempText(diagram.aqName("aq-fan-4", "GPUpump") + " " + Math.round(diagram.pumpRpmGpu) + " RPM", 612, 82, diagram.label)
 
       // ---- orientation hint ---------------------------------------------
       // Front of the case is the RIGHT side — where the pumps live.
