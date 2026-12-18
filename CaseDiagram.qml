@@ -193,7 +193,7 @@ Item {
       }
       function label(text, x, y, color, align) {
         ctx.fillStyle = color || diagram.label
-        ctx.font = "13px monospace"
+        ctx.font = "12px monospace"
         ctx.textAlign = align || "left"
         ctx.textBaseline = "middle"
         ctx.fillText(text, x, y)
@@ -246,16 +246,16 @@ Item {
       }
       function tempText(text, x, y, color) {
         ctx.fillStyle = color
-        ctx.font = "11px monospace"
+        ctx.font = "12px monospace"
         ctx.textAlign = "left"
         ctx.textBaseline = "middle"
         ctx.fillText(text, x, y)
       }
-      // Right-aligned variant of tempText (same 11px mono), for readouts that
+      // Right-aligned variant of tempText (same 12px mono), for readouts that
       // must end at a fixed x regardless of the label's length.
       function tempTextRight(text, x, y, color) {
         ctx.fillStyle = color
-        ctx.font = "11px monospace"
+        ctx.font = "12px monospace"
         ctx.textAlign = "right"
         ctx.textBaseline = "middle"
         ctx.fillText(text, x, y)
@@ -317,43 +317,41 @@ Item {
       fan(580, fanY, fanR, diagram.fanAngleTop)
 
       // ---- bottom radiator + 3 fans (intake) ----------------------------
-      // Fans above the slab; the slab sits at the very bottom of the case.
-      // With the taller case there's room to push the fans down and place the
-      // "BOTTOM RADIATOR · INTAKE" caption below them (clear of the blades).
+      // Mirrors the top: fans above the slab, caption between them. The slab
+      // sits low so the CPU loop's bottom run (y=541) passes through it.
       var bFanY = H - 138
       fan(180, bFanY, fanR, diagram.fanAngleBottom)
       fan(380, bFanY, fanR, diagram.fanAngleBottom)
       fan(580, bFanY, fanR, diagram.fanAngleBottom)
-      roundRect(70, H - 84, W - 140, 26, 4)
+      roundRect(70, H - 72, W - 140, 26, 4)
       fillStroke(diagram.radFill, diagram.partLine, 1.5)
       ctx.strokeStyle = diagram.partLine
       ctx.lineWidth = 1
       for (var bx = 80; bx < W - 80; bx += 10) {
         ctx.beginPath()
-        ctx.moveTo(bx, H - 80)
-        ctx.lineTo(bx, H - 62)
+        ctx.moveTo(bx, H - 68)
+        ctx.lineTo(bx, H - 50)
         ctx.stroke()
       }
-      label("BOTTOM RADIATOR · INTAKE", W / 2, H - 96, diagram.labelDim, "center")
+      label("BOTTOM RADIATOR · INTAKE", W / 2, H - 84, diagram.labelDim, "center")
 
       // ---- motherboard (vertical, centre-right of the cutaway) ----------
-      // Grown upward (top at y=152) for the RAM sticks but stopping short of
-      // the top fans (bottom edge y=142), and extended downward (bottom at
-      // y=426) now the case is taller — still clear of the bottom fans.
-      var mbX = 250, mbY = 152, mbW = 260, mbH = 274
+      // Centred in the gap between the top and bottom fan rows (142..436), so
+      // it sits equidistant from both (15px clearance top and bottom).
+      var mbX = 250, mbY = 157, mbW = 260, mbH = 264
       roundRect(mbX, mbY, mbW, mbH, 4)
       fillStroke(diagram.partFill, diagram.partLine, 1.5)
       label("MOTHERBOARD", mbX + mbW / 2, mbY + mbH - 16, diagram.labelDim, "center")
 
       // ---- CPU (water block) on the board -------------------------------
-      var cpuX = mbX + 40, cpuY = mbY + 34, cpuS = 64
+      var cpuX = mbX + 40, cpuY = mbY + 43, cpuS = 64
       roundRect(cpuX, cpuY, cpuS, cpuS, 3)
       fillStroke(diagram.radFill, diagram.dieColor(cpuT), 2)
       label("CPU", cpuX + cpuS / 2, cpuY + cpuS / 2, diagram.label, "center")
 
       // ---- RAM modules (vertical sticks) right of the CPU ---------------
       // Two sticks (the board is 2×16 GiB DDR5).
-      var ramX = cpuX + cpuS + 12, ramY = mbY + 16, ramW = 50, ramH = cpuS + 24
+      var ramX = cpuX + cpuS + 12, ramY = mbY + 24, ramW = 50, ramH = cpuS + 24
       roundRect(ramX, ramY, ramW, ramH, 3)
       fillStroke(diagram.radFill, diagram.partLine, 1.5)
       ctx.strokeStyle = diagram.partLine
@@ -382,8 +380,8 @@ Item {
       ctx.lineJoin = "round"
 
       // Point lists for each circuit.
-      var cpuLoop = [[322, 274], [322, 286], [110, 286], [110, 529], [650, 529], [650, 242], [354, 242]]
-      var gpuLoop = [[280, 308], [280, 166], [110, 166], [110, 47], [650, 47], [650, 166], [460, 166], [460, 308]]
+      var cpuLoop = [[322, 264], [322, 276], [110, 276], [110, 541], [650, 541], [650, 232], [354, 232]]
+      var gpuLoop = [[280, 320], [280, 160], [110, 160], [110, 47], [650, 47], [650, 160], [460, 160], [460, 320]]
 
       // Stroke a polyline through a point list.
       function strokePath(pts) {
@@ -446,7 +444,7 @@ Item {
       // CPU pump on the CPU loop's front riser (CPU rad, 20–40 band); GPU pump
       // on the GPU loop (GPU rad, 30–40 band). Fill and outline both match each
       // loop's tubing colour.
-      pump(650, 358, diagram.pumpAngleCpu, diagram.coolantColor(cpuRadT))
+      pump(650, 340, diagram.pumpAngleCpu, diagram.coolantColor(cpuRadT))
       pump(650, 106, diagram.pumpAngleGpu, diagram.coolantColor(gpuRadT, 30, 40))
 
       // ---- live readings overlay ----------------------------------------
@@ -456,32 +454,31 @@ Item {
       // GPU/VRAM block thermometers keep their identity colours and the case
       // reading stays neutral. The rear (left-margin) readouts sit in the empty
       // strip between the case wall and the loop lanes.
-      // CPU block thermometer (right of block). Coloured to match the CPU
-      // block outline (die heat). CPU scale is 0–90 °C.
-      thermometer(372, 212, 40, cpuT, diagram.dieColor(cpuT), 0, 90)
+      // Block thermometers — one unified size (bar h=34), each sitting 18px to
+      // the right of its block and vertically centred on it; the temp is centred
+      // on the bar's middle. CPU/GPU coloured by die heat (0–90°C), RAM by DIMM
+      // heat on its 30–70°C band.
+      thermometer(372, 215, 34, cpuT, diagram.dieColor(cpuT), 0, 90)
       tempText(fmtT(cpuT), 383, 232, diagram.dieColor(cpuT))
-      // GPU block thermometer (right of block), coloured to match the GPU
-      // block outline (die heat). GPU scale is 0–90 °C.
-      thermometer(488, 306, 30, gpuT, diagram.dieColor(gpuT), 0, 90)
+      thermometer(488, 303, 34, gpuT, diagram.dieColor(gpuT), 0, 90)
       tempText(fmtT(gpuT), 499, 320, diagram.dieColor(gpuT))
-      // RAM temp (system DIMM heat) sits next to the RAM module, coloured on
-      // a 30–70°C band (blue → red).
-      thermometer(428, 190, 16, ramTemp, diagram.coolantColor(ramTemp, 30, 70), 30, 70)
-      tempText("RAM " + fmtT(ramTemp), 439, 198, diagram.coolantColor(ramTemp, 30, 70))
-      // Top radiator (GPU loop) coolant — rear margin, upper. Bar + temp only
-      // (no text label); the temp sits centred under the middle of the bar.
-      // Coloured by the fluid's heat on its 30–40°C band.
+      thermometer(434, 208, 34, ramTemp, diagram.coolantColor(ramTemp, 30, 70), 30, 70)
+      tempText("RAM " + fmtT(ramTemp), 445, 225, diagram.coolantColor(ramTemp, 30, 70))
+      // Margin readouts (x=42) — one unified bar size (h=34), evenly spaced:
+      // TOP RAD near the top, CASE centred on the case midline (y=300), BOT RAD
+      // near the bottom. Each temp sits centred 14px below its bulb.
+      // Top radiator (GPU loop) coolant, 30–40°C band.
       thermometer(42, 32, 34, gpuRadT, diagram.coolantColor(gpuRadT, 30, 40), 0, 50)
       label(fmtT(gpuRadT), 42, 92, diagram.coolantColor(gpuRadT, 30, 40), "center")
-      // Bottom radiator (CPU loop) coolant — rear margin, bar centred on the
-      // bottom rad slab (y 516–542). Same layout as the top rad readout.
-      thermometer(42, 509, 34, cpuRadT, diagram.coolantColor(cpuRadT), 0, 50)
-      label(fmtT(cpuRadT), 42, 569, diagram.coolantColor(cpuRadT), "center")
-      // Case temperature — rear of the case (left wall), centre. Keeps its
-      // "CASE" label; the temp is centred under the middle of the bar.
-      thermometer(42, 200, 50, caseT, diagram.label, 0, 50)
-      label("CASE", 42, 188, diagram.labelDim, "center")
-      label(fmtT(caseT), 42, 274, diagram.label, "center")
+      // Case temperature — rear of the case (left wall), centred. Keeps its
+      // "CASE" label above the bar.
+      thermometer(42, 283, 34, caseT, diagram.label, 0, 50)
+      label("CASE", 42, 271, diagram.labelDim, "center")
+      label(fmtT(caseT), 42, 343, diagram.label, "center")
+      // Bottom radiator (CPU loop) coolant, 20–40°C band. Bar aligned to the
+      // bottom rad slab (y 528–554).
+      thermometer(42, 520, 34, cpuRadT, diagram.coolantColor(cpuRadT), 0, 50)
+      label(fmtT(cpuRadT), 42, 580, diagram.coolantColor(cpuRadT), "center")
       // Fan group RPM readouts (text only; the blades spin with these values).
       // Labels come from the panel (aqName) so they match the user's fan names
       // — GPUfan by the top group, CPUfan by the bottom group.
@@ -492,7 +489,7 @@ Item {
       // right-aligned to end just clear of the impeller (robust to any label
       // length); the GPU pump's readout sits in the clear front margin above it.
       // Labels come from the panel (CPUpump / GPUpump).
-      tempTextRight(diagram.aqName("aq-fan-2", "CPUpump") + " " + Math.round(diagram.pumpRpmCpu) + " RPM", 626, 358, diagram.label)
+      tempTextRight(diagram.aqName("aq-fan-2", "CPUpump") + " " + Math.round(diagram.pumpRpmCpu) + " RPM", 626, 340, diagram.label)
       tempText(diagram.aqName("aq-fan-4", "GPUpump") + " " + Math.round(diagram.pumpRpmGpu) + " RPM", 586, 82, diagram.label)
 
       // ---- orientation hint ---------------------------------------------
