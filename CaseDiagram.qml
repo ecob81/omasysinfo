@@ -40,13 +40,33 @@ Item {
   onFanAngleBottomChanged: canvas.requestPaint()
   onFanAngleTopChanged: canvas.requestPaint()
 
-  function readFan(i) {
-    var a = doc && doc.aquaero
-    return a && a.fans && a.fans[i] !== null && a.fans[i] !== undefined
-      ? a.fans[i] : 0
+  // Resolve an Aquaero target ("aq-fan-1", "aq-temp-2", …) to its live sensor
+  // through the panel's own binding + label system, so the diagram always shows
+  // the same channel the panel labels instead of hardcoded hwmon indices.
+  function aqSensor(target) {
+    if (!host) return null
+    var key = host.boundKey(target)
+    return key ? host.sensorByKey(key) : null
   }
-  readonly property real fanRpmBottom: readFan(0)
-  readonly property real fanRpmTop: readFan(1)
+  function aqVal(target) {
+    var s = aqSensor(target)
+    return s && s.value !== null && s.value !== undefined ? s.value : null
+  }
+  // Display name for a target (the user's panel label, e.g. "CPUfan"), falling
+  // back to a role name when the panel hasn't labelled it.
+  function aqName(target, fallback) {
+    if (host) {
+      var n = host.targetName(target)
+      if (n) return n
+    }
+    return fallback
+  }
+
+  // Fan groups follow the panel's labels: the bottom (CPU-rad) fans are the
+  // "CPUfan" channel, the top (GPU-rad) fans the "GPUfan" channel. The pumps
+  // are separate channels and are not drawn as spinning fan groups.
+  readonly property real fanRpmBottom: aqVal("aq-fan-1") || 0
+  readonly property real fanRpmTop: aqVal("aq-fan-3") || 0
 
   // Advance the blades on a fixed cadence. The per-tick step is proportional to
   // RPM (scaled down and capped so even max speed stays legible rather than a
@@ -133,30 +153,33 @@ Item {
       }
 
       // ---- live readings -------------------------------------------------
-      // Pull the current values out of the sampler document. Aquaero hwmon
-      // channels carry no labels, so the loop/case mapping below is a deliberate
-      // assumption for this build (sensor 2 = CPU loop, sensor 3 = GPU loop,
-      // sensor 1 = case); adjust the indices if the probes are wired differently.
+      // CPU/GPU/VRAM come straight from the sampler document. The Aquaero
+      // coolant/case temps are resolved through the panel's targets
+      // (aq-temp-1/2/3), so they always match the channels the user labelled
+      // (CPUrad / GPUrad / Case) — no hardcoded hwmon indices.
       var d = diagram.doc
       var cpuT = d && d.cpu ? d.cpu.temp_c : null
       var gpuT = d && d.gpu ? d.gpu.temp_c : null
       var vramT = d && d.vram ? d.vram.temp_c : null
-      var aqT = d && d.aquaero && d.aquaero.temps ? d.aquaero.temps : []
-      var cpuRadT = aqT.length > 1 ? aqT[1] : null   // CPU-loop coolant
-      var gpuRadT = aqT.length > 2 ? aqT[2] : null   // GPU-loop coolant
-      var caseT = aqT.length > 0 ? aqT[0] : null     // case / rear
+      var cpuRadT = diagram.aqVal("aq-temp-1")   // CPUrad — bottom (CPU-loop) rad
+      var gpuRadT = diagram.aqVal("aq-temp-2")   // GPUrad — top (GPU-loop) rad
+      var caseT = diagram.aqVal("aq-temp-3")     // Case — rear of the case
 
       function fmtT(v) {
         return (v === null || v === undefined) ? "—" : Math.round(v) + "°"
       }
       // Small vertical thermometer: glass tube + round bulb, coloured fill
-      // rising from the bulb on a 15–95 °C scale.
-      function thermometer(cx, topY, h, value, color) {
+      // rising from the bulb. The fill is scaled to [tMin, tMax] °C (default
+      // 0–90) so each reading sits at a meaningful height instead of bunching
+      // up near the bottom.
+      function thermometer(cx, topY, h, value, color, tMin, tMax) {
         var tw = 7, br = 6
         var bulbCy = topY + h + br
+        var lo = tMin !== undefined ? tMin : 0
+        var hi = tMax !== undefined ? tMax : 90
         var frac = 0
         if (value !== null && value !== undefined) {
-          frac = (value - 15) / 80
+          frac = (value - lo) / (hi - lo)
           if (frac < 0) frac = 0
           if (frac > 1) frac = 1
         }
@@ -354,31 +377,31 @@ Item {
       // Thermometer colours follow the loop they belong to: red = CPU loop,
       // cyan = GPU loop, neutral = case. The three rear (left-margin) readouts
       // sit in the empty strip between the case wall and the loop lanes.
-      // CPU block thermometer (right of the block).
-      thermometer(372, 212, 40, cpuT, diagram.accent)
+      // CPU block thermometer (right of the block). CPU/GPU scale 0–90 °C.
+      thermometer(372, 212, 40, cpuT, diagram.accent, 0, 90)
       tempText(fmtT(cpuT), 383, 232, diagram.accent)
       // GPU block thermometer (right of the block), VRAM below it.
-      thermometer(488, 306, 30, gpuT, diagram.loopGpu)
+      thermometer(488, 306, 30, gpuT, diagram.loopGpu, 0, 90)
       tempText(fmtT(gpuT), 499, 320, diagram.loopGpu)
-      thermometer(488, 352, 16, vramT, diagram.loopGpu)
+      thermometer(488, 352, 16, vramT, diagram.loopGpu, 0, 90)
       tempText("VRAM " + fmtT(vramT), 499, 362, diagram.labelDim)
-      // Top radiator (GPU loop) coolant — rear margin, upper.
-      thermometer(42, 32, 34, gpuRadT, diagram.loopGpu)
+      // Top radiator (GPU loop) coolant — rear margin, upper. Rads scale 0–50 °C.
+      thermometer(42, 32, 34, gpuRadT, diagram.loopGpu, 0, 50)
       label("TOP RAD", 55, 80, diagram.labelDim, "center")
       tempText(fmtT(gpuRadT), 55, 94, diagram.loopGpu)
       // Bottom radiator (CPU loop) coolant — rear margin, lower.
-      thermometer(42, 388, 34, cpuRadT, diagram.accent)
+      thermometer(42, 388, 34, cpuRadT, diagram.accent, 0, 50)
       label("BOT RAD", 55, 436, diagram.labelDim, "center")
       tempText(fmtT(cpuRadT), 55, 450, diagram.accent)
-      // Case temperature — rear of the case (left wall), centre.
-      thermometer(42, 200, 50, caseT, diagram.label)
+      // Case temperature — rear of the case (left wall), centre. 0–50 °C scale.
+      thermometer(42, 200, 50, caseT, diagram.label, 0, 50)
       label("CASE", 55, 190, diagram.labelDim, "center")
       tempText(fmtT(caseT), 55, 262, diagram.label)
       // Fan group RPM readouts (text only; the blades spin with these values).
-      // Each label sits by its own fan group: FAN2 (top rad) below the top
-      // fans, FAN1 (bottom rad) above the bottom fans.
-      label("FAN2 " + diagram.fanRpmTop + " RPM", 180, 152, diagram.labelDim, "center")
-      label("FAN1 " + diagram.fanRpmBottom + " RPM", 180, H - 156, diagram.labelDim, "center")
+      // Labels come from the panel (aqName) so they match the user's fan names
+      // — GPUfan by the top group, CPUfan by the bottom group.
+      label(diagram.aqName("aq-fan-3", "GPUfan") + " " + Math.round(diagram.fanRpmTop) + " RPM", 180, 152, diagram.labelDim, "center")
+      label(diagram.aqName("aq-fan-1", "CPUfan") + " " + Math.round(diagram.fanRpmBottom) + " RPM", 180, H - 156, diagram.labelDim, "center")
 
       // ---- orientation hint ---------------------------------------------
       // Front of the case is the RIGHT side — where the pumps live.
