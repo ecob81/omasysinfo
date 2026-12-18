@@ -367,7 +367,7 @@ Item {
 
       // ---- RAM modules (vertical sticks) right of the CPU ---------------
       // Two sticks (the board is 2×16 GiB DDR5).
-      var ramX = cpuX + cpuS + 73, ramY = mbY + 24, ramW = 50, ramH = cpuS + 24
+      var ramX = cpuX + cpuS + 73, ramY = mbY + 44, ramW = 50, ramH = cpuS + 24
       roundRect(ramX, ramY, ramW, ramH, 3)
       fillStroke(diagram.radFill, diagram.partLine, 1.5)
       ctx.strokeStyle = diagram.partLine
@@ -471,15 +471,16 @@ Item {
       // reading stays neutral. The rear (left-margin) readouts sit in the empty
       // strip between the case wall and the loop lanes.
       // Block thermometers — one unified size (bar h=34), each sitting 18px to
-      // the right of its block and vertically centred on it; the temp is centred
-      // below the bulb (matching the margin readouts). CPU/GPU coloured by die
-      // heat (0–90°C), RAM by DIMM heat on its 30–70°C band.
+      // the right of its block; the temp is centred below the bulb (matching the
+      // margin readouts). CPU and RAM are vertically centred on their block; the
+      // GPU one sits 20px above its block centre by request. CPU/GPU coloured by
+      // die heat (0–90°C), RAM by DIMM heat on its 30–70°C band.
       thermometer(372, 200, 34, cpuT, diagram.dieColor(cpuT), 0, 90)
       tempTextCentred(fmtT(cpuT), 372, 260, diagram.dieColor(cpuT))
-      thermometer(488, 330, 34, gpuT, diagram.dieColor(gpuT), 0, 90)
-      tempTextCentred(fmtT(gpuT), 488, 390, diagram.dieColor(gpuT))
-      thermometer(495, 193, 34, ramTemp, diagram.coolantColor(ramTemp, 30, 70), 30, 70)
-      tempTextCentred(fmtT(ramTemp), 495, 253, diagram.coolantColor(ramTemp, 30, 70))
+      thermometer(488, 310, 34, gpuT, diagram.dieColor(gpuT), 0, 90)
+      tempTextCentred(fmtT(gpuT), 488, 370, diagram.dieColor(gpuT))
+      thermometer(495, 213, 34, ramTemp, diagram.coolantColor(ramTemp, 30, 70), 30, 70)
+      tempTextCentred(fmtT(ramTemp), 495, 273, diagram.coolantColor(ramTemp, 30, 70))
       // Margin readouts (x=42) — one unified bar size (h=34), evenly spaced:
       // TOP RAD near the top, CASE centred on the case midline (y=300), BOT RAD
       // near the bottom. Each temp sits centred 14px below its bulb.
