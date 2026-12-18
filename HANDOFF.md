@@ -563,3 +563,7 @@ clears the GPU bar top (310) by 37px.
 Follow-up (commit `ee0e229`): RAM block + thermometer left 15px (ramX offset
 cpuX+cpuS+73→+58; block 412..462, DIMM hatch + label follow); RAM thermometer x
 495→480 (keeps the 18px-right-of-block rule). CPU↔RAM gap now 58px; no collisions.
+
+Follow-up (commit `03ed792`): GPU thermometer + readout down 10px (topY 310→320,
+text 370→380); bar now 10px above the GPU block centre (comment updated). RAM
+readout (273) clears the GPU bar top (320) by 47px.
