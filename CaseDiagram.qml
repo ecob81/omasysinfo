@@ -287,20 +287,22 @@ Item {
       ctx.stroke()
 
       // ---- top radiator + 3 fans (exhaust) ------------------------------
-      // Radiator slab across the top, fans mounted against it; the caption
-      // sits in the 30px gap between the fan row and the motherboard.
-      roundRect(70, 34, W - 140, 26, 4)
+      // Radiator slab across the top, fans mounted 20px clear of it; the
+      // caption sits in the gap between the fan row and the motherboard.
+      var radGap = 20   // clearance between each fan row and its radiator
+      var topRadY = 20  // slab spans 20..46; fans 66..118 -> 20px gap below it
+      roundRect(70, topRadY, W - 140, 26, 4)
       fillStroke(diagram.radFill, diagram.partLine, 1.5)
       // Fin hatch on the radiator.
       ctx.strokeStyle = diagram.partLine
       ctx.lineWidth = 1
       for (var fx = 80; fx < W - 80; fx += 10) {
         ctx.beginPath()
-        ctx.moveTo(fx, 38)
-        ctx.lineTo(fx, 56)
+        ctx.moveTo(fx, topRadY + 4)
+        ctx.lineTo(fx, topRadY + 22)
         ctx.stroke()
       }
-      label("GPU RAD FANS " + Math.round(diagram.fanRpmTop) + "rpm", W / 2, 127, diagram.labelDim, "center")
+      label("GPU RAD FANS " + Math.round(diagram.fanRpmTop) + "rpm", W / 2, (118 + 142) / 2, diagram.labelDim, "center")
 
       function fan(cx, cy, r, angle) {
         // Fan ring + hub + 5 blades, rotated by `angle` so the group spins.
@@ -323,34 +325,35 @@ Item {
         ctx.fillStyle = diagram.partLine
         ctx.fill()
       }
-      var fanY = 86
       var fanR = 26
+      var fanY = topRadY + 26 + radGap + fanR   // fan centre: top edge radGap below the slab
       fan(180, fanY, fanR, diagram.fanAngleTop)
       fan(380, fanY, fanR, diagram.fanAngleTop)
       fan(580, fanY, fanR, diagram.fanAngleTop)
 
       // ---- bottom radiator + 3 fans (intake) ----------------------------
-      // Mirrors the top: fans against the slab, caption in the gap to the
-      // board. The CPU loop's bottom run (y=535) passes through the centre.
+      // Mirrors the top: slab radGap clear of the fans, caption in the gap to
+      // the board. The CPU loop's bottom run passes through the slab centre.
       var bFanY = H - 108
       fan(180, bFanY, fanR, diagram.fanAngleBottom)
       fan(380, bFanY, fanR, diagram.fanAngleBottom)
       fan(580, bFanY, fanR, diagram.fanAngleBottom)
-      roundRect(70, H - 78, W - 140, 26, 4)
+      var botRadY = H - 82 + radGap   // slab top = fan bottom + radGap (slab 538..564)
+      roundRect(70, botRadY, W - 140, 26, 4)
       fillStroke(diagram.radFill, diagram.partLine, 1.5)
       ctx.strokeStyle = diagram.partLine
       ctx.lineWidth = 1
       for (var bx = 80; bx < W - 80; bx += 10) {
         ctx.beginPath()
-        ctx.moveTo(bx, H - 74)
-        ctx.lineTo(bx, H - 56)
+        ctx.moveTo(bx, botRadY + 4)
+        ctx.lineTo(bx, botRadY + 22)
         ctx.stroke()
       }
       label("CPU RAD FANS " + Math.round(diagram.fanRpmBottom) + "rpm", W / 2, H - 147, diagram.labelDim, "center")
 
       // ---- motherboard (vertical, centre-right of the cutaway) ----------
-      // Spans 142..436: 30px clear of the top fan row (bottom edge 112) and
-      // the bottom fan row (top edge 466).
+      // Spans 142..436: 24px clear of the top fan row (bottom edge 118) and
+      // 30px of the bottom fan row (top edge 466).
       var mbX = 250, mbY = 142, mbW = 260, mbH = 294
       roundRect(mbX, mbY, mbW, mbH, 4)
       fillStroke(diagram.partFill, diagram.partLine, 1.5)
@@ -393,8 +396,8 @@ Item {
       ctx.lineJoin = "round"
 
       // Point lists for each circuit.
-      var cpuLoop = [[322, 249], [322, 261], [110, 261], [110, 535], [650, 535], [650, 217], [354, 217]]
-      var gpuLoop = [[280, 327], [280, 160], [110, 160], [110, 47], [650, 47], [650, 160], [530, 160], [530, 327], [470, 327]]
+      var cpuLoop = [[322, 249], [322, 261], [110, 261], [110, botRadY + 13], [650, botRadY + 13], [650, 217], [354, 217]]
+      var gpuLoop = [[280, 327], [280, 160], [110, 160], [110, topRadY + 13], [650, topRadY + 13], [650, 160], [530, 160], [530, 327], [470, 327]]
 
       // Stroke a polyline through a point list.
       function strokePath(pts) {
@@ -458,7 +461,7 @@ Item {
       // on the GPU loop (GPU rad, 30–40 band). Fill and outline both match each
       // loop's tubing colour.
       pump(650, 340, diagram.pumpAngleCpu, diagram.coolantColor(cpuRadT))
-      pump(650, 106, diagram.pumpAngleGpu, diagram.coolantColor(gpuRadT, 30, 40))
+      pump(650, topRadY + 88, diagram.pumpAngleGpu, diagram.coolantColor(gpuRadT, 30, 40))
 
       // ---- live readings overlay ----------------------------------------
       // Drawn last so the thermometers and readouts sit on top of the tubing.
@@ -481,16 +484,16 @@ Item {
       // TOP RAD near the top, CASE centred on the case midline (y=300), BOT RAD
       // near the bottom. Each temp sits centred 14px below its bulb.
       // Top radiator (GPU loop) coolant, 30–40°C band.
-      thermometer(42, 32, 34, gpuRadT, diagram.coolantColor(gpuRadT, 30, 40), 0, 50)
-      tempTextCentred(fmtT(gpuRadT), 42, 92, diagram.coolantColor(gpuRadT, 30, 40))
+      thermometer(42, topRadY - 2, 34, gpuRadT, diagram.coolantColor(gpuRadT, 30, 40), 0, 50)
+      tempTextCentred(fmtT(gpuRadT), 42, topRadY + 58, diagram.coolantColor(gpuRadT, 30, 40))
       // Case temperature — rear of the case (left wall), centred. Keeps its
       // "CASE" label above the bar.
       thermometer(42, 283, 34, caseT, diagram.label, 0, 50)
       label("CASE", 42, 271, diagram.labelDim, "center")
       tempTextCentred(fmtT(caseT), 42, 343, diagram.label)
-      // Bottom radiator (CPU loop) coolant, 20–40°C band. Bar aligned to the
-      // bottom rad slab (y 522–548).
-      thermometer(42, 514, 34, cpuRadT, diagram.coolantColor(cpuRadT), 0, 50)
+      // Bottom radiator (CPU loop) coolant, 20–40°C band. Bar tracks the
+      // bottom rad slab (now y 538–564) as far as the case bottom allows.
+      thermometer(42, 524, 34, cpuRadT, diagram.coolantColor(cpuRadT), 0, 50)
       tempTextCentred(fmtT(cpuRadT), 42, 574, diagram.coolantColor(cpuRadT))
       // Pump RPM readouts beside each impeller, colour-matched to the pump/loop
       // they belong to. The CPU pump sits in the front riser, so its readout is
