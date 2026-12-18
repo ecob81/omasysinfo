@@ -383,7 +383,7 @@ Panel {
   // Extra Sensors rows only make sense when the slot has a sensor bound;
   // unbound slots would otherwise render as dashes.
   function aqRowVisible(id) {
-    return root.windowTargetEnabled(id) && root.boundKey(id) !== ""
+    return root.windowTargetVisible(id) && root.boundKey(id) !== ""
   }
   // The AI section shows local llama-server details when one is running, and
   // falls back to the usage records written by the built-in omarchy.agents
@@ -431,7 +431,7 @@ Panel {
   // above the graphs now, so it's no longer duplicated here.
   function cpuSummaryLine() {
     var parts = []
-    if (root.windowTargetEnabled("cpu-model"))
+    if (root.windowTargetVisible("cpu-model"))
       parts.push(root.targetName("cpu-model") || "—")
     if (root.metrics && root.metrics.cpu) {
       parts.push(root.metrics.cpu.cores + "C/" + root.metrics.cpu.threads + "T")
@@ -443,7 +443,7 @@ Panel {
   // now, so it's no longer duplicated here.
   function gpuSummaryLine() {
     var parts = []
-    if (root.windowTargetEnabled("gpu-model"))
+    if (root.windowTargetVisible("gpu-model"))
       parts.push(root.targetName("gpu-model") || "—")
     if (root.metrics && root.metrics.gpu)
       parts.push(fmt(root.metrics.gpu.sclk_mhz, "MHz") + "/" + fmt(root.metrics.gpu.max_sclk_mhz, "MHz"))
@@ -454,9 +454,9 @@ Panel {
   function vramSummaryLine() {
     var parts = []
     if (root.metrics && root.metrics.vram) {
-      if (root.windowTargetEnabled("vram-mclk"))
+      if (root.windowTargetVisible("vram-mclk"))
         parts.push(fmt(root.metrics.vram.mclk_mhz, "MHz") + "/" + fmt(root.metrics.vram.max_mclk_mhz, "MHz"))
-      if (root.windowTargetEnabled("vram-used"))
+      if (root.windowTargetVisible("vram-used"))
         parts.push(fmt(root.metrics.vram.total_gib, "GiB", 1))
     }
     return parts.length ? parts.join(" · ") : "—"
@@ -466,12 +466,12 @@ Panel {
   function vramTempLabel() {
     var fg = Commons.Color.foreground
     var parts = []
-    if (root.windowTargetEnabled("vram-temp")) {
+    if (root.windowTargetVisible("vram-temp")) {
       var t = root.targetText("vram-temp")
       if (t !== "" && t !== "—")
         parts.push('<font color="' + fg + '">Temp: </font><font color="' + Commons.Color.urgent + '">' + root.padVal(t) + '</font>')
     }
-    if (root.windowTargetEnabled("vram-tj")) {
+    if (root.windowTargetVisible("vram-tj")) {
       var tj = root.targetText("vram-tj")
       if (tj !== "" && tj !== "—")
         parts.push('<font color="' + fg + '">Tj: </font><font color="' + root.palTjOrange + '">' + root.padVal(tj) + '</font>')
@@ -605,6 +605,15 @@ Panel {
     if (i >= 0) v.splice(i, 1)
     else v.push(id)
     root.persistSettings({ disabledWindowTargets: v })
+  }
+  // Dashboard visibility for one target: the Window-tab toggle is on AND the
+  // sensor feeding it is still checked in the Sensors tab. Unchecked sensors
+  // hide every row and graph bound to them; targets with no sensor binding
+  // (model names, mclk) follow the toggle alone.
+  function windowTargetVisible(id) {
+    if (!root.windowTargetEnabled(id)) return false
+    var k = root.boundKey(id)
+    return k === "" || root.sensorEnabled(k)
   }
   // Per-disk on/off for the main window. Stores disabled mount points, so
   // disks that appear later default to on.
@@ -1169,7 +1178,7 @@ Panel {
       ? root.metrics.cpu.core_pct.length : 0
   }
   function coreVisible(i) {
-    return root.windowSectionEnabled("CPU") && root.windowTargetEnabled("cpu-usage")
+    return root.windowSectionEnabled("CPU") && root.windowTargetVisible("cpu-usage")
       && root.coreCount() > i
   }
 
@@ -1881,7 +1890,7 @@ Panel {
                   Text {
                     textFormat: Text.RichText
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: root.windowTargetEnabled("cpu-usage")
+                    visible: root.windowTargetVisible("cpu-usage")
                     text: '<font color="' + Commons.Color.foreground + '">' + root.targetLabel("cpu-usage") + '</font><font color="' + root.palCpuPct + '">' + root.padVal(root.targetText("cpu-usage")) + '</font>'
                     color: root.palCpuPct
                     font.family: root.bar.fontFamily
@@ -1890,7 +1899,7 @@ Panel {
                   Text {
                     textFormat: Text.RichText
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: root.windowTargetEnabled("cpu-power")
+                    visible: root.windowTargetVisible("cpu-power")
                     text: '<font color="' + Commons.Color.foreground + '">' + root.targetLabel("cpu-power") + '</font><font color="' + root.palCpuPower + '">' + root.padVal(root.targetText("cpu-power")) + '</font>'
                     color: root.palCpuPower
                     font.family: root.bar.fontFamily
@@ -1902,7 +1911,7 @@ Panel {
                   Text {
                     textFormat: Text.RichText
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: root.windowTargetEnabled("cpu-temp")
+                    visible: root.windowTargetVisible("cpu-temp")
                     text: '<font color="' + Commons.Color.foreground + '">Temp: </font><font color="' + Commons.Color.urgent + '">' + root.padVal(root.targetText("cpu-temp")) + '</font>'
                     color: Commons.Color.foreground
                     font.family: root.bar.fontFamily
@@ -1915,7 +1924,7 @@ Panel {
                 spacing: Style.space(8)
                 Canvas {
                   id: gCpuUsage
-                  visible: root.windowTargetEnabled("cpu-usage")
+                  visible: root.windowTargetVisible("cpu-usage")
                   width: (parent.width - Style.space(8)) / 2
                   height: root.sectionGraphH
                   renderStrategy: Canvas.Cooperative
@@ -1923,7 +1932,7 @@ Panel {
                   property real maxValue: root.targetMax("cpu-usage")
                   property color lineColor: root.palLoadGraph
                   // Power overlay: amber line on its own held-max scale.
-                  property var overlayPts: root.windowTargetEnabled("cpu-power")
+                  property var overlayPts: root.windowTargetVisible("cpu-power")
                     ? (root.hist[root.boundKey("cpu-power")] || []) : []
                   property real overlayMax: root.targetMax("cpu-power")
                   property color overlayColor: root.palCpuPower
@@ -1933,7 +1942,7 @@ Panel {
                 }
                 Canvas {
                   id: gCpuTemp
-                  visible: root.windowTargetEnabled("cpu-temp")
+                  visible: root.windowTargetVisible("cpu-temp")
                   width: (parent.width - Style.space(8)) / 2
                   height: root.sectionGraphH
                   renderStrategy: Canvas.Cooperative
@@ -2436,7 +2445,7 @@ Panel {
                     ? (parent.width - Style.space(8)) / 2 : parent.width
                   spacing: root.textGraphGap
                   Text {
-                    visible: root.windowTargetEnabled("ram-used")
+                    visible: root.windowTargetVisible("ram-used")
                     width: parent.width
                     textFormat: Text.RichText
                     text: (root.metrics && root.metrics.ram)
@@ -2449,7 +2458,7 @@ Panel {
                   // RAM usage over time — same graph system as the CPU column.
                   Canvas {
                     id: gRamUsed
-                    visible: root.windowTargetEnabled("ram-used")
+                    visible: root.windowTargetVisible("ram-used")
                     width: parent.width
                     height: root.sectionGraphH
                     renderStrategy: Canvas.Cooperative
@@ -2646,7 +2655,7 @@ Panel {
                     Text {
                       textFormat: Text.RichText
                       anchors.verticalCenter: parent.verticalCenter
-                      visible: root.windowTargetEnabled("gpu-busy")
+                      visible: root.windowTargetVisible("gpu-busy")
                       text: '<font color="' + Commons.Color.foreground + '">' + root.targetLabel("gpu-busy") + '</font><font color="' + root.palGpuPct + '">' + root.padVal(root.targetText("gpu-busy")) + '</font>'
                       color: root.palGpuPct
                       font.family: root.bar.fontFamily
@@ -2655,7 +2664,7 @@ Panel {
                     Text {
                       textFormat: Text.RichText
                       anchors.verticalCenter: parent.verticalCenter
-                      visible: root.windowTargetEnabled("gpu-power")
+                      visible: root.windowTargetVisible("gpu-power")
                       text: '<font color="' + Commons.Color.foreground + '">' + root.targetLabel("gpu-power") + '</font><font color="' + root.palGpuPower + '">' + root.padVal(root.targetText("gpu-power")) + '</font>'
                       color: root.palGpuPower
                       font.family: root.bar.fontFamily
@@ -2667,7 +2676,7 @@ Panel {
                     Text {
                       textFormat: Text.RichText
                       anchors.verticalCenter: parent.verticalCenter
-                      visible: root.windowTargetEnabled("gpu-temp")
+                      visible: root.windowTargetVisible("gpu-temp")
                       text: '<font color="' + Commons.Color.foreground + '">Temp: </font><font color="' + Commons.Color.urgent + '">' + root.padVal(root.targetText("gpu-temp")) + '</font>'
                       color: Commons.Color.foreground
                       font.family: root.bar.fontFamily
@@ -2681,7 +2690,7 @@ Panel {
                   spacing: Style.space(8)
                   Canvas {
                     id: gGpuBusy
-                    visible: root.windowTargetEnabled("gpu-busy")
+                    visible: root.windowTargetVisible("gpu-busy")
                     width: (parent.width - Style.space(8)) / 2
                     height: root.sectionGraphH
                     renderStrategy: Canvas.Cooperative
@@ -2689,7 +2698,7 @@ Panel {
                     property real maxValue: root.targetMax("gpu-busy")
                     property color lineColor: root.palGpuPct
                     // Power overlay: amber line on its own held-max scale.
-                    property var overlayPts: root.windowTargetEnabled("gpu-power")
+                    property var overlayPts: root.windowTargetVisible("gpu-power")
                       ? (root.hist[root.boundKey("gpu-power")] || []) : []
                     property real overlayMax: root.targetMax("gpu-power")
                     property color overlayColor: root.palGpuPower
@@ -2699,7 +2708,7 @@ Panel {
                   }
                   Canvas {
                     id: gGpuTemp
-                    visible: root.windowTargetEnabled("gpu-temp")
+                    visible: root.windowTargetVisible("gpu-temp")
                     width: (parent.width - Style.space(8)) / 2
                     height: root.sectionGraphH
                     renderStrategy: Canvas.Cooperative
@@ -2781,7 +2790,7 @@ Panel {
                   spacing: root.textGraphGap
                   // Usage percentage above the graph (CPU/GPU pattern).
                   Text {
-                    visible: root.windowSectionEnabled("VRAM") && root.windowTargetEnabled("vram-used")
+                    visible: root.windowSectionEnabled("VRAM") && root.windowTargetVisible("vram-used")
                     width: parent.width
                     y: -1
                     textFormat: Text.RichText
@@ -2795,7 +2804,7 @@ Panel {
                   // Usage over time — same graph system as the CPU/GPU columns.
                   Canvas {
                     id: gVramUsed
-                    visible: root.windowSectionEnabled("VRAM") && root.windowTargetEnabled("vram-used")
+                    visible: root.windowSectionEnabled("VRAM") && root.windowTargetVisible("vram-used")
                     width: parent.width
                     height: root.sectionGraphH
                     renderStrategy: Canvas.Cooperative
@@ -2807,8 +2816,12 @@ Panel {
                   }
                 }
                 Column {
+                  // The temp graph shows while either line has a live sensor;
+                  // an unbound or unchecked target draws nothing and must not
+                  // keep an empty box on the dashboard.
                   visible: root.windowSectionEnabled("VRAM")
-                    && (root.windowTargetEnabled("vram-temp") || root.windowTargetEnabled("vram-tj"))
+                    && ((root.windowTargetVisible("vram-temp") && root.boundKey("vram-temp") !== "")
+                        || (root.windowTargetVisible("vram-tj") && root.boundKey("vram-tj") !== ""))
                   width: (parent.width - Style.space(8)) / 2
                   spacing: root.textGraphGap
                   Text {
@@ -2826,12 +2839,12 @@ Panel {
                     width: parent.width
                     height: root.sectionGraphH
                     renderStrategy: Canvas.Cooperative
-                    property var pts: root.windowTargetEnabled("vram-temp")
+                    property var pts: root.windowTargetVisible("vram-temp")
                       ? (root.hist[root.boundKey("vram-temp")] || []) : []
                     property real maxValue: 100
                     property bool fixedScale: true
                     property color lineColor: Commons.Color.urgent
-                    property var overlay2Pts: root.windowTargetEnabled("vram-tj")
+                    property var overlay2Pts: root.windowTargetVisible("vram-tj")
                       ? (root.hist[root.boundKey("vram-tj")] || []) : []
                     property color overlay2Color: root.palTjOrange
                     onPtsChanged: requestPaint()
@@ -4158,7 +4171,7 @@ Panel {
                           }
                         }
                         Row {
-                          visible: root.windowTargetEnabled(usedTarget)
+                          visible: root.windowTargetVisible(usedTarget)
                           width: parent.width
                           spacing: Style.space(4)
                           Text {
@@ -4204,7 +4217,7 @@ Panel {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 4
                         Row {
-                          visible: root.windowTargetEnabled(readTarget)
+                          visible: root.windowTargetVisible(readTarget)
                           spacing: Style.space(4)
                           // Fixed-width word column (sized to "write") so the values line up between lines.
                           Text {
@@ -4224,7 +4237,7 @@ Panel {
                           }
                         }
                         Row {
-                          visible: root.windowTargetEnabled(writeTarget)
+                          visible: root.windowTargetVisible(writeTarget)
                           spacing: Style.space(4)
                           Text {
                             anchors.verticalCenter: parent.verticalCenter
@@ -4246,14 +4259,14 @@ Panel {
                       Canvas {
                         id: gDiskIo
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: root.windowTargetEnabled(readTarget) || root.windowTargetEnabled(writeTarget)
+                        visible: root.windowTargetVisible(readTarget) || root.windowTargetVisible(writeTarget)
                         width: Math.max(0, parent.width - diskIoTexts.implicitWidth - Style.space(8))
                         height: diskIoTexts.height
                         renderStrategy: Canvas.Cooperative
-                        property var pts: root.windowTargetEnabled(readTarget)
+                        property var pts: root.windowTargetVisible(readTarget)
                           ? (root.hist[root.boundKey(readTarget)] || [])
-                          : (root.windowTargetEnabled(writeTarget) ? (root.hist[root.boundKey(writeTarget)] || []) : [])
-                        property var negPts: (root.windowTargetEnabled(readTarget) && root.windowTargetEnabled(writeTarget))
+                          : (root.windowTargetVisible(writeTarget) ? (root.hist[root.boundKey(writeTarget)] || []) : [])
+                        property var negPts: (root.windowTargetVisible(readTarget) && root.windowTargetVisible(writeTarget))
                           ? (root.hist[root.boundKey(writeTarget)] || []) : []
                         property real maxValue: 0
                         property color lineColor: root.palDiskRead
@@ -4327,7 +4340,7 @@ Panel {
                 // segment follows the wifi-temp target like every other value.
                 text: (root.metrics && root.metrics.wifi)
                     ? ((root.metrics.wifi.essid || "—")
-                       + (root.windowTargetEnabled("wifi-temp")
+                       + (root.windowTargetVisible("wifi-temp")
                           && root.targetText("wifi-temp") !== ""
                           && root.targetText("wifi-temp") !== "—"
                           ? " · " + root.targetText("wifi-temp") : "")
@@ -4383,15 +4396,15 @@ Panel {
               spacing: Style.space(8)
               Canvas {
                 id: gWifiIo
-                visible: root.windowTargetEnabled("wifi-down") || root.windowTargetEnabled("wifi-up")
+                visible: root.windowTargetVisible("wifi-down") || root.windowTargetVisible("wifi-up")
                 width: parent.width - 95 * 2 - Style.space(8) * 2 - 13
                 height: parent.height
                 anchors.verticalCenter: parent.verticalCenter
                 renderStrategy: Canvas.Cooperative
-                property var pts: root.windowTargetEnabled("wifi-down")
+                property var pts: root.windowTargetVisible("wifi-down")
                   ? (root.hist[root.boundKey("wifi-down")] || [])
-                  : (root.windowTargetEnabled("wifi-up") ? (root.hist[root.boundKey("wifi-up")] || []) : [])
-                property var negPts: (root.windowTargetEnabled("wifi-down") && root.windowTargetEnabled("wifi-up"))
+                  : (root.windowTargetVisible("wifi-up") ? (root.hist[root.boundKey("wifi-up")] || []) : [])
+                property var negPts: (root.windowTargetVisible("wifi-down") && root.windowTargetVisible("wifi-up"))
                   ? (root.hist[root.boundKey("wifi-up")] || []) : []
                 property real maxValue: 0
                 property color lineColor: root.palWifiDown
@@ -4413,7 +4426,7 @@ Panel {
                   Text {
                     id: wifiDown
                     textFormat: Text.PlainText
-                    visible: root.windowTargetEnabled("wifi-down")
+                    visible: root.windowTargetVisible("wifi-down")
                     text: "↓ " + root.targetText("wifi-down")
                     color: root.palWifiDown
                     font.family: root.bar.fontFamily
@@ -4421,7 +4434,7 @@ Panel {
                   }
                   Text {
                     textFormat: Text.PlainText
-                    visible: root.windowTargetEnabled("wifi-down") && root.wifiTop("down") !== ""
+                    visible: root.windowTargetVisible("wifi-down") && root.wifiTop("down") !== ""
                     text: "↓ Top:" + root.wifiTop("down")
                     color: root.secondaryText
                     font.family: root.bar.fontFamily
@@ -4429,7 +4442,7 @@ Panel {
                   }
                   Text {
                     textFormat: Text.PlainText
-                    visible: root.windowTargetEnabled("wifi-down") && root.wifiTotal("down") !== ""
+                    visible: root.windowTargetVisible("wifi-down") && root.wifiTotal("down") !== ""
                     text: "↓ Total:" + root.wifiTotal("down")
                     color: root.secondaryText
                     font.family: root.bar.fontFamily
@@ -4443,7 +4456,7 @@ Panel {
                   spacing: 4
                   Text {
                     textFormat: Text.PlainText
-                    visible: root.windowTargetEnabled("wifi-up")
+                    visible: root.windowTargetVisible("wifi-up")
                     text: "↑ " + root.targetText("wifi-up")
                     color: root.palWifiUp
                     font.family: root.bar.fontFamily
@@ -4451,7 +4464,7 @@ Panel {
                   }
                   Text {
                     textFormat: Text.PlainText
-                    visible: root.windowTargetEnabled("wifi-up") && root.wifiTop("up") !== ""
+                    visible: root.windowTargetVisible("wifi-up") && root.wifiTop("up") !== ""
                     text: "↑ Top:" + root.wifiTop("up")
                     color: root.secondaryText
                     font.family: root.bar.fontFamily
@@ -4459,7 +4472,7 @@ Panel {
                   }
                   Text {
                     textFormat: Text.PlainText
-                    visible: root.windowTargetEnabled("wifi-up") && root.wifiTotal("up") !== ""
+                    visible: root.windowTargetVisible("wifi-up") && root.wifiTotal("up") !== ""
                     text: "↑ Total:" + root.wifiTotal("up")
                     color: root.secondaryText
                     font.family: root.bar.fontFamily
