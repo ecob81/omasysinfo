@@ -595,3 +595,16 @@ its front riser; its RPM readout moved to y=380 so it sits level with the pump
 centre, and the "CPUpump" channel-name prefix was dropped — the readout is now
 just "<rpm> RPM" (tempTextRight, right-aligned at x=626). GPU pump/readout
 untouched.
+
+Follow-up (commit, CASE spacing): fan<->radiator clearance raised 20->30px and
+fan<->motherboard set to 20px (was 24 top / 30 bottom). Re-laid-out to match:
+radGap=30, top fans 76..128 (fanY 102), board mbY 142->148 (148..442), bottom
+fans bFanY H-108->H-112 (488, fans 462..514), bottom slab botRadY H-82->H-86
++radGap (544..570). Board-mounted parts follow mbY (+6): CPU 191..255, GPU
+331..375, RAM 192; their thermometers/readouts shifted +6 (CPU bar 206/text 266,
+GPU 326/386, RAM 219/279), BOT-RAD margin thermometer 524->530 / text 574->580
+to track the lower slab. Cooling-loop ports refreshed to the moved blocks:
+cpuLoop CPU ports 249->255 (bottom) / 185->191 (top), exit stub 261->267;
+gpuLoop GPU side connections 347->353. CASE/top-rad margin thermometers and the
+pumps are unchanged (CASE sits on the case midline; pumps ride the risers).
+Verified: all four gaps exact (30/20/20/30), top slab 20>16, bottom slab 570<584.
