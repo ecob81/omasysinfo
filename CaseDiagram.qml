@@ -449,20 +449,19 @@ Item {
       // 40–80°C band (blue → red).
       thermometer(540, 313, 16, vramT, diagram.coolantColor(vramT, 40, 80), 0, 90)
       tempText("VRAM " + fmtT(vramT), 551, 320, diagram.coolantColor(vramT, 40, 80))
-      // Top radiator (GPU loop) coolant — rear margin, upper. Coloured by the
-      // fluid's heat on its 30–40°C band (same scale as the tubing) so it
-      // matches the loop.
+      // Top radiator (GPU loop) coolant — rear margin, upper. Bar + temp only
+      // (no text label); the temp sits centred under the middle of the bar.
+      // Coloured by the fluid's heat on its 30–40°C band.
       thermometer(42, 32, 34, gpuRadT, diagram.coolantColor(gpuRadT, 30, 40), 0, 50)
-      label("TOP RAD", 55, 80, diagram.labelDim, "center")
-      tempText(fmtT(gpuRadT), 55, 94, diagram.coolantColor(gpuRadT, 30, 40))
-      // Bottom radiator (CPU loop) coolant — rear margin, lower. Same heat colour.
+      label(fmtT(gpuRadT), 42, 92, diagram.coolantColor(gpuRadT, 30, 40), "center")
+      // Bottom radiator (CPU loop) coolant — rear margin, lower. Same layout.
       thermometer(42, 388, 34, cpuRadT, diagram.coolantColor(cpuRadT), 0, 50)
-      label("BOT RAD", 55, 436, diagram.labelDim, "center")
-      tempText(fmtT(cpuRadT), 55, 450, diagram.coolantColor(cpuRadT))
-      // Case temperature — rear of the case (left wall), centre. 0–50 °C scale.
+      label(fmtT(cpuRadT), 42, 448, diagram.coolantColor(cpuRadT), "center")
+      // Case temperature — rear of the case (left wall), centre. Keeps its
+      // "CASE" label; the temp is centred under the middle of the bar.
       thermometer(42, 200, 50, caseT, diagram.label, 0, 50)
-      label("CASE", 55, 190, diagram.labelDim, "center")
-      tempText(fmtT(caseT), 55, 262, diagram.label)
+      label("CASE", 42, 188, diagram.labelDim, "center")
+      label(fmtT(caseT), 42, 274, diagram.label, "center")
       // Fan group RPM readouts (text only; the blades spin with these values).
       // Labels come from the panel (aqName) so they match the user's fan names
       // — GPUfan by the top group, CPUfan by the bottom group.
