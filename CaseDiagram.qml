@@ -187,12 +187,15 @@ Item {
       label("GPU", gpuX + gpuW / 2, gpuY + gpuH / 2, diagram.label, "center")
 
       // ---- cooling loops: two independent closed circuits ----------------
-      // CPU loop (red):  CPU block -> down the left lane -> across the bottom
-      //                  radiator -> up the right lane -> back to the CPU.
-      // GPU loop (cyan): GPU block -> up the left of the board -> across the
-      //                  top radiator -> down the right -> back to the GPU.
-      // Each circuit is a closed path; the two cross twice, which is normal
-      // for a 2D cutaway. Drawn last so the tubing sits on top of the parts.
+      // Both circuits run out to the same outer lanes (x=110 and x=650) and
+      // cross their radiator into both ends:
+      // CPU loop (red):  CPU block -> left lane -> across the bottom radiator
+      //                  -> right lane -> back to the CPU.
+      // GPU loop (cyan): GPU block -> up, splay out in the clear band above
+      //                  the board -> up both outer lanes -> across the top
+      //                  radiator (into both ends) -> down -> back to the GPU.
+      // The loops cross twice, which is normal for a 2D cutaway. Drawn last
+      // so the tubing sits on top of the parts.
       ctx.lineJoin = "round"
       ctx.lineWidth = 2.5
 
@@ -208,12 +211,16 @@ Item {
       ctx.lineTo(354, 256)                 // back to the CPU, right port
       ctx.stroke()
 
-      // GPU circuit (cyan) — closed loop via the top radiator.
+      // GPU circuit (cyan) — closed loop via the top radiator, into both ends.
       ctx.strokeStyle = diagram.loopGpu
       ctx.beginPath()
       ctx.moveTo(280, 322)                 // GPU block, left port
-      ctx.lineTo(280, 47)                  // up to the top radiator
-      ctx.lineTo(460, 47)                  // across the top radiator
+      ctx.lineTo(280, 166)                 // up into the clear band above the board
+      ctx.lineTo(110, 166)                 // splay out to the left lane
+      ctx.lineTo(110, 47)                  // up to the top radiator, left end
+      ctx.lineTo(650, 47)                  // across the top radiator, right end
+      ctx.lineTo(650, 166)                 // down the right lane
+      ctx.lineTo(460, 166)                 // back in toward the board
       ctx.lineTo(460, 322)                 // down to the GPU, right port
       ctx.stroke()
 
