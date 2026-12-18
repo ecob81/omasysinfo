@@ -351,7 +351,7 @@ Item {
 
       // ---- RAM modules (vertical sticks) right of the CPU ---------------
       // Two sticks (the board is 2×16 GiB DDR5).
-      var ramX = cpuX + cpuS + 12, ramY = mbY + 24, ramW = 50, ramH = cpuS + 24
+      var ramX = cpuX + cpuS + 34, ramY = mbY + 24, ramW = 50, ramH = cpuS + 24
       roundRect(ramX, ramY, ramW, ramH, 3)
       fillStroke(diagram.radFill, diagram.partLine, 1.5)
       ctx.strokeStyle = diagram.partLine
@@ -366,7 +366,7 @@ Item {
       label("RAM", ramX + ramW / 2, ramY + ramH + 12, diagram.labelDim, "center")
 
       // ---- GPU (water block) below the CPU ------------------------------
-      var gpuX = mbX + 20, gpuY = cpuY + cpuS + 34, gpuW = mbW - 60, gpuH = 44
+      var gpuX = mbX + 20, gpuY = cpuY + cpuS + 56, gpuW = mbW - 60, gpuH = 44
       roundRect(gpuX, gpuY, gpuW, gpuH, 3)
       fillStroke(diagram.radFill, diagram.dieColor(gpuT), 2)
       label("GPU", gpuX + gpuW / 2, gpuY + gpuH / 2, diagram.label, "center")
@@ -381,7 +381,7 @@ Item {
 
       // Point lists for each circuit.
       var cpuLoop = [[322, 264], [322, 276], [110, 276], [110, 541], [650, 541], [650, 232], [354, 232]]
-      var gpuLoop = [[280, 320], [280, 160], [110, 160], [110, 47], [650, 47], [650, 160], [460, 160], [460, 320]]
+      var gpuLoop = [[280, 342], [280, 160], [110, 160], [110, 47], [650, 47], [650, 160], [460, 160], [460, 342]]
 
       // Stroke a polyline through a point list.
       function strokePath(pts) {
@@ -460,10 +460,10 @@ Item {
       // heat on its 30–70°C band.
       thermometer(372, 215, 34, cpuT, diagram.dieColor(cpuT), 0, 90)
       tempText(fmtT(cpuT), 383, 232, diagram.dieColor(cpuT))
-      thermometer(488, 303, 34, gpuT, diagram.dieColor(gpuT), 0, 90)
-      tempText(fmtT(gpuT), 499, 320, diagram.dieColor(gpuT))
-      thermometer(434, 208, 34, ramTemp, diagram.coolantColor(ramTemp, 30, 70), 30, 70)
-      tempText("RAM " + fmtT(ramTemp), 445, 225, diagram.coolantColor(ramTemp, 30, 70))
+      thermometer(488, 325, 34, gpuT, diagram.dieColor(gpuT), 0, 90)
+      tempText(fmtT(gpuT), 499, 342, diagram.dieColor(gpuT))
+      thermometer(456, 208, 34, ramTemp, diagram.coolantColor(ramTemp, 30, 70), 30, 70)
+      tempText("RAM " + fmtT(ramTemp), 467, 225, diagram.coolantColor(ramTemp, 30, 70))
       // Margin readouts (x=42) — one unified bar size (h=34), evenly spaced:
       // TOP RAD near the top, CASE centred on the case midline (y=300), BOT RAD
       // near the bottom. Each temp sits centred 14px below its bulb.
