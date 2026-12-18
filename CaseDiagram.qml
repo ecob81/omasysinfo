@@ -367,7 +367,7 @@ Item {
 
       // ---- RAM modules (vertical sticks) right of the CPU ---------------
       // Two sticks (the board is 2×16 GiB DDR5).
-      var ramX = cpuX + cpuS + 73, ramY = mbY + 44, ramW = 50, ramH = cpuS + 24
+      var ramX = cpuX + cpuS + 58, ramY = mbY + 44, ramW = 50, ramH = cpuS + 24
       roundRect(ramX, ramY, ramW, ramH, 3)
       fillStroke(diagram.radFill, diagram.partLine, 1.5)
       ctx.strokeStyle = diagram.partLine
@@ -479,8 +479,8 @@ Item {
       tempTextCentred(fmtT(cpuT), 372, 260, diagram.dieColor(cpuT))
       thermometer(488, 310, 34, gpuT, diagram.dieColor(gpuT), 0, 90)
       tempTextCentred(fmtT(gpuT), 488, 370, diagram.dieColor(gpuT))
-      thermometer(495, 213, 34, ramTemp, diagram.coolantColor(ramTemp, 30, 70), 30, 70)
-      tempTextCentred(fmtT(ramTemp), 495, 273, diagram.coolantColor(ramTemp, 30, 70))
+      thermometer(480, 213, 34, ramTemp, diagram.coolantColor(ramTemp, 30, 70), 30, 70)
+      tempTextCentred(fmtT(ramTemp), 480, 273, diagram.coolantColor(ramTemp, 30, 70))
       // Margin readouts (x=42) — one unified bar size (h=34), evenly spaced:
       // TOP RAD near the top, CASE centred on the case midline (y=300), BOT RAD
       // near the bottom. Each temp sits centred 14px below its bulb.
