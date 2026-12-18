@@ -302,10 +302,10 @@ Item {
         ctx.lineTo(fx, topRadY + 22)
         ctx.stroke()
       }
-      // Caption sits 10px clear of the slab. 12px JetBrains Mono, textBaseline
-      // "middle": cap-tops sit ~4.4px above the anchor, so a 14px offset puts
-      // the glyph top exactly 10px below the slab bottom edge.
-      label("GPU RAD FANS " + Math.round(diagram.fanRpmTop) + "rpm", W / 2, topRadY + 26 + 14, diagram.labelDim, "center")
+      // Caption sits 10px clear of the slab. 12px monospace, textBaseline
+      // "middle": measured cap-tops sit 6px above the anchor, so a 16px offset
+      // puts the glyph top exactly 10px below the slab bottom edge.
+      label("GPU RAD FANS " + Math.round(diagram.fanRpmTop) + "rpm", W / 2, topRadY + 26 + 16, diagram.labelDim, "center")
 
       function fan(cx, cy, r, angle) {
         // Fan ring + hub + 5 blades, rotated by `angle` so the group spins.
@@ -352,8 +352,10 @@ Item {
         ctx.lineTo(bx, botRadY + 22)
         ctx.stroke()
       }
-      // 14px offset => glyph bottom (baseline ~3.6px below the middle anchor)
-      // lands 10px above the slab top edge.
+      // Measured baselines sit 4px below the middle anchor, so a 14px offset
+      // puts the glyph bottom exactly 10px above the slab top edge. (Differs
+      // from the GPU caption's 16px because the glyph box isn't centred on the
+      // anchor: 6px above, 4px below.)
       label("CPU RAD FANS " + Math.round(diagram.fanRpmBottom) + "rpm", W / 2, botRadY - 14, diagram.labelDim, "center")
 
       // ---- motherboard (vertical, centre-right of the cutaway) ----------
