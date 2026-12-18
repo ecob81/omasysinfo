@@ -78,6 +78,18 @@ Item {
     return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)
   }
 
+  // Component (die) heat → colour, for the CPU/GPU block outlines. Die temps run
+  // hotter than the coolant, so this maps ~30°C (idle → cool blue) to ~90°C (max
+  // → hot red), linear between and clamped at both ends. Same gradient endpoints
+  // as coolantColor, so the whole diagram shares one blue→red palette.
+  function dieColor(t) {
+    var f = Math.max(0, Math.min(1, ((t || 0) - 30) / (90 - 30)))
+    var r = Math.round(0x7d + (0xf7 - 0x7d) * f)
+    var g = Math.round(0xcf + (0x76 - 0xcf) * f)
+    var b = Math.round(0xff + (0x8e - 0xff) * f)
+    return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)
+  }
+
   // Fan groups follow the panel's labels: the bottom (CPU-rad) fans are the
   // "CPUfan" channel, the top (GPU-rad) fans the "GPUfan" channel. The pumps
   // are separate channels and are not drawn as spinning fan groups.
@@ -329,13 +341,13 @@ Item {
       // ---- CPU (water block) on the board -------------------------------
       var cpuX = mbX + 40, cpuY = mbY + 34, cpuS = 64
       roundRect(cpuX, cpuY, cpuS, cpuS, 3)
-      fillStroke(diagram.radFill, diagram.accent, 2)
+      fillStroke(diagram.radFill, diagram.dieColor(cpuT), 2)
       label("CPU", cpuX + cpuS / 2, cpuY + cpuS / 2, diagram.label, "center")
 
       // ---- GPU (water block) below the CPU ------------------------------
       var gpuX = mbX + 20, gpuY = cpuY + cpuS + 34, gpuW = mbW - 60, gpuH = 44
       roundRect(gpuX, gpuY, gpuW, gpuH, 3)
-      fillStroke(diagram.radFill, diagram.accent, 2)
+      fillStroke(diagram.radFill, diagram.dieColor(gpuT), 2)
       label("GPU", gpuX + gpuW / 2, gpuY + gpuH / 2, diagram.label, "center")
 
       // ---- cooling loops: two independent closed circuits ----------------
