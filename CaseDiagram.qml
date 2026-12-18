@@ -389,14 +389,17 @@ Item {
 
       // ---- cooling loops: two independent closed circuits ----------------
       // Both circuits run out to the same outer lanes (x=110 and x=650) and
-      // cross their radiator into both ends. The tubing colour is the live
+      // cross their radiator into both ends. The CPU loop leaves and returns at
+      // the TOP of the CPU (stub up to y=168), so its run passes above the
+      // CPU/RAM thermometer bars instead of through them; the GPU loop keeps its
+      // side connections at y=347. The tubing colour is the live
       // coolant heat — blue when cool, red when hot — from each loop's own
       // radiator reading. Solid lines only; the pumps are drawn after this with
       // open (unfilled) casings so the line shows through the middle of each.
       ctx.lineJoin = "round"
 
       // Point lists for each circuit.
-      var cpuLoop = [[322, 249], [322, 261], [110, 261], [110, botRadY + 13], [650, botRadY + 13], [650, 217], [354, 217]]
+      var cpuLoop = [[322, 185], [322, 168], [110, 168], [110, botRadY + 13], [650, botRadY + 13], [650, 168], [322, 168]]
       var gpuLoop = [[280, 347], [280, 160], [110, 160], [110, topRadY + 13], [650, topRadY + 13], [650, 160], [530, 160], [530, 347], [470, 347]]
 
       // Stroke a polyline through a point list.
