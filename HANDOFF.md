@@ -482,3 +482,24 @@ manifest.json (`procSortKey`/`procSortDesc`), tests/test_sampler.py,
 "Uncommitted state (repo)" section above is therefore historical — those files are
 now in git. Remaining work is unchanged: #9 chunk 2 (PROCESSES tab → ProcTable.qml),
 then CHANGELOG + release; the #1 upstream PR still awaits the user's explicit OK.
+
+## Sampler fix: stale per-pid GPU state after reboot (2026-12-18)
+The process table showed `irq/145-iwlwifi:queue_1` "using" 22492.8 MiB VRAM — an
+IRQ kernel thread cannot own VRAM. Root cause: `~/.local/state/omasysinfo/state.json`
+survives reboots, and in the previous boot pid 1382 had been a llama-server instance
+(~22.5 GB). After the reboot the iwlwifi IRQ thread reused pid 1382, and the
+carry-over logic (`prev_gpu_last.get(pid)`, no identity check) handed the dead
+process's VRAM to it. Kernel threads always have `rss_kb == 0`, so they never hit
+the fresh-scan branch — the stale value re-saved itself every tick.
+
+Fix in `bin/omasysinfo` (two parts):
+1. `boot_time()` helper reads `btime` from /proc/stat; main() stores it in state and,
+   when it changes, drops the per-pid maps (`proc_ticks`, `proc_gpu_ns`,
+   `proc_gpu_last`, `proc_io`) — per-pid state is meaningless across reboots.
+2. Carry-over branch gated on `rss_kb > 0`, so kernel threads can never hold
+   GPU/VRAM values even if a pid entry survives.
+
+Verified live: state.json now carries `btime`; pid 1382 shows `[0.0, 0.0]`;
+llama-server (pid 1602) keeps its real ~22.6 GB across scan ticks. Deployed
+(md5 `2c73b6acb8663374b1ee58b885a9c901` both sides); no shell restart needed —
+the sampler runs as a fresh process per sample.

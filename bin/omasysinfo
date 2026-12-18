@@ -206,6 +206,17 @@ def humanize(nbytes):
         v /= 1024.0
 
 
+def boot_time():
+    """Epoch seconds of the last boot (btime from /proc/stat), or None."""
+    for line in (read_str("/proc/stat") or "").splitlines():
+        if line.startswith("btime "):
+            try:
+                return int(line.split()[1])
+            except (IndexError, ValueError):
+                return None
+    return None
+
+
 def load_state():
     try:
         with open(STATE_FILE) as f:
@@ -601,7 +612,9 @@ def procs(prev_ticks, prev_gpu_ns, prev_gpu_last, prev_io, prev_ts, now, tick):
             gpu_ns_now[pid] = [engines, now]
             vram_mib = vram_kbs / 1024
         else:
-            last = prev_gpu_last.get(pid)
+            # Kernel threads (rss 0) never hold GPU state — with the gate a
+            # reused pid cannot inherit a dead process's VRAM/GPU numbers.
+            last = prev_gpu_last.get(pid) if rss_kb > 0 else None
             if last is not None:
                 gpu_pct, vram_mib = last
             if pid in prev_gpu_ns:
@@ -1816,6 +1829,12 @@ def main():
 
     now = time.time()
     state = load_state()
+    # Per-pid maps are meaningless after a reboot — pids get reused (a stale
+    # entry once handed a dead llama-server's VRAM to an iwlwifi IRQ thread).
+    btime = boot_time()
+    if btime is not None and state.get("btime") != btime:
+        for key in ("proc_ticks", "proc_gpu_ns", "proc_gpu_last", "proc_io"):
+            state.pop(key, None)
     prev_ts = state.get("ts")
     ifaces = wifi_ifaces()
     iface = ifaces[0] if ifaces else ""
@@ -1878,6 +1897,7 @@ def main():
 
     save_state({
         "ts": now,
+        "btime": btime,
         "cpu_stat": list(cpu_stat_now) if cpu_stat_now else None,
         "cpu_cores": {k: list(v) for k, v in cpu_cores_now.items()} if cpu_cores_now else None,
         "rapl": rapl_now,
