@@ -390,7 +390,7 @@ Item {
       // impeller is drawn in a dark tone so the vanes stand out against the
       // fluid. The impeller (swept-back vanes + hub) turns by that pump's own
       // live angle.
-      function pump(cx, cy, angle, color, fillColor) {
+      function pump(cx, cy, angle, fillColor) {
         // Casing filled with the coolant (same colour as the tubing).
         ctx.beginPath()
         ctx.arc(cx, cy, 17, 0, 2 * Math.PI)
@@ -415,17 +415,19 @@ Item {
         ctx.arc(cx, cy, hubR, 0, 2 * Math.PI)
         ctx.fillStyle = diagram.partFill
         ctx.fill()
-        // Casing rim in the loop colour, tying the pump to its loop + readout.
+        // Casing rim in the same coolant colour as the fill, so the pump's
+        // outline matches its loop's tubing.
         ctx.beginPath()
         ctx.arc(cx, cy, 17, 0, 2 * Math.PI)
-        ctx.strokeStyle = color
+        ctx.strokeStyle = fillColor
         ctx.lineWidth = 2
         ctx.stroke()
       }
       // CPU pump on the CPU loop's front riser (CPU rad, 20–40 band); GPU pump
-      // on the GPU loop's (GPU rad, 30–40 band). Fill matches each loop's tubing.
-      pump(650, 358, diagram.pumpAngleCpu, diagram.accent, diagram.coolantColor(cpuRadT))
-      pump(650, 106, diagram.pumpAngleGpu, diagram.loopGpu, diagram.coolantColor(gpuRadT, 30, 40))
+      // on the GPU loop (GPU rad, 30–40 band). Fill and outline both match each
+      // loop's tubing colour.
+      pump(650, 358, diagram.pumpAngleCpu, diagram.coolantColor(cpuRadT))
+      pump(650, 106, diagram.pumpAngleGpu, diagram.coolantColor(gpuRadT, 30, 40))
 
       // ---- live readings overlay ----------------------------------------
       // Drawn last so the thermometers and readouts sit on top of the tubing.
