@@ -611,7 +611,10 @@ Verified: all four gaps exact (30/20/20/30), top slab 20>16, bottom slab 570<584
 
 Follow-up (commit, CASE captions): the "GPU RAD FANS" / "CPU RAD FANS" captions
 moved out of the fan<->rad gap centre to sit 10px clear of their radiator slab —
-measured slab-edge-to-glyph (visible gap), per user. Font is 12px JetBrains Mono
-with textBaseline "middle"; its cap-tops sit ~4.4px above the anchor, so the
-centres sit 14px from the slab: GPU caption y = topRadY+26+14 (60), CPU caption
-y = botRadY-14 (530). That puts the glyph edge exactly ~10px from each slab.
+measured slab-edge-to-glyph (visible gap), per user. Font is 12px monospace with
+textBaseline "middle"; measured in a real canvas the glyph box is NOT centred on
+the anchor: cap-tops sit 6px above it, baselines 4px below. So the two captions
+need DIFFERENT offsets for an identical 10px gap: GPU (text below the top slab,
+cap-top faces it) y = topRadY+26+16 (62); CPU (text above the bottom slab,
+baseline faces it) y = botRadY-14 (530). An earlier single 14px offset left the
+top gap at 8px — that mismatch is what the user spotted.
