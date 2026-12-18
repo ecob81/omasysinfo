@@ -475,7 +475,7 @@ Item {
       thermometer(488, 325, 34, gpuT, diagram.dieColor(gpuT), 0, 90)
       tempTextCentred(fmtT(gpuT), 488, 385, diagram.dieColor(gpuT))
       thermometer(495, 208, 34, ramTemp, diagram.coolantColor(ramTemp, 30, 70), 30, 70)
-      tempTextCentred("RAM " + fmtT(ramTemp), 495, 268, diagram.coolantColor(ramTemp, 30, 70))
+      tempTextCentred(fmtT(ramTemp), 495, 268, diagram.coolantColor(ramTemp, 30, 70))
       // Margin readouts (x=42) — one unified bar size (h=34), evenly spaced:
       // TOP RAD near the top, CASE centred on the case midline (y=300), BOT RAD
       // near the bottom. Each temp sits centred 14px below its bulb.
