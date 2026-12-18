@@ -86,6 +86,17 @@ Item {
   readonly property real pumpRpmCpu: aqVal("aq-fan-2") || 0
   readonly property real pumpRpmGpu: aqVal("aq-fan-4") || 0
 
+  // Pump impeller spin, radians per 50 ms tick, scaled to the pump's real
+  // operating range: 1800 RPM (min) → a slow legible turn, 4000 RPM (max) → a
+  // fast turn, linear between and clamped at both ends. Keeps the visible speed
+  // proportional across the actual range instead of hitting a flat cap early.
+  function pumpSpin(rpm) {
+    var f = (rpm - 1800) / (4000 - 1800)
+    if (f < 0) f = 0
+    if (f > 1) f = 1
+    return 0.12 + f * (0.5 - 0.12)
+  }
+
   // Advance the blades on a fixed cadence. The per-tick step is proportional to
   // RPM (scaled down and capped so even max speed stays legible rather than a
   // blur), so a faster fan group visibly spins faster than a slower one. Runs
@@ -105,9 +116,9 @@ Item {
       var t = Math.min(0.5, diagram.fanRpmTop * 0.0002)
       diagram.fanAngleBottom = (diagram.fanAngleBottom + b) % twoPi
       diagram.fanAngleTop = (diagram.fanAngleTop + t) % twoPi
-      // Pump impellers use the same RPM-proportional step.
-      var pc = Math.min(0.5, diagram.pumpRpmCpu * 0.0002)
-      var pg = Math.min(0.5, diagram.pumpRpmGpu * 0.0002)
+      // Pump impellers: spin scaled to the pump's 1800–4000 RPM range.
+      var pc = diagram.pumpSpin(diagram.pumpRpmCpu)
+      var pg = diagram.pumpSpin(diagram.pumpRpmGpu)
       diagram.pumpAngleCpu = (diagram.pumpAngleCpu + pc) % twoPi
       diagram.pumpAngleGpu = (diagram.pumpAngleGpu + pg) % twoPi
     }
