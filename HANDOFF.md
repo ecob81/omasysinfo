@@ -559,3 +559,7 @@ text 390→370 — now 20px above the GPU block centre by request); RAM block do
 automatically) with its thermometer topY 193→213 and readout 253→273 (stays
 centred on the block). RAM bottom clears the GPU top by 51px; RAM readout (273)
 clears the GPU bar top (310) by 37px.
+
+Follow-up (commit `ee0e229`): RAM block + thermometer left 15px (ramX offset
+cpuX+cpuS+73→+58; block 412..462, DIMM hatch + label follow); RAM thermometer x
+495→480 (keeps the 18px-right-of-block rule). CPU↔RAM gap now 58px; no collisions.
