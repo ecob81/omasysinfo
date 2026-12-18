@@ -3,8 +3,9 @@ import qs.Commons
 import qs.Commons as Commons
 
 // Case diagram — schematic of the build inside the Montech KING 95 PRO
-// (side cutaway: front of the case on the left). Shown on the CASE tab,
-// which only exists while the "show case diagram" setting is on.
+// (side cutaway: front of the case on the right, where the pumps live).
+// Shown on the CASE tab, which only exists while the "show case diagram"
+// setting is on.
 //
 // Static for now; every part carries an id (topRad, bottomRad, fans,
 // motherboard, cpu, gpu, pumps) so live sensor values can be bound to it
@@ -87,16 +88,16 @@ Item {
       }
 
       // ---- case shell ----------------------------------------------------
-      // Outer chassis with a slight rounded corner; front (left) and top are
+      // Outer chassis with a slight rounded corner; front (right) and top are
       // the glass panels of the KING 95 PRO, drawn as a brighter edge.
       roundRect(20, 16, W - 40, H - 32, 10)
       fillStroke(diagram.bg, diagram.caseLine, 2)
-      // Glass front panel hint: brighter left edge.
+      // Glass front panel hint: brighter right edge (front = pump side).
       ctx.strokeStyle = diagram.partLine
       ctx.lineWidth = 3
       ctx.beginPath()
-      ctx.moveTo(23, 30)
-      ctx.lineTo(23, H - 30)
+      ctx.moveTo(W - 23, 30)
+      ctx.lineTo(W - 23, H - 30)
       ctx.stroke()
 
       // ---- top radiator + 3 fans (exhaust) ------------------------------
@@ -159,11 +160,11 @@ Item {
       }
       label("BOTTOM RADIATOR · INTAKE", W / 2, H - 96, diagram.labelDim, "center")
 
-      // ---- pumps: front of the case, above the 3rd (rear) bottom fan ----
+      // ---- pumps: front of the case, above the front-most bottom fan ----
       // Two pump/reservoir units stacked vertically, red-accented, just
-      // above the rear-most bottom fan and in front of the motherboard.
-      // Each pump shows its impeller (swept-back vanes + hub) turned by
-      // diagram.pumpAngle, so animating that property spins them.
+      // above the front-most (right) bottom fan, between the board and the
+      // front panel. Each pump shows its impeller (swept-back vanes + hub)
+      // turned by diagram.pumpAngle, so animating that property spins them.
       function pump(cx, cy) {
         // Outer casing.
         ctx.beginPath()
@@ -197,7 +198,8 @@ Item {
       label("PUMPS", 580, bFanY - 122, diagram.accent, "center")
 
       // ---- motherboard (vertical, centre-right of the cutaway) ----------
-      var mbX = 250, mbY = 190, mbW = 260, mbH = 210
+      // Raised so it clears the middle bottom fan (fan top at y=396).
+      var mbX = 250, mbY = 160, mbW = 260, mbH = 210
       roundRect(mbX, mbY, mbW, mbH, 4)
       fillStroke(diagram.partFill, diagram.partLine, 1.5)
       label("MOTHERBOARD", mbX + mbW / 2, mbY + mbH - 16, diagram.labelDim, "center")
@@ -230,30 +232,31 @@ Item {
       // CPU circuit (accent red) — closed loop via the bottom radiator.
       ctx.strokeStyle = diagram.accent
       ctx.beginPath()
-      ctx.moveTo(322, 288)                 // CPU block, bottom port
-      ctx.lineTo(322, 305)
-      ctx.lineTo(110, 305)                 // out to the left lane
+      ctx.moveTo(322, 258)                 // CPU block, bottom port
+      ctx.lineTo(322, 270)
+      ctx.lineTo(110, 270)                 // out to the left lane (above the GPU)
       ctx.lineTo(110, 475)                 // down to the bottom radiator
       ctx.lineTo(650, 475)                 // across the bottom radiator
-      ctx.lineTo(650, 256)                 // up the right lane
-      ctx.lineTo(354, 256)                 // back to the CPU, right port
+      ctx.lineTo(650, 226)                 // up the right lane
+      ctx.lineTo(354, 226)                 // back to the CPU, right port
       ctx.stroke()
 
       // GPU circuit (cyan) — closed loop via the top radiator, into both ends.
       ctx.strokeStyle = diagram.loopGpu
       ctx.beginPath()
-      ctx.moveTo(280, 322)                 // GPU block, left port
+      ctx.moveTo(280, 292)                 // GPU block, left port
       ctx.lineTo(280, 166)                 // up into the clear band above the board
       ctx.lineTo(110, 166)                 // splay out to the left lane
       ctx.lineTo(110, 47)                  // up to the top radiator, left end
       ctx.lineTo(650, 47)                  // across the top radiator, right end
       ctx.lineTo(650, 166)                 // down the right lane
       ctx.lineTo(460, 166)                 // back in toward the board
-      ctx.lineTo(460, 322)                 // down to the GPU, right port
+      ctx.lineTo(460, 292)                 // down to the GPU, right port
       ctx.stroke()
 
       // ---- orientation hint ---------------------------------------------
-      label("FRONT", 34, H / 2, diagram.labelDim, "left")
+      // Front of the case is the RIGHT side — where the pumps live.
+      label("FRONT", W - 34, H / 2, diagram.labelDim, "right")
 
       ctx.restore()
     }
