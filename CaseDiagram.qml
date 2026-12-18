@@ -198,8 +198,8 @@ Item {
       label("PUMPS", 580, bFanY - 122, diagram.accent, "center")
 
       // ---- motherboard (vertical, centre-right of the cutaway) ----------
-      // Raised so it clears the middle bottom fan (fan top at y=396).
-      var mbX = 250, mbY = 160, mbW = 260, mbH = 210
+      // Positioned low but clear of the middle bottom fan (fan top at y=396).
+      var mbX = 250, mbY = 176, mbW = 260, mbH = 210
       roundRect(mbX, mbY, mbW, mbH, 4)
       fillStroke(diagram.partFill, diagram.partLine, 1.5)
       label("MOTHERBOARD", mbX + mbW / 2, mbY + mbH - 16, diagram.labelDim, "center")
@@ -232,26 +232,26 @@ Item {
       // CPU circuit (accent red) — closed loop via the bottom radiator.
       ctx.strokeStyle = diagram.accent
       ctx.beginPath()
-      ctx.moveTo(322, 258)                 // CPU block, bottom port
-      ctx.lineTo(322, 270)
-      ctx.lineTo(110, 270)                 // out to the left lane (above the GPU)
+      ctx.moveTo(322, 274)                 // CPU block, bottom port
+      ctx.lineTo(322, 286)
+      ctx.lineTo(110, 286)                 // out to the left lane (above the GPU)
       ctx.lineTo(110, 475)                 // down to the bottom radiator
       ctx.lineTo(650, 475)                 // across the bottom radiator
-      ctx.lineTo(650, 226)                 // up the right lane
-      ctx.lineTo(354, 226)                 // back to the CPU, right port
+      ctx.lineTo(650, 242)                 // up the right lane
+      ctx.lineTo(354, 242)                 // back to the CPU, right port
       ctx.stroke()
 
       // GPU circuit (cyan) — closed loop via the top radiator, into both ends.
       ctx.strokeStyle = diagram.loopGpu
       ctx.beginPath()
-      ctx.moveTo(280, 292)                 // GPU block, left port
+      ctx.moveTo(280, 308)                 // GPU block, left port
       ctx.lineTo(280, 166)                 // up into the clear band above the board
       ctx.lineTo(110, 166)                 // splay out to the left lane
       ctx.lineTo(110, 47)                  // up to the top radiator, left end
       ctx.lineTo(650, 47)                  // across the top radiator, right end
       ctx.lineTo(650, 166)                 // down the right lane
       ctx.lineTo(460, 166)                 // back in toward the board
-      ctx.lineTo(460, 292)                 // down to the GPU, right port
+      ctx.lineTo(460, 308)                 // down to the GPU, right port
       ctx.stroke()
 
       // ---- orientation hint ---------------------------------------------
