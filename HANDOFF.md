@@ -567,3 +567,10 @@ cpuX+cpuS+73→+58; block 412..462, DIMM hatch + label follow); RAM thermometer 
 Follow-up (commit `03ed792`): GPU thermometer + readout down 10px (topY 310→320,
 text 370→380); bar now 10px above the GPU block centre (comment updated). RAM
 readout (273) clears the GPU bar top (320) by 47px.
+
+Follow-up (commit `8d9070f`): CPU loop rerouted — now leaves AND returns at the
+TOP of the CPU (stub (322,185)→(322,168)), horizontal run at y=168 across
+x=110..650, then down/up the same outer lanes to the bottom rad. Passes above
+the CPU (200) and RAM (213) thermometer bars instead of through the old y=217
+run; 8px below the GPU loop's y=160 run (parallel, distinct colours). CPU pump
+(650,340) still on its riser.
