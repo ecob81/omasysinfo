@@ -358,16 +358,21 @@ Item {
 
       // ---- pumps: seated in the loop runs at the front of the case -------
       // Each pump sits on its own loop's front (right-lane) riser. The casing is
-      // an open ring drawn over the tubing with no fill, so the solid coolant
-      // line stays visible through the middle of the pump — entering one side,
-      // crossing the impeller, leaving the other. The impeller (swept-back vanes
-      // + hub) turns by that pump's own live angle; the colour matches the loop
-      // it serves (CPU = red accent, GPU = cyan).
-      function pump(cx, cy, angle, color) {
-        // Impeller vanes: curved, swept back in the direction of rotation.
+      // filled with the loop's coolant colour — the same fluid as the tubing —
+      // so the pump reads as a fluid-filled chamber the line runs into, and the
+      // impeller is drawn in a dark tone so the vanes stand out against the
+      // fluid. The impeller (swept-back vanes + hub) turns by that pump's own
+      // live angle.
+      function pump(cx, cy, angle, color, fluidT) {
+        // Casing filled with the coolant (same colour as the tubing).
+        ctx.beginPath()
+        ctx.arc(cx, cy, 17, 0, 2 * Math.PI)
+        ctx.fillStyle = diagram.coolantColor(fluidT)
+        ctx.fill()
+        // Impeller vanes: dark so they stand out against the fluid fill.
         var hubR = 4, rimR = 13, n = 6, sweep = 0.7
-        ctx.strokeStyle = color
-        ctx.lineWidth = 1.5
+        ctx.strokeStyle = diagram.partFill
+        ctx.lineWidth = 2
         for (var b = 0; b < n; b++) {
           var a = angle + b * (2 * Math.PI / n)
           ctx.beginPath()
@@ -378,13 +383,12 @@ Item {
             cx + Math.cos(a + sweep) * rimR, cy + Math.sin(a + sweep) * rimR)
           ctx.stroke()
         }
-        // Hub: a small open ring so the tubing stays visible through the centre.
+        // Hub: dark filled disc at the centre.
         ctx.beginPath()
         ctx.arc(cx, cy, hubR, 0, 2 * Math.PI)
-        ctx.strokeStyle = color
-        ctx.lineWidth = 1.5
-        ctx.stroke()
-        // Outer casing: open ring (no fill) so the solid line shows through.
+        ctx.fillStyle = diagram.partFill
+        ctx.fill()
+        // Casing rim in the loop colour, tying the pump to its loop + readout.
         ctx.beginPath()
         ctx.arc(cx, cy, 17, 0, 2 * Math.PI)
         ctx.strokeStyle = color
@@ -392,8 +396,8 @@ Item {
         ctx.stroke()
       }
       // CPU pump on the CPU loop's front riser; GPU pump on the GPU loop's.
-      pump(650, 358, diagram.pumpAngleCpu, diagram.accent)
-      pump(650, 106, diagram.pumpAngleGpu, diagram.loopGpu)
+      pump(650, 358, diagram.pumpAngleCpu, diagram.accent, cpuRadT)
+      pump(650, 106, diagram.pumpAngleGpu, diagram.loopGpu, gpuRadT)
 
       // ---- live readings overlay ----------------------------------------
       // Drawn last so the thermometers and readouts sit on top of the tubing.
