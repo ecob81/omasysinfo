@@ -3762,6 +3762,7 @@ Panel {
               CaseDiagram {
                 id: caseDiagram
                 width: parent.width
+                host: root
               }
             }
           }

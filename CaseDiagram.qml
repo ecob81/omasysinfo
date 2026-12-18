@@ -17,13 +17,58 @@ import qs.Commons as Commons
 Item {
   id: diagram
 
-  // Panel.qml root — reserved for the future live-value bindings.
-  property var host: null
-
   // Pump impeller rotation in radians. The impellers are drawn at this angle;
   // animate this property later (e.g. a NumberAnimation or a Timer stepping it)
   // and the Canvas repaints via onPumpAngleChanged, so the pumps appear to spin.
   property real pumpAngle: 0
+
+  // Panel.qml root — live sensor values are read from host.metrics each repaint.
+  // (Wired in Panel.qml; null until then, so the diagram draws its static form.)
+  property var host: null
+
+  // Latest sampler document (host.metrics), re-read so the Canvas repaints on
+  // every sample. Drives the thermometers and the fan RPM/spin readouts.
+  property var doc: host && host.metrics ? host.metrics : null
+  onDocChanged: canvas.requestPaint()
+
+  // Fan blade rotation, radians — one angle per fan group so each spins at its
+  // own live RPM. A timer advances both each tick by an amount proportional to
+  // that group's RPM, so the blades visibly speed up as the fans do.
+  // Group 0 = bottom (CPU rad) fans, group 1 = top (GPU rad) fans.
+  property real fanAngleBottom: 0
+  property real fanAngleTop: 0
+  onFanAngleBottomChanged: canvas.requestPaint()
+  onFanAngleTopChanged: canvas.requestPaint()
+
+  function readFan(i) {
+    var a = doc && doc.aquaero
+    return a && a.fans && a.fans[i] !== null && a.fans[i] !== undefined
+      ? a.fans[i] : 0
+  }
+  readonly property real fanRpmBottom: readFan(0)
+  readonly property real fanRpmTop: readFan(1)
+
+  // Advance the blades on a fixed cadence. The per-tick step is proportional to
+  // RPM (scaled down and capped so even max speed stays legible rather than a
+  // blur), so a faster fan group visibly spins faster than a slower one. Runs
+  // only while the CASE tab is actually showing (host.mainTab === 2); a child
+  // item's own `visible` stays true when its parent tab is hidden, so we gate on
+  // the tab condition directly.
+  Timer {
+    id: fanSpin
+    interval: 50
+    running: diagram.host && diagram.host.mainTab === 2
+    repeat: true
+    onTriggered: {
+      var twoPi = 2 * Math.PI
+      // Per-tick step proportional to RPM; the scale keeps even max speed a
+      // legible ~1.5 rev/s instead of a blur (capped at 0.5 rad/tick).
+      var b = Math.min(0.5, diagram.fanRpmBottom * 0.0002)
+      var t = Math.min(0.5, diagram.fanRpmTop * 0.0002)
+      diagram.fanAngleBottom = (diagram.fanAngleBottom + b) % twoPi
+      diagram.fanAngleTop = (diagram.fanAngleTop + t) % twoPi
+    }
+  }
 
   readonly property real logicalWidth: 760
   readonly property real logicalHeight: 540
@@ -87,6 +132,56 @@ Item {
         ctx.fillText(text, x, y)
       }
 
+      // ---- live readings -------------------------------------------------
+      // Pull the current values out of the sampler document. Aquaero hwmon
+      // channels carry no labels, so the loop/case mapping below is a deliberate
+      // assumption for this build (sensor 2 = CPU loop, sensor 3 = GPU loop,
+      // sensor 1 = case); adjust the indices if the probes are wired differently.
+      var d = diagram.doc
+      var cpuT = d && d.cpu ? d.cpu.temp_c : null
+      var gpuT = d && d.gpu ? d.gpu.temp_c : null
+      var vramT = d && d.vram ? d.vram.temp_c : null
+      var aqT = d && d.aquaero && d.aquaero.temps ? d.aquaero.temps : []
+      var cpuRadT = aqT.length > 1 ? aqT[1] : null   // CPU-loop coolant
+      var gpuRadT = aqT.length > 2 ? aqT[2] : null   // GPU-loop coolant
+      var caseT = aqT.length > 0 ? aqT[0] : null     // case / rear
+
+      function fmtT(v) {
+        return (v === null || v === undefined) ? "—" : Math.round(v) + "°"
+      }
+      // Small vertical thermometer: glass tube + round bulb, coloured fill
+      // rising from the bulb on a 15–95 °C scale.
+      function thermometer(cx, topY, h, value, color) {
+        var tw = 7, br = 6
+        var bulbCy = topY + h + br
+        var frac = 0
+        if (value !== null && value !== undefined) {
+          frac = (value - 15) / 80
+          if (frac < 0) frac = 0
+          if (frac > 1) frac = 1
+        }
+        ctx.strokeStyle = diagram.partLine
+        ctx.lineWidth = 1.5
+        roundRect(cx - tw / 2, topY, tw, h + br, tw / 2)
+        ctx.stroke()
+        ctx.beginPath()
+        ctx.arc(cx, bulbCy, br, 0, 2 * Math.PI)
+        ctx.stroke()
+        ctx.fillStyle = color
+        ctx.beginPath()
+        ctx.arc(cx, bulbCy, br - 1.5, 0, 2 * Math.PI)
+        ctx.fill()
+        var fillH = frac * h
+        if (fillH > 1) ctx.fillRect(cx - (tw - 3) / 2, bulbCy - fillH, tw - 3, fillH + 2)
+      }
+      function tempText(text, x, y, color) {
+        ctx.fillStyle = color
+        ctx.font = "11px monospace"
+        ctx.textAlign = "left"
+        ctx.textBaseline = "middle"
+        ctx.fillText(text, x, y)
+      }
+
       // ---- case shell ----------------------------------------------------
       // Outer chassis with a slight rounded corner; front (right) and top are
       // the glass panels of the KING 95 PRO, drawn as a brighter edge.
@@ -115,15 +210,15 @@ Item {
       }
       label("TOP RADIATOR · EXHAUST", W / 2, 76, diagram.labelDim, "center")
 
-      function fan(cx, cy, r) {
-        // Fan ring + hub + 5 blades.
+      function fan(cx, cy, r, angle) {
+        // Fan ring + hub + 5 blades, rotated by `angle` so the group spins.
         ctx.beginPath()
         ctx.arc(cx, cy, r, 0, 2 * Math.PI)
         fillStroke(diagram.partFill, diagram.partLine, 1.5)
         ctx.strokeStyle = diagram.fanBlade
         ctx.lineWidth = 2
         for (var b = 0; b < 5; b++) {
-          var a = b * (2 * Math.PI / 5) - Math.PI / 2
+          var a = angle + b * (2 * Math.PI / 5) - Math.PI / 2
           ctx.beginPath()
           ctx.moveTo(cx + Math.cos(a) * r * 0.25, cy + Math.sin(a) * r * 0.25)
           ctx.quadraticCurveTo(
@@ -138,16 +233,16 @@ Item {
       }
       var fanY = 116
       var fanR = 26
-      fan(180, fanY, fanR)
-      fan(380, fanY, fanR)
-      fan(580, fanY, fanR)
+      fan(180, fanY, fanR, diagram.fanAngleTop)
+      fan(380, fanY, fanR, diagram.fanAngleTop)
+      fan(580, fanY, fanR, diagram.fanAngleTop)
 
       // ---- bottom radiator + 3 fans (intake) ----------------------------
       // Fans above the slab; the slab sits at the very bottom of the case.
       var bFanY = H - 118
-      fan(180, bFanY, fanR)
-      fan(380, bFanY, fanR)
-      fan(580, bFanY, fanR)
+      fan(180, bFanY, fanR, diagram.fanAngleBottom)
+      fan(380, bFanY, fanR, diagram.fanAngleBottom)
+      fan(580, bFanY, fanR, diagram.fanAngleBottom)
       roundRect(70, H - 78, W - 140, 26, 4)
       fillStroke(diagram.radFill, diagram.partLine, 1.5)
       ctx.strokeStyle = diagram.partLine
@@ -253,6 +348,37 @@ Item {
       ctx.lineTo(460, 166)                 // back in toward the board
       ctx.lineTo(460, 308)                 // down to the GPU, right port
       ctx.stroke()
+
+      // ---- live readings overlay ----------------------------------------
+      // Drawn last so the thermometers and readouts sit on top of the tubing.
+      // Thermometer colours follow the loop they belong to: red = CPU loop,
+      // cyan = GPU loop, neutral = case. The three rear (left-margin) readouts
+      // sit in the empty strip between the case wall and the loop lanes.
+      // CPU block thermometer (right of the block).
+      thermometer(372, 212, 40, cpuT, diagram.accent)
+      tempText(fmtT(cpuT), 383, 232, diagram.accent)
+      // GPU block thermometer (right of the block), VRAM below it.
+      thermometer(488, 306, 30, gpuT, diagram.loopGpu)
+      tempText(fmtT(gpuT), 499, 320, diagram.loopGpu)
+      thermometer(488, 352, 16, vramT, diagram.loopGpu)
+      tempText("VRAM " + fmtT(vramT), 499, 362, diagram.labelDim)
+      // Top radiator (GPU loop) coolant — rear margin, upper.
+      thermometer(42, 32, 34, gpuRadT, diagram.loopGpu)
+      label("TOP RAD", 55, 80, diagram.labelDim, "center")
+      tempText(fmtT(gpuRadT), 55, 94, diagram.loopGpu)
+      // Bottom radiator (CPU loop) coolant — rear margin, lower.
+      thermometer(42, 388, 34, cpuRadT, diagram.accent)
+      label("BOT RAD", 55, 436, diagram.labelDim, "center")
+      tempText(fmtT(cpuRadT), 55, 450, diagram.accent)
+      // Case temperature — rear of the case (left wall), centre.
+      thermometer(42, 200, 50, caseT, diagram.label)
+      label("CASE", 55, 190, diagram.labelDim, "center")
+      tempText(fmtT(caseT), 55, 262, diagram.label)
+      // Fan group RPM readouts (text only; the blades spin with these values).
+      // Each label sits by its own fan group: FAN2 (top rad) below the top
+      // fans, FAN1 (bottom rad) above the bottom fans.
+      label("FAN2 " + diagram.fanRpmTop + " RPM", 180, 152, diagram.labelDim, "center")
+      label("FAN1 " + diagram.fanRpmBottom + " RPM", 180, H - 156, diagram.labelDim, "center")
 
       // ---- orientation hint ---------------------------------------------
       // Front of the case is the RIGHT side — where the pumps live.
