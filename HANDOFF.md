@@ -666,3 +666,36 @@ the slab band each run rather than hardcoding. The slab's bright bottom/top bord
 row (labelDim-coloured, >100 px across the panel) is part of the slab edge — include
 it, or the gap reads 1px large. Scan script: `.tmp/caption_gap_scan.py` + the inline
 band/border logic above; `.tmp/find_panel.py` locates the card.
+
+## CaseDiagram refactor DONE (2026-12-19, commit 6c11b2d)
+
+The "spaghetti" cleanup the user asked for (originally raised 2026-12-18 during the
+caption rounds: "why is this so difficult? do we have spaghetti code?"). Pure
+restructure of CaseDiagram.qml — zero coordinate changes, zero visual change:
+
+- **LAYOUT constants block** at the top of `onPaint`: all geometry in one flat `L`
+  object (shell, radiators, fans, board, CPU/RAM/GPU, loops, pumps, thermometers,
+  captions, pump readouts, orientation hint) with derived values (botRadY, topFanY,
+  ramX/Y/H, cpuX/Y, gpuX/Y/W, pumpGpuY) computed from the constants below it.
+  To change geometry, edit L — don't hunt for literals in the draw code.
+- **Per-section paint functions** replacing the monolithic onPaint body:
+  `paintCaseShell`, `paintTopRad`, `paintFans`, `paintBottomRad`, `paintBoard`,
+  `paintLoops`, `paintPumps`, `paintThermometers`, `paintOrientationHint` — called
+  in the original z-order at the bottom of onPaint. Shared `radSlab(slabY)` replaces
+  the duplicated slab+fin code for both radiators. Captions live with their slabs
+  (paintTopRad / paintBottomRad) to preserve the original draw order exactly.
+- Live readings are read once into an `R` object; helpers (roundRect, fillStroke,
+  label, tempText*, thermometer, fan, pump, strokePath) unchanged, now using L
+  constants where they existed before (thermo tube/bulb, impeller dims).
+
+Verification (all passed): qmllint 0 errors; all derived coordinates + both loop
+paths checked numerically identical to the pre-refactor literals; deployed + shell
+restarted clean; landmark scan on the fresh capture matches the baseline exactly
+(slab bands, caption bands); pixel diff vs `.tmp/screen8_check.png` confined to
+animated regions (fan/pump rotation, live temp colours on tubing/block outlines,
+thermometer fills, RPM/temp text) — case shell edge diff = 0 px, no panel shift.
+
+Note for future edits: the old inline-coordinate era is over — a geometry change is
+now one edit in L plus a re-measure per the caption-gap rule above. The Panel.qml
+monolith (~4,900 lines) is the remaining big refactor (ProcTable extraction, see
+open threads) — untouched here.
