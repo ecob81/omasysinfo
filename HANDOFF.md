@@ -639,8 +639,30 @@ columns at x~1443/1994); gap = rows between slab edge and first/last ink row.
 Dense-ink rows only — faint descender/AA rows (n<10) don't count as visible
 text.
 
-Verification pending: the shell restart closed the panel and `omarchy-shell
-omasysinfo open` returns OK but does not remap the surface (known quirk — the
-user reopens it by clicking the bar widget). Once the CASE tab is visible,
-re-run the scan: expect top ink start = slab edge + 11 (10 empty rows), bottom
-ink end = slab edge - 11.
+## Caption-gap fix VERIFIED on live render (2026-12-19)
+
+The panel reopened cleanly via `omarchy-shell omasysinfo open` (the "open does not
+remap the surface" quirk did NOT reproduce — it landed on the CASE tab directly;
+no bar click needed). Re-ran the dense-ink row scan on the fresh capture
+(`.tmp/screen8_check.png`), same method as the 8420d36 measurement:
+
+- **Pre-fix reference (screen3_full.png, GPU offset 17):** top slab edge 226, GPU
+  ink 238..245 → top gap 11px; bottom slab edge 735, CPU ink 716..722 → bottom gap
+  12px. Delta −1px — the exact top-smaller-than-bottom mismatch the user spotted
+  (matches the original 9/10 reading; absolute values differ by the slab-edge/AA
+  calibration, the delta is what matters).
+- **Post-fix (screen8_check.png, current deployed offset 18):** top slab edge 226,
+  GPU ink 239..246 → top gap 12px; bottom slab edge 735, CPU ink 716..722 → bottom
+  gap 12px. Delta 0px — the gaps are now EQUAL.
+
+The GPU caption moved down exactly 1px (dense-ink start 238→239), top gap 11→12px,
+bottom unchanged; both land together. Fix confirmed working. (Absolute 12px is the
+recipe's dense-ink + slab-edge convention; the visible gap is ~10px, consistent with
+the design comment and the zoomed-vision check.)
+
+Measurement notes for next time: the panel now sits at x ~1350..2090 (it moved from
+the old recipe's x 1300..2100 window), so re-derive the slab/caption x-windows from
+the slab band each run rather than hardcoding. The slab's bright bottom/top border
+row (labelDim-coloured, >100 px across the panel) is part of the slab edge — include
+it, or the gap reads 1px large. Scan script: `.tmp/caption_gap_scan.py` + the inline
+band/border logic above; `.tmp/find_panel.py` locates the card.
