@@ -246,7 +246,7 @@ Item {
         lpFanR: 30, lpFanDy: 44,   // fan centred on the CPU block (see derived)
         // RAM: two vertical sticks right of the cooler.
         ramDx: 155, ramDy: 44, ramW: 44, ramH: 0,  // ramH set below
-        ramRadius: 3, ramStickInsetX: 12, ramStickStep: 16, ramStickInsetY: 8,
+        ramRadius: 3, ramStickInsetX: 14, ramStickStep: 16, ramStickInsetY: 8,
         ramLabelDy: 12,
         // SFX PSU: bracket-mounted box, bottom-right of the compartment.
         psuX: 490, psuY: 395, psuW: 130, psuH: 120, psuRadius: 3,
