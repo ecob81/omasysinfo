@@ -2854,6 +2854,11 @@ Full detail + check-offs in `docs/CODE-REVIEW.md` "Round 5" (each item marked
   tick retries. nvidia-smi model promoted when lspci failed.
 - **R5-5** alert queue capped at newest 20; stuck notify-send killed after 10 s
   (`alertBusyAt` + 2 s timer) → onExited re-flushes.
+  R6-6 trade-off (accepted, do not "fix"): a cap-dropped alert is never
+  retried — if ≥20 alerts queue behind a hung notify-send, a newly crossed
+  threshold's notification is dropped while its latch is set; the event won't
+  re-show until the value re-crosses after a full hysteresis clear. Only
+  reachable when alerts are already degraded.
 - **R5-6** pct alarm suppressed when `alertTempPct === 100` (duplicate of the
   range-max alarm) — one crossing, one toast; latch re-arms if pct lowered.
 - **R5-7** `alertFanRpm` clamped 0–60000 in `fanAlertField`.
@@ -2889,3 +2894,56 @@ Checklist item 2 (mock-based tests for old items 2/27/28/29) skipped: tests
 are black-box CLI invocations and a loop-mode test would be flaky against live
 Aquaero I2C contention; R5-3/R5-4 were verified via scratch-copy simulations
 instead.
+
+
+## Round 6 — all 10 items resolved (2026-12-21)
+
+Full detail + check-offs in `docs/CODE-REVIEW.md` "Round 6". Summary:
+
+- **R6-1** loop error path took the same advance/wait logic as the healthy
+  path — a persistent `run_tick` failure no longer becomes a full-CPU tight
+  spin (verified: permanent-raise scratch copy → exactly 1 error line/s at
+  rate 1, process alive).
+- **R6-2** `applySample` counts consecutive error lines; after 3 it surfaces
+  `errorText = "Sampler error: <msg>"`; a healthy sample resets + clears it.
+  No restart on error lines (loop stays alive + state-preserving).
+- **R6-3** `traceback.print_exc()` to stderr instead of the bare `%r` line.
+- **R6-4** `watchdogKillPending` flag: a late watchdog SIGKILL keeps the
+  accurate "Sampler stalled — restarting" text, skips the crash backoff, and
+  restarts immediately (covers fast-kill and D-state-linger cases).
+- **R6-5** `pctDup` compares `alertTempPct === 100` directly (no derived-float
+  equality).
+- **R6-6** cap-dropped-alert trade-off documented in HANDOFF (R5-5 bullet) —
+  accepted, do not "fix".
+- **R6-7** comment at `gpu_model_name()` documenting the per-tick `lspci`
+  retry cost when statics keep failing; backoff skipped (item says comment is
+  enough).
+- **R6-8** folded into R6-1: error path checks `tick_now.is_set()` before
+  waiting, so a right-click "now" during a failing tick isn't dropped.
+- **R6-9** no change needed — the grace stamp already sits after the R5-8
+  no-op check; residual wedged-cycle case handled by R6-4.
+- **R6-10** CONFIRMED REAL via Quickshell source (process.cpp): FailedToStart
+  emits runningChanged but NOT exited → `alertBusy` would wedge forever.
+  Fixed with an `onRunningChanged` safety net on alertProc (clears busy +
+  re-flushes when running goes false while busy; normal path unaffected —
+  exited fires before runningChanged).
+
+**Verification:** py_compile OK; tests 3/3; qmllint clean (only the known
+warning categories); brace depth 0; R6-1 permanent-raise scratch run (cadence
+exact, tracebacks present). Deployed bin `cfecefdf...` + Panel
+`fb759b82...` (md5 both sides, `uniq -c` = 2); qmlcache cleared, shell
+restarted clean (no QML errors in the new log); loop sampler healthy (S
+state, rate 1).
+
+**Environment note:** the Aquaero is still re-syncing after the R5-2
+incident's USB reset — cold first tick took ~40 s and fan reads were
+300–750 ms during verification (improving over time; the 15 s watchdog
+floor did not fire). If cadence stays degraded, a reboot is the definitive
+reset.
+
+**NOT done / pending:** dashboard + alarm-naming confirmed working by the
+user ("seems fine"); the detailed manual exercises remain optional — R5-6
+single toast at `alertTempPct: 100`, R5-7 clamp on typo 50000, R5-1 row
+persistence, plus Round 6's own (R6-2 error text on a failing loop, R6-4
+stall-message survival) — both R6 exercises need a deliberately-failing
+sampler and were left for a future session.

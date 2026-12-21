@@ -9,14 +9,13 @@ Status at review time: `python3 -m py_compile bin/omasysinfo` OK,
 `block-scope-var-declaration` warnings). A live run of `bin/omasysinfo` on this
 machine took ~2.5–3.1 s and printed a ROCm-SMI deprecation warning to stderr.
 
-**Five rounds are recorded here.** Round 1 (items 1–32), Round 2 (`R2-*`), Round
-3 (`R3-*`) — all fixed and committed (`d1ca43e`). Round 4 (`R4-*`): C/O items
-applied (O5/O9a skipped, O9 forbidden). **Round 5** (`R5-*`, 2026-12-21 evening)
-reviews the new work since: `hiddenSampleRate` feature + Icon/Value recording
-parity, threshold alarms (temp % of range + inverted fan low-speed), and the
-R4-O8 long-lived `--loop` sampler. Verdict: loop-mode and sampler lifecycle are
-sound (tick extraction, scheduler, caches, orphan guard, stdin reader, backoff
-all verified); the items below are the follow-ups. R4-O9 stays ⛔.
+**Six rounds are recorded here.** Rounds 1–3 (original + post-fix reviews),
+Round 4 (post-ProcTable split + efficiency), Round 5 (hidden-sample-rate,
+alarms, --loop sampler) — all fixed and committed. **Round 6** (`R6-*`,
+2026-12-21 night) re-reviews the Round-5 fixes: implementation verified sound
+(watchdog gating, queue cap, kill timer, error-line handling, alarm naming,
+clock separation); one real defect found in the loop's exception path (R6-1),
+plus the watchdog-masking interaction it creates (R6-2) and polish items.
 
 How to use this document: items are ordered by seriousness (Section 1 first).
 Each item gives file/line anchors, the defect, why it matters, and a suggested
@@ -1779,6 +1778,166 @@ hysteresis; `fanSpun` never-spun exemption; alert-queue drain on `onExited`.
 
 ---
 
+# Round 6 — review of the Round-5 fixes (2026-12-21 night)
+
+Snapshot: `Panel.qml` 5,081 lines, `bin/omasysinfo` 2,161 lines, commit
+`64c8dfa`. `py_compile` OK, tests 3/3, `qmllint` 0 errors on all six QML
+files, one-shot runtime 1.85–2.97 s (Aquaero I2C contention with the live
+loop, not a regression).
+
+**Verified sound (both reviewers, do not re-litigate):** watchdog gating
+(`running: samplerWanted`, silent during restart gaps/backoff via the
+`!samplerProc.running` guard, grace re-stamped on every restart path — no
+false-positive path for slow cold ticks); `lastSampleAt` stamped on error
+lines too (proves the loop alive — intended; error lines correctly do not
+touch metrics/sampleSeq/alerts/graphs); alert-queue cap keeps the newest 20
+and `samplerStopRequested` is cleared before the `samplerStart` no-op guard
+(no stale stop flag); the kill→restart chain closes with no dead-end
+(including the D-state linger case); kill timer is per-notification
+(`alertBusyAt` re-stamped each flush, 10 s budget, healthy notify-send never
+killed); `alertFanRpm` clamp 0–60000 and temp clamp 0–100; alarm toast names
+use the window's names with latch keys unchanged (renames don't reset
+latches); error JSON shape safely ignored by `applySample`'s doc-key guard;
+`None` statics never leak to QML (display fallbacks stay at call sites);
+nvidia-smi model promotion when lspci fails; monotonic deadlines vs
+time.time() ts/deltas never mixed; orphan guard clock-independent.
+
+## R6-1 (S2) ✅ — Loop error path never sleeps: persistent failure becomes a full-CPU tight spin
+
+> ✅ **DONE 2026-12-21** — Error path now runs the same advance/wait logic as the healthy path (deadline += rate; skip-wait if behind; tick_now.wait otherwise), plus R6-8: a "now" set during the failed tick skips the wait. Verified with a scratch copy carrying a PERMANENT raise at rate 1: 8 error lines in 8 s (exact cadence — a tight spin would emit thousands), full traceback per failure, process alive throughout.
+
+- **Where:** `bin/omasysinfo:2002–2010`.
+- **What:** The `except` block does `deadline += rate; continue`, which skips
+  the loop's only wait (`tick_now.wait(deadline - now2)` at :2025–2026). If
+  `run_tick()` raises on *every* tick — the programming-error case this guard
+  exists for — each iteration raises immediately, prints an NDJSON error line
+  + a stderr line, and loops with zero delay: full-CPU spin, unbounded log
+  spam, an error line every few ms. The guard handles transient failures but
+  turns persistent ones into a hot loop.
+- **Fix:** On the error path, take the same advance/wait logic as the healthy
+  path: `now2 = time.monotonic(); deadline += rate; if (deadline <= now2)
+  deadline = now2; else tick_now.wait(deadline - now2)` (or
+  `deadline = max(deadline, now2 + rate)` then wait).
+- **Verify:** Scratch copy with a permanent raise in `run_tick` → CPU flat,
+  error lines at the normal cadence, loop survives; transient single failure
+  → one error line, next tick on time.
+
+## R6-2 (S3) ✅ — A persistently-failing loop is alive but the UI freezes silently (watchdog masking)
+
+> ✅ **DONE 2026-12-21** — applySample counts consecutive error lines (new `consecutiveErrors` property); at 3 it sets `errorText = "Sampler error: <msg>"`. A healthy sample resets the counter and clears errorText (existing path), so recovery is automatic. No restart on error lines — the loop stays alive and state-preserving per the resolution above.
+
+- **Where:** `Panel.qml:1660` (lastSampleAt stamped on any line) +
+  `:2280` (watchdog threshold); error lines never set `errorText` (only
+  healthy docs clear it).
+- **What:** Error lines feed the watchdog (correct — the loop is alive), so a
+  loop that raises every tick is never restarted and the watchdog never
+  fires; meanwhile `metrics` is never updated and nothing is shown on screen:
+  the panel sits on stale numbers indefinitely with no indication. (The two
+  reviewers read this differently — "should the watchdog fire?" vs "it's
+  intended" — the resolution: keep the watchdog as is, surface the failure
+  instead.)
+- **Fix direction:** Count consecutive error lines in `applySample`; after N
+  (e.g. 3), set `errorText = "Sampler error: <message>"` (cleared by the next
+  healthy sample, which already clears `errorText`). Do not restart on error
+  lines — R6-1's fix keeps the cadence, and the state-preservation property of
+  the loop is worth keeping.
+- **Verify:** Scratch loop with a permanent raise → error text appears after N
+  error lines and clears when the fault is removed.
+
+## R6-3 (S3) ✅ — No traceback in the tick-failure log
+
+> ✅ **DONE 2026-12-21** — `traceback.print_exc(file=sys.stderr)` replaces the bare `%r` line; the quickshell log now carries file/line for deep failures (verified in the R6-1 scratch run).
+
+- **Where:** `bin/omasysinfo:2008–2009`.
+- **What:** The stderr line logs only `%r` of the exception message — a deep
+  `TypeError` surfaces without file/line. `traceback.print_exc()` to stderr
+  makes the cause diagnosable from the quickshell log.
+- **Verify:** Injected failure → quickshell log shows a full traceback.
+
+## R6-4 (S4) ✅ — After a late watchdog kill, `onExited` overwrites the stall message
+
+> ✅ **DONE 2026-12-21** — `watchdogKillPending` flag set at the watchdog kill, consumed at the top of onExited: keep the accurate "Sampler stalled — restarting" text, skip the crash backoff, restart immediately if still wanted. Covers both the fast-kill case (onExited restarts directly; the 60 ms restart timer then no-ops) and the D-state-linger case (restart timer no-ops while the wedged process counts as running; the late exit restarts).
+
+- **Where:** `Panel.qml:2197–2198`.
+- **What:** A watchdog SIGKILL that lands late (after the kernel aborts the
+  USB transfer) exits non-zero while `samplerStopRequested` is already false
+  (cleared by the restartTimer's no-op `samplerStart`), so `onExited` sets
+  "Sampler failed (exit 137)", replacing the more accurate "Sampler stalled —
+  restarting", and adds a 1 s backoff delay on top of the restart the user
+  was already promised. Cosmetic + small extra delay.
+- **Fix:** A `watchdogKillPending` flag set at kill and consumed in `onExited`
+  (suppress the error text and shorten/skip the backoff).
+
+## R6-5 (S4) ✅ — `pctDup` uses exact float equality on a derived value
+
+> ✅ **DONE 2026-12-21** — `pctDup = threshold > 0 && root.alertTempPct === 100` (exact integer comparison on the setting itself; the derived float is never compared).
+
+- **Where:** `Panel.qml:1817` (`pctThreshold === threshold` where
+  `pctThreshold = threshold * alertTempPct / 100`).
+- **What:** For range maxes whose double isn't round-trip exact through
+  ×100/÷100 (e.g. 0.1, 33.3), `alertTempPct === 100` still produces two
+  toasts — the duplicate R5-6 was meant to kill. Typical integer/one-decimal
+  maxes are exact, so rare.
+- **Fix:** `var pctDup = threshold > 0 && root.alertTempPct === 100` (exact
+  and simpler).
+
+## R6-6 (S4) ✅ — A cap-dropped alert is never retried (documented trade-off, spell it out)
+
+> ✅ **DONE 2026-12-21** — Trade-off spelled out in HANDOFF.md (R5-5 bullet): a cap-dropped alert is never retried; the event re-shows only after a full hysteresis re-cross. Marked accepted / do-not-fix.
+
+- **Where:** `Panel.qml:1885–1889` (queue cap) with latches stored in
+  `checkAlerts` regardless of queue survival.
+- **What:** If ≥20 alerts are queued behind a hung notify-send, a newly
+  crossed threshold's notification is dropped while its latch is set — the
+  event is never shown until the value re-crosses after a full hysteresis
+  clear. Only reachable when alerts are already degraded. Accepted trade-off;
+  add one sentence to HANDOFF so it isn't rediscovered as a bug.
+
+## R6-7 (S4) ✅ — Retry cost when statics keep failing: `lspci -mm` (5 s timeout budget) every tick
+
+> ✅ **DONE 2026-12-21** — Comment added at gpu_model_name() documenting the per-tick `lspci -mm` retry cost when statics keep failing and why it is accepted. Backoff skipped as unrequested complexity (item itself says acceptable + comment).
+
+- **Where:** `bin/omasysinfo:988–1000` + None-not-cached (:2147).
+- **What:** On a machine where lspci exists but yields no VGA/3D line, the
+  ~0.2 s subprocess runs every tick for the whole boot (previously cached
+  "GPU" after the first tick). Correct-retry behaviour (R5-4) at the cost of
+  a per-tick subprocess on such machines; `sudo -n dmidecode` fails instantly
+  so only the lspci case is measurable. Acceptable — add a comment; optionally
+  back off statics retries (e.g. every 30th tick) while still not caching a
+  fallback as final.
+
+## R6-8 (S4) ✅ — "now" arriving during a failed tick is dropped
+
+> ✅ **DONE 2026-12-21** — Folded into the R6-1 fix: the error path checks `tick_now.is_set()` before waiting and skips the wait when a "now" landed during the failed tick.
+
+- **Where:** `bin/omasysinfo:1999` (`tick_now.clear()` before the try) with
+  the error path `continue`-ing without re-checking the event.
+- **What:** A right-click refresh issued exactly during a failing tick is
+  lost (next tick at the normal deadline). Negligible; fold into the R6-1 fix
+  (check `tick_now.is_set()` on the error path before waiting).
+
+## R6-9 (S4, minor) ✅ — No-op `samplerStart` re-stamps `lastSampleAt`
+
+> ✅ **DONE 2026-12-21 (no change needed)** — The grace stamp already sits AFTER the R5-8 no-op check in samplerStart, so a no-op start does not re-stamp it. The residual wedged-cycle case (restart timer firing while the D-state process still counts as running) is handled by R6-4's flag + immediate restart on the late exit.
+
+- **Where:** `Panel.qml:2174–2180`.
+- **What:** In the wedged-loop cycle (kill → 60 ms restartTimer fires while
+  the D-state process still runs), the no-op start re-stamps the grace
+  window, delaying the next watchdog kill by up to 5×rate/15 s. Bounded by the
+  15 s floor; negligible. Optionally move the stamp after the no-op check.
+
+## R6-10 (S4, minor) ✅ — `alertBusy` wedge if `alertProc` never emits `exited`
+
+> ✅ **DONE 2026-12-21** — CONFIRMED REAL via Quickshell source (process.cpp): FailedToStart emits runningChanged but NOT exited, so alertBusy would wedge forever. Fixed with an onRunningChanged safety net on alertProc: if running goes false while alertBusy is set, clear it and re-flush. Normal path unaffected (onFinished emits exited BEFORE runningChanged, so alertBusy is already false).
+
+- **Where:** `Panel.qml:2310–2314`.
+- **What:** If a failed process start emitted no exited signal, `alertBusy`
+  would stay true and the kill timer couldn't help (alerts silenced until
+  shell restart). Likely moot (Quickshell emits exited for failed starts);
+  not actionable without confirming Quickshell's behaviour.
+
+---
+
 ## Quick verification checklist for the fixing session
 
 1. `python3 -m py_compile bin/omasysinfo` and `python3 tests/test_sampler.py` (3/3
@@ -1790,10 +1949,10 @@ hysteresis; `fanSpun` never-spun exemption; alert-queue drain on `onExited`.
 4. Deploy changed files to `~/.config/omarchy/plugins/omasysinfo/`, verify md5s,
    `rm -rf ~/.cache/quickshell/qmlcache && omarchy-restart-shell`, check the
    newest quickshell log for errors.
-5. Manually exercise (Round 5): R5-2 watchdog — SIGSTOP the loop → restarts and
-   error surfaced; R5-3 injected tick error → loop survives, state kept;
-   R5-4 failed-first-tick statics retried; R5-5 hung notify-send → queue
-   capped/drained; R5-6 100% single toast; R5-7 fan clamp; multi-alert same
-   sample (R3-3/R2-12). Earlier: rebind ram-used to temp (R3-2), CASE live
-   colours (R3-7), backup restore scope (R3-1), settings Escape/keys, Reset
-   ranges, Ranges renames, unplugged disk no TypeError.
+5. Manually exercise (Round 6): R6-1 scratch loop with a permanent raise →
+   CPU flat, error lines on cadence; R6-2 error text appears after N errors,
+   clears on recovery; R6-4 watchdog kill → "Sampler stalled" survives, no
+   extra backoff. Earlier: R5-2 SIGSTOP → watchdog fires (note the documented
+   Aquaero USB-wedge recovery), R5-6 single toast at 100, R5-7 fan clamp,
+   multi-alert same sample, rebind ram-used to temp, CASE live colours,
+   backup restore scope, settings Escape/keys, unplugged disk no TypeError.

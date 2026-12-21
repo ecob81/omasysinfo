@@ -22,6 +22,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import urllib.request
 
 STATE_DIR = os.path.join(
@@ -984,6 +985,11 @@ def gpu_model_name():
 
     Returns None when both sources fail — the caller (gpu()) shows "GPU" and
     keeps None out of the statics cache so the next tick retries (R5-4).
+    R6-7: on a machine where lspci exists but yields no VGA/3D line, this
+    retries the ~0.2 s `lspci -mm` subprocess every tick for the whole boot
+    (the fallback is never cached as final). Accepted: correct-retry behaviour
+    outweighs the per-tick cost on such machines; back off only if it ever
+    shows up in a profile.
     """
     names = _rsmi_quiet(_rsmi_market_names)
     if names:
@@ -2012,11 +2018,25 @@ def main():
                 # R5-3: a transient error must not kill the loop and wipe the
                 # in-memory rate/GPU/ai state — log it, skip the tick, keep
                 # the cadence. The {"error": ...} line is ignored by the QML
-                # applySample guard (it requires the full doc keys).
+                # applySample guard (it requires the full doc keys); after N
+                # consecutive error lines the panel surfaces it (R6-2).
+                # R6-3: full traceback to stderr — a deep TypeError without
+                # file/line is undiagnosable from the quickshell log.
                 print(json.dumps({"error": str(exc)}), flush=True)
-                print("omasysinfo: tick failed: %r" % (exc,),
-                      file=sys.stderr, flush=True)
+                traceback.print_exc(file=sys.stderr)
+                # R6-1: same advance/wait logic as the healthy path — a
+                # persistent failure must not become a full-CPU tight spin
+                # with an error line every few ms.
                 deadline += rate
+                # R6-8: a "now" that landed during the failed tick is not
+                # dropped — skip the wait when the event is set.
+                if tick_now.is_set():
+                    continue
+                now2 = time.monotonic()
+                if deadline <= now2:
+                    deadline = now2
+                else:
+                    tick_now.wait(deadline - now2)
                 continue
             print(json.dumps(doc), flush=True)
             deadline += rate

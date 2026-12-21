@@ -1663,6 +1663,19 @@ Panel {
       root.samplerBackoffMs = 1000
     var doc = null
     try { doc = JSON.parse(text) } catch (e) { return }
+    // R6-2: an error line proves the loop is alive (the watchdog stays fed)
+    // but the metrics freeze — surfacing it after 3 consecutive errors beats
+    // sitting on stale numbers silently. A healthy sample resets the counter
+    // and clears errorText, so recovery is automatic. No restart on error
+    // lines: R6-1 keeps the cadence and the loop's state preservation is
+    // worth keeping.
+    if (doc && doc.error !== undefined) {
+      root.consecutiveErrors++
+      if (root.consecutiveErrors >= 3)
+        root.errorText = "Sampler error: " + doc.error
+      return
+    }
+    root.consecutiveErrors = 0
     if (!doc || !doc.cpu || !doc.ram || !doc.gpu || !doc.vram ||
         !doc.disks || !doc.aquaero || !doc.wifi || !doc.header) return
     // A healthy sample clears stale sampler error text (R5-2): once the loop
@@ -1814,7 +1827,7 @@ Panel {
       // pct threshold equals the range max, so it's suppressed as a duplicate
       // of the alarm above (R5-6): one crossing, one notification.
       var pctThreshold = threshold * root.alertTempPct / 100
-      var pctDup = threshold > 0 && pctThreshold === threshold
+      var pctDup = threshold > 0 && root.alertTempPct === 100
       var pctPrev = !pctDup && !!root.alertTempPctLatches[label]
       var pctNow = pctDup ? false
         : alertLevel(tv === null || tv === undefined ? -1 : tv, pctThreshold, pctPrev)
@@ -2166,6 +2179,12 @@ Panel {
   property real samplerStartedAt: 0
   // R5-2: last line arrival — the staleness watchdog's heartbeat.
   property real lastSampleAt: 0
+  // R6-2: consecutive error lines from the loop — after 3 the failure is
+  // surfaced in errorText (a healthy sample resets it).
+  property int consecutiveErrors: 0
+  // R6-4: a watchdog SIGKILL is pending — the process may exit late (D-state
+  // linger) with a non-zero code that onExited must not treat as a crash.
+  property bool watchdogKillPending: false
 
   function samplerStart() {
     samplerStopRequested = false
@@ -2233,6 +2252,17 @@ Panel {
       }
     }
     onExited: function(exitCode) {
+      // R6-4: a watchdog SIGKILL that landed late (the wedged process lingered
+      // in D state, so the restart timer's start was a no-op while it still
+      // counted as running) exits non-zero after the stall message was already
+      // shown — keep the accurate message, skip the crash backoff, and restart
+      // immediately instead.
+      if (root.watchdogKillPending) {
+        root.watchdogKillPending = false
+        if (root.samplerWanted)
+          root.samplerStart()
+        return
+      }
       if (root.samplerStopRequested)
         return
       if (exitCode !== 0)
@@ -2277,6 +2307,7 @@ Panel {
           Math.max(5 * root.samplerRateSec * 1000, 15000)) {
         root.errorText = "Sampler stalled — restarting"
         root.samplerStopRequested = true
+        root.watchdogKillPending = true
         // SIGKILL, not running=false (that only SIGTERMs — a wedged loop in
         // D state or SIGSTOPped never acts on it; signal(9) kills even those,
         // per the Quickshell Process docs). running=false is a harmless
@@ -2311,6 +2342,17 @@ Panel {
     onExited: {
       root.alertBusy = false
       root.flushAlerts()
+    }
+    // R6-10: Quickshell emits runningChanged but NOT exited when a process
+    // fails to start (FailedToStart — e.g. notify-send missing); without this
+    // net alertBusy would stay true forever and silence all alerts. On the
+    // normal path exited fires before runningChanged (process.cpp onFinished),
+    // so alertBusy is already false here and this is a no-op.
+    onRunningChanged: {
+      if (!alertProc.running && root.alertBusy) {
+        root.alertBusy = false
+        root.flushAlerts()
+      }
     }
   }
 
