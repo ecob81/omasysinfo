@@ -8,10 +8,10 @@ import qs.Commons as Commons
 import qs.Ui
 
 // Settings popup (cog) — extracted from Panel.qml (improvement #9).
-// Four tabs: raw sensor discovery, dashboard bindings, bar selection, other.
+// Four tabs: raw sensor discovery, dashboard bindings, bar selection, ranges.
 // `host` is the bar widget root (Panel.qml); the instance there supplies
 // `anchorItem` — the bar-window anchor that keeps this window next to the cog.
-  KeyboardPanel {
+KeyboardPanel {
     id: settingsPanel
 
   // Panel.qml root (bar widget): settings reads, persistSettings,
@@ -22,58 +22,124 @@ import qs.Ui
     open: host.settingsOpen
     focusTarget: settingsKeyCatcher
     contentWidth: settingsPanel.fittedContentWidth(Style.space(620))
-    contentHeight: settingsPanel.fittedContentHeight(settingsFlicker.contentHeight)
+    contentHeight: settingsPanel.fittedContentHeight(settingsTopSection.height + settingsFlicker.contentHeight)
 
     property var settingsTabs: [
       { id: "sensors", label: "Sensors" },
       { id: "window", label: "Window" },
       { id: "bar", label: "Bar" },
-      { id: "other", label: "Other" }
+      { id: "ranges", label: "Ranges" }
     ]
     property int settingsTabIndex: 0
-    // Import confirmation gate: the Import button only opens this dialog;
-    // nothing is read or applied until the user confirms (stale-file incident
-    // 2026-12-17). Cancel is the pre-selected button.
-    property bool importConfirmOpen: false
 
     PanelKeyCatcher {
       id: settingsKeyCatcher
       anchors.fill: parent
-      onCloseRequested: {
-        if (settingsPanel.importConfirmOpen) settingsPanel.importConfirmOpen = false
-        else host.closeSettings()
+      // PanelKeyCatcher contract: while an inline editor has focus, block so
+      // keys reach the field instead of being eaten as global shortcuts.
+      // settingsContentScope wraps every editor (TextFields + dropdown
+      // triggers); FocusScope.activeFocus is true while any of them holds
+      // focus. FocusScope has NO activeFocusItem — reading it gave
+      // undefined !== null, i.e. permanently blocked, so Escape never
+      // reached the catcher (CODE-REVIEW R2-1).
+      blocked: settingsContentScope.activeFocus
+      onCloseRequested: host.closeSettings()
+
+    // ---------- Top section: grey band with the settings tabs ----------
+    // Fixed full-width band (same treatment as the main window): the tabs sit
+    // on a slightly lighter grey that runs edge to edge, the active tab is
+    // punched through in the card background colour so it reads as a cut-out
+    // connecting to the content below.
+    Item {
+      id: settingsTopSection
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.top: parent.top
+      height: settingsTabColumn.height
+
+      Rectangle {
+        // Grey band — stretched past the card's popup padding edge to edge.
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.leftMargin: -Style.spacing.popupPadding
+        anchors.rightMargin: -Style.spacing.popupPadding
+        anchors.topMargin: -Style.spacing.popupPadding
+        height: parent.height + Style.spacing.popupPadding
+        color: Qt.rgba(1, 1, 1, 0.06)
       }
-      onReturnRequested: {
-        if (settingsPanel.importConfirmOpen) {
-          settingsPanel.importConfirmOpen = false
-          host.importSettings()
+
+      Column {
+        id: settingsTabColumn
+        width: parent.width
+        spacing: 0
+
+        Row {
+          id: settingsTabRow
+          spacing: Style.space(2)
+          Repeater {
+            model: settingsPanel.settingsTabs
+            delegate: Rectangle {
+              id: settingsTab
+              readonly property bool active: index === settingsPanel.settingsTabIndex
+              width: settingsTabText.implicitWidth + Style.space(20)
+              height: Style.space(30)
+              topLeftRadius: Style.space(7)
+              topRightRadius: Style.space(7)
+              bottomLeftRadius: 0
+              bottomRightRadius: 0
+              color: settingsTab.active ? Commons.Color.popups.background : "transparent"
+              MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: settingsPanel.settingsTabIndex = index
+              }
+              Text {
+                id: settingsTabText
+                anchors.centerIn: parent
+                text: modelData.label
+                // Inactive tabs: plain muted is hard to read on the grey
+                // band — blend halfway to foreground (user request).
+                color: settingsTab.active ? Commons.Color.foreground : host.blendColor(Commons.Color.muted, Commons.Color.foreground, 0.5)
+                font.family: host.bar.fontFamily
+                font.pixelSize: Style.font.body
+                font.bold: settingsTab.active
+              }
+            }
+          }
         }
       }
+    }
+
 
       Flickable {
         id: settingsFlicker
-        anchors.fill: parent
+        anchors.top: settingsTopSection.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
         contentHeight: settingsColumn.implicitHeight + Style.space(8)
         boundsBehavior: Flickable.StopAtBounds
         clip: true
 
-        Column {
-          id: settingsColumn
-          width: parent.width
-          spacing: Style.space(8)
+        // Focus-scope seam: reports which editor (if any) holds focus so the
+        // key catcher above can block. Pure pass-through, no layout impact.
+        FocusScope {
+          id: settingsContentScope
+          width: settingsFlicker.width
+          height: settingsColumn.implicitHeight + Style.space(8)
 
-          // Tab bar.
-          Row {
-            spacing: Style.space(6)
-            Repeater {
-              model: settingsPanel.settingsTabs
-              delegate: Button {
-                text: modelData.label
-                selected: index === settingsPanel.settingsTabIndex
-                onClicked: settingsPanel.settingsTabIndex = index
-              }
-            }
-          }
+          Column {
+            id: settingsColumn
+            width: parent.width
+            spacing: Style.space(8)
+            // Escape fallback (R2-1): while an editor holds focus the catcher
+            // stays blocked so keys reach the field, and a TextField ignores
+            // Escape — without this the popup could not be closed with Escape
+            // at all. Unhandled keys propagate here only when nothing closer
+            // handled them, so an open dropdown still closes itself first.
+            Keys.onEscapePressed: host.closeSettings()
+
 
           // ---------- Tab 1: raw sensors ----------
           Column {
@@ -82,15 +148,8 @@ import qs.Ui
             visible: settingsPanel.settingsTabIndex === 0
 
             Text {
-              textFormat: Text.PlainText
-              text: "SENSORS"
-              color: Commons.Color.accent
-              font.family: host.bar.fontFamily
-              font.pixelSize: Style.font.subtitle
-              font.bold: true
-            }
-            Text {
               width: parent.width
+              topPadding: Style.space(10)
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
               text: "Everything found on this machine. Unchecked sensors are hidden from the Window and Bar tabs."
@@ -111,13 +170,13 @@ import qs.Ui
                     model: modelData
                     delegate: Column {
                       width: parent.width
-                      spacing: Style.space(2)
+                      spacing: Style.space(1)
                       Item {
                         visible: index > 0
                         width: parent.width
-                        height: index > 0 ? Style.space(26) : 0
+                        height: index > 0 ? Style.space(12) : 0
                         Rectangle {
-                          y: Style.space(13)
+                          y: Style.space(6)
                           width: parent.width - Style.space(10)
                           height: Style.space(2)
                           anchors.horizontalCenter: parent.horizontalCenter
@@ -216,15 +275,8 @@ import qs.Ui
             visible: settingsPanel.settingsTabIndex === 1
 
             Text {
-              textFormat: Text.PlainText
-              text: "MAIN WINDOW"
-              color: Commons.Color.accent
-              font.family: host.bar.fontFamily
-              font.pixelSize: Style.font.subtitle
-              font.bold: true
-            }
-            Text {
               width: parent.width
+              topPadding: Style.space(10)
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
               text: "Pick which sensor feeds each dashboard text and graph, and the name shown beside it."
@@ -294,6 +346,119 @@ import qs.Ui
             }
             Row {
               width: parent.width
+              spacing: Style.space(8)
+
+              Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Style.space(14)
+                height: Style.space(14)
+                radius: Style.space(3)
+                color: host.procsInMain ? Commons.Color.accent : "transparent"
+                border.width: 1.5
+                border.color: host.procsInMain ? Commons.Color.accent : Commons.Color.muted
+                MouseArea {
+                  anchors.fill: parent
+                  onClicked: host.persistSettings({ procsInMain: !host.procsInMain })
+                }
+              }
+              Text {
+                textFormat: Text.PlainText
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Process list in main window"
+                color: Commons.Color.foreground
+                font.family: host.bar.fontFamily
+                font.pixelSize: Style.font.body
+              }
+            }
+            Row {
+              width: parent.width
+              spacing: Style.space(16)
+              Column {
+                spacing: Style.space(2)
+                Text {
+                  textFormat: Text.PlainText
+                  text: "Refresh rate (seconds)"
+                  color: Commons.Color.foreground
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.body
+                }
+                TextField {
+                  width: Style.space(130)
+                  verticalPadding: Style.space(1)
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.body
+                  text: String(host.refreshRate)
+                  onEditingFinished: {
+                    var v = parseInt(text)
+                    if (isNaN(v)) { text = String(host.refreshRate); return }
+                    v = Math.max(1, Math.min(10, v))
+                    text = String(v)
+                    host.persistSettings({ refreshRate: v })
+                  }
+                }
+              }
+              Column {
+                spacing: Style.space(2)
+                Text {
+                  textFormat: Text.PlainText
+                  text: "Graph range (minutes)"
+                  color: Commons.Color.foreground
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.body
+                }
+                TextField {
+                  width: Style.space(130)
+                  verticalPadding: Style.space(1)
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.body
+                  text: String(host.graphRange)
+                  onEditingFinished: {
+                    var v = parseInt(text)
+                    if (isNaN(v)) { text = String(host.graphRange); return }
+                    v = Math.max(1, Math.min(30, v))
+                    text = String(v)
+                    host.persistSettings({ graphRange: v })
+                  }
+                }
+              }
+            }
+            Row {
+              width: parent.width
+              spacing: Style.space(16)
+              Column {
+                spacing: Style.space(2)
+                Text {
+                  textFormat: Text.PlainText
+                  text: "Hidden sample rate (seconds)"
+                  color: Commons.Color.foreground
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.body
+                }
+                TextField {
+                  width: Style.space(130)
+                  verticalPadding: Style.space(1)
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.body
+                  text: String(host.hiddenSampleRate)
+                  onEditingFinished: {
+                    var v = parseInt(text)
+                    if (isNaN(v)) { text = String(host.hiddenSampleRate); return }
+                    v = Math.max(0, Math.min(600, v))
+                    text = String(v)
+                    host.persistSettings({ hiddenSampleRate: v })
+                  }
+                }
+                Text {
+                  textFormat: Text.PlainText
+                  text: "0 pauses sampling while the dashboard is hidden"
+                  color: Commons.Color.muted
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.bodySmall
+                }
+              }
+            }
+            Row {
+              width: parent.width
               spacing: Style.space(16)
               Repeater {
                 model: host.windowColumnSplit
@@ -304,13 +469,13 @@ import qs.Ui
                     model: modelData
                     delegate: Column {
                       width: parent.width
-                      spacing: Style.space(2)
+                      spacing: Style.space(1)
                       Item {
                         visible: index > 0
                         width: parent.width
-                        height: index > 0 ? Style.space(30) : 0
+                        height: index > 0 ? Style.space(12) : 0
                         Rectangle {
-                          y: Style.space(15)
+                          y: Style.space(6)
                           width: parent.width - Style.space(10)
                           height: Style.space(2)
                           anchors.horizontalCenter: parent.horizontalCenter
@@ -352,10 +517,79 @@ import qs.Ui
                     id: sectionNameField
                     anchors.verticalCenter: parent.verticalCenter
                     width: Style.space(130)
-                    verticalPadding: Style.space(2)
+                    verticalPadding: Style.space(1)
                     text: host.sectionNames[modelData.name] || ""
                     placeholderText: host.sectionTitle(modelData.name)
                     onEditingFinished: host.setSectionName(modelData.name, text)
+                  }
+                }
+                Repeater {
+                  model: host.infoForSection(modelData.name)
+                  delegate: Row {
+                    width: parent.width
+                    height: Style.space(20)
+                    spacing: Style.space(8)
+                    // Tickbox column, same geometry as the section/target rows
+                    // so the name field right-aligns with all the others.
+                    Rectangle {
+                      id: infoCheck
+                      anchors.verticalCenter: parent.verticalCenter
+                      width: Style.space(14)
+                      height: Style.space(14)
+                      radius: Style.space(3)
+                      color: host.windowTargetEnabled(modelData.id) ? Commons.Color.accent : "transparent"
+                      border.width: 1.5
+                      border.color: host.windowTargetEnabled(modelData.id) ? Commons.Color.accent : Commons.Color.muted
+                      MouseArea {
+                        anchors.fill: parent
+                        onClicked: host.toggleWindowTarget(modelData.id)
+                      }
+                    }
+                    Text {
+                      anchors.verticalCenter: parent.verticalCenter
+                      width: parent.width - infoCheck.width - infoNameField.width
+                        - Style.space(8) * 2
+                      elide: Text.ElideRight
+                      text: modelData.label
+                      color: Commons.Color.muted
+                      font.family: host.bar.fontFamily
+                      font.pixelSize: Style.font.body
+                    }
+                    TextField {
+                      id: infoNameField
+                      anchors.verticalCenter: parent.verticalCenter
+                      width: Style.space(130)
+                      verticalPadding: Style.space(1)
+                      text: host.infoNames[modelData.key] || ""
+                      placeholderText: host.infoPlaceholder(modelData.key)
+                      onEditingFinished: host.setInfoName(modelData.key, text)
+                    }
+                  }
+                }
+                Row {
+                  visible: modelData.name === "AI" && host.agentsPresent()
+                  width: parent.width
+                  spacing: Style.space(8)
+                  Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Style.space(14)
+                    height: Style.space(14)
+                    radius: Style.space(3)
+                    color: !host.preferCloudAI ? Commons.Color.accent : "transparent"
+                    border.width: 1.5
+                    border.color: !host.preferCloudAI ? Commons.Color.accent : Commons.Color.muted
+                    MouseArea {
+                      anchors.fill: parent
+                      onClicked: host.persistSettings({ preferCloudAI: false })
+                    }
+                  }
+                  Text {
+                    textFormat: Text.PlainText
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Local AI"
+                    color: Commons.Color.foreground
+                    font.family: host.bar.fontFamily
+                    font.pixelSize: Style.font.body
                   }
                 }
                 Row {
@@ -372,20 +606,63 @@ import qs.Ui
                     border.color: host.preferCloudAI ? Commons.Color.accent : Commons.Color.muted
                     MouseArea {
                       anchors.fill: parent
-                      onClicked: host.persistSettings({ preferCloudAI: !host.preferCloudAI })
+                      onClicked: host.persistSettings({ preferCloudAI: true })
                     }
                   }
                   Text {
                     textFormat: Text.PlainText
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "Show cloud AI agents (instead of the local server)"
+                    text: "Cloud AI"
                     color: Commons.Color.foreground
                     font.family: host.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
                 }
+                Row {
+                  visible: modelData.name === "AI" && host.agentsPresent()
+                  width: parent.width
+                  spacing: Style.space(8)
+                  Text {
+                    textFormat: Text.PlainText
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "AI agent"
+                    color: Commons.Color.foreground
+                    font.family: host.bar.fontFamily
+                    font.pixelSize: Style.font.body
+                  }
+                  Dropdown {
+                    id: aiAgentDropdown
+                    width: Style.space(130)
+                    // Match the compact TextFields on this page exactly: drive
+                    // the trigger height from a hidden probe TextField with the
+                    // same padding/font, so it tracks the real field height
+                    // (font metrics + padding) instead of a guessed constant.
+                    rowHeight: heightProbe.implicitHeight
+                    showLabel: false
+                    options: host.aiAgentOptions()
+                    value: host.aiAgent
+                    onChanged: function(v) { host.persistSettings({ aiAgent: v }) }
+                    // The upstream Dropdown assigns value internally on select,
+                    // breaking the binding above; re-sync on external changes so
+                    // import/reset still lands (CODE-REVIEW #19).
+                    Connections {
+                      target: host
+                      function onAiAgentChanged() {
+                        aiAgentDropdown.value = host.aiAgent
+                      }
+                    }
+                  }
+                  TextField {
+                    id: heightProbe
+                    visible: false
+                    width: 0
+                    verticalPadding: Style.space(1)
+                    font.family: host.bar.fontFamily
+                    font.pixelSize: Style.font.body
+                  }
+                }
                 Repeater {
-                  model: modelData.targets
+                  model: modelData.targets.filter(t => t.info === undefined)
                   delegate: Column {
                     width: parent.width
                     spacing: Style.space(2)
@@ -529,8 +806,9 @@ import qs.Ui
                       }
                       TextField {
                         id: windowName
+                        anchors.verticalCenter: parent.verticalCenter
                         width: Style.space(130)
-                        verticalPadding: Style.space(2)
+                        verticalPadding: Style.space(1)
                         text: host.windowNames[modelData.id] || ""
                         placeholderText: host.defaultNameFor(modelData.id)
                           || host.sensorName(host.boundKey(modelData.id))
@@ -554,20 +832,25 @@ import qs.Ui
             spacing: Style.space(6)
             visible: settingsPanel.settingsTabIndex === 2
 
-            Text {
-              textFormat: Text.PlainText
-              text: "BAR"
-              color: Commons.Color.accent
-              font.family: host.bar.fontFamily
-              font.pixelSize: Style.font.subtitle
-              font.bold: true
-            }
+            // Spacer: the Bar tab has no description line, so keep the same
+            // ~10px gap above its first control as the other tabs.
+            Item { width: 1; height: Style.space(10) }
+
             Row {
-              spacing: Style.space(10)
-              ToggleSwitch {
-                trackHeight: 11
-                checked: host.barMode === "Value"
-                onToggled: host.persistSettings({ barMode: host.barMode === "Value" ? "Icon" : "Value" })
+              width: parent.width
+              spacing: Style.space(8)
+              Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Style.space(14)
+                height: Style.space(14)
+                radius: Style.space(3)
+                color: host.barMode === "Value" ? Commons.Color.accent : "transparent"
+                border.width: 1.5
+                border.color: host.barMode === "Value" ? Commons.Color.accent : Commons.Color.muted
+                MouseArea {
+                  anchors.fill: parent
+                  onClicked: host.persistSettings({ barMode: host.barMode === "Value" ? "Icon" : "Value" })
+                }
               }
               Text {
                 textFormat: Text.PlainText
@@ -579,11 +862,20 @@ import qs.Ui
               }
             }
             Row {
-              spacing: Style.space(10)
-              ToggleSwitch {
-                trackHeight: 11
-                checked: host.barLabels
-                onToggled: host.persistSettings({ barLabels: !host.barLabels })
+              width: parent.width
+              spacing: Style.space(8)
+              Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Style.space(14)
+                height: Style.space(14)
+                radius: Style.space(3)
+                color: host.barLabels ? Commons.Color.accent : "transparent"
+                border.width: 1.5
+                border.color: host.barLabels ? Commons.Color.accent : Commons.Color.muted
+                MouseArea {
+                  anchors.fill: parent
+                  onClicked: host.persistSettings({ barLabels: !host.barLabels })
+                }
               }
               Text {
                 textFormat: Text.PlainText
@@ -606,13 +898,13 @@ import qs.Ui
                     model: modelData
                     delegate: Column {
                       width: parent.width
-                      spacing: Style.space(2)
+                      spacing: Style.space(1)
                       Item {
                         visible: index > 0
                         width: parent.width
-                        height: index > 0 ? Style.space(28) : 0
+                        height: index > 0 ? Style.space(12) : 0
                         Rectangle {
-                          y: Style.space(15)
+                          y: Style.space(6)
                           width: parent.width - Style.space(10)
                           height: Style.space(2)
                           anchors.horizontalCenter: parent.horizontalCenter
@@ -636,7 +928,9 @@ import qs.Ui
                     width: parent.width
                     height: Style.space(20)
                     property bool isChecked: host.barSensors.indexOf(modelData.key) >= 0
-                    property int rowIndex: host.barSensors.indexOf(modelData.key)
+                    // Position among the VISIBLE (enabled) bar sensors — the
+                    // arrows move past disabled entries, so they gate on this.
+                    property int visIndex: host.activeBarSensors.indexOf(modelData.key)
 
                     Row {
                       anchors.fill: parent
@@ -675,14 +969,14 @@ import qs.Ui
                           Text {
                             anchors.centerIn: parent
                             text: "\u2193"
-                            color: rowIndex < host.barSensors.length - 1
+                            color: visIndex >= 0 && visIndex < host.activeBarSensors.length - 1
                               ? Commons.Color.foreground : Commons.Color.muted
                             font.family: host.bar.fontFamily
                             font.pixelSize: Style.font.bodySmall
                           }
                           MouseArea {
                             anchors.fill: parent
-                            enabled: isChecked && rowIndex < host.barSensors.length - 1
+                            enabled: isChecked && visIndex >= 0 && visIndex < host.activeBarSensors.length - 1
                             onClicked: host.moveBarSensor(modelData.key, 1)
                           }
                         }
@@ -699,13 +993,13 @@ import qs.Ui
                           Text {
                             anchors.centerIn: parent
                             text: "\u2191"
-                            color: rowIndex > 0 ? Commons.Color.foreground : Commons.Color.muted
+                            color: visIndex > 0 ? Commons.Color.foreground : Commons.Color.muted
                             font.family: host.bar.fontFamily
                             font.pixelSize: Style.font.bodySmall
                           }
                           MouseArea {
                             anchors.fill: parent
-                            enabled: isChecked && rowIndex > 0
+                            enabled: isChecked && visIndex > 0
                             onClicked: host.moveBarSensor(modelData.key, -1)
                           }
                         }
@@ -724,7 +1018,7 @@ import qs.Ui
                       TextField {
                         id: barNameField
                         width: Style.space(96)
-                        verticalPadding: Style.space(2)
+                        verticalPadding: Style.space(1)
                         anchors.verticalCenter: parent.verticalCenter
                         text: host.barNames[modelData.key] || ""
                         placeholderText: modelData.short
@@ -739,105 +1033,34 @@ import qs.Ui
             }
             }
           }
-          // ---------- Tab 4: other settings ----------
+          // ---------- Tab 4: sensor ranges & colours ----------
           Column {
             width: parent.width
             spacing: Style.space(6)
             visible: settingsPanel.settingsTabIndex === 3
 
             Text {
-              textFormat: Text.PlainText
-              text: "OTHER"
-              color: Commons.Color.accent
-              font.family: host.bar.fontFamily
-              font.pixelSize: Style.font.subtitle
-              font.bold: true
-            }
-
-            Row {
-              spacing: Style.space(10)
-              Text {
-                textFormat: Text.PlainText
-                anchors.verticalCenter: parent.verticalCenter
-                text: "AI agent"
-                color: Commons.Color.foreground
-                font.family: host.bar.fontFamily
-                font.pixelSize: Style.font.body
-              }
-              Dropdown {
-                width: Style.space(230)
-                showLabel: false
-                options: host.aiAgentOptions()
-                value: host.aiAgent
-                onChanged: function(v) { host.persistSettings({ aiAgent: v }) }
-              }
-            }
-            Text {
               width: parent.width
+              topPadding: Style.space(10)
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
-              text: "Only one agent is shown in the AI section. Choosing an agent shows it instead of a local llama-server; Auto uses the local server when one is running, else the first available agent."
+              text: "Manual min/max per sensor — graphs plot against this range instead of auto-scaling, and readouts colour against it. Clear both fields to fall back to the default scale. Click a swatch to set that sensor's graph-line and readout colour."
               color: Commons.Color.muted
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
             }
-
-            NumberField {
-              label: "Refresh rate (seconds)"
-              value: host.refreshRate
-              from: 1
-              to: 10
-              stepSize: 1
-              fontFamily: host.bar.fontFamily
-              onModified: host.persistSettings({ refreshRate: value })
-            }
-            Text {
-              textFormat: Text.PlainText
-              text: "How often system values are read."
-              color: Commons.Color.foreground
-              font.family: host.bar.fontFamily
-              font.pixelSize: Style.font.bodySmall
-            }
-
-            NumberField {
-              label: "Graph range (minutes)"
-              value: host.graphRange
-              from: 1
-              to: 30
-              stepSize: 1
-              fontFamily: host.bar.fontFamily
-              onModified: host.persistSettings({ graphRange: value })
-            }
-            Text {
-              textFormat: Text.PlainText
-              text: "How much time the graph x-axis covers."
-              color: Commons.Color.foreground
-              font.family: host.bar.fontFamily
-              font.pixelSize: Style.font.bodySmall
-            }
-
             Row {
               spacing: Style.space(10)
-              ToggleSwitch {
-                trackHeight: 11
-                checked: host.procsInMain
-                onToggled: host.persistSettings({ procsInMain: !host.procsInMain })
+              Button {
+                text: "Reset ranges"
+                tooltipText: "Clear every manual range back to the default scale"
+                onClicked: host.resetSensorRanges()
               }
-              Text {
-                textFormat: Text.PlainText
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Process list in main window"
-                color: Commons.Color.foreground
-                font.family: host.bar.fontFamily
-                font.pixelSize: Style.font.body
+              Button {
+                text: "Reset colours"
+                tooltipText: "Clear every custom colour back to the defaults"
+                onClicked: host.resetSensorColors()
               }
-            }
-            Text {
-              textFormat: Text.PlainText
-              text: "Shows the processes below the GPU/VRAM section instead of on a separate tab."
-              color: Commons.Color.foreground
-              font.family: host.bar.fontFamily
-              font.pixelSize: Style.font.bodySmall
             }
 
             Text {
@@ -848,95 +1071,376 @@ import qs.Ui
               font.pixelSize: Style.font.subtitle
               font.bold: true
             }
-            NumberField {
-              label: "Disk alert (%)"
-              value: host.alertDiskPct
-              from: 0
-              to: 100
-              stepSize: 1
-              fontFamily: host.bar.fontFamily
-              onModified: host.persistSettings({ alertDiskPct: value })
-            }
-            NumberField {
-              label: "Temperature alert (°C)"
-              value: host.alertTempC
-              from: 0
-              to: 120
-              stepSize: 1
-              fontFamily: host.bar.fontFamily
-              onModified: host.persistSettings({ alertTempC: value })
-            }
-            NumberField {
-              label: "RAM alert (%)"
-              value: host.alertRamPct
-              from: 0
-              to: 100
-              stepSize: 1
-              fontFamily: host.bar.fontFamily
-              onModified: host.persistSettings({ alertRamPct: value })
+            Row {
+              width: parent.width
+              spacing: Style.space(16)
+              Column {
+                spacing: Style.space(2)
+                Text {
+                  textFormat: Text.PlainText
+                  text: "Disk alert (%)"
+                  color: Commons.Color.muted
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.bodySmall
+                }
+                TextField {
+                  id: diskAlertField
+                  width: Style.space(64)
+                  verticalPadding: Style.space(1)
+                  text: String(host.alertDiskPct)
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.body
+                  onEditingFinished: {
+                    var v = parseInt(diskAlertField.text)
+                    if (isNaN(v)) { diskAlertField.text = String(host.alertDiskPct); return }
+                    v = Math.max(0, Math.min(100, v))
+                    diskAlertField.text = String(v)
+                    host.persistSettings({ alertDiskPct: v })
+                  }
+                }
+              }
+              Column {
+                spacing: Style.space(2)
+                Text {
+                  textFormat: Text.PlainText
+                  text: "RAM alert (%)"
+                  color: Commons.Color.muted
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.bodySmall
+                }
+                TextField {
+                  id: ramAlertField
+                  width: Style.space(64)
+                  verticalPadding: Style.space(1)
+                  text: String(host.alertRamPct)
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.body
+                  onEditingFinished: {
+                    var v = parseInt(ramAlertField.text)
+                    if (isNaN(v)) { ramAlertField.text = String(host.alertRamPct); return }
+                    v = Math.max(0, Math.min(100, v))
+                    ramAlertField.text = String(v)
+                    host.persistSettings({ alertRamPct: v })
+                  }
+                }
+              }
+              Column {
+                spacing: Style.space(2)
+                Text {
+                  textFormat: Text.PlainText
+                  text: "Temp alarm (% of range)"
+                  color: Commons.Color.muted
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.bodySmall
+                }
+                TextField {
+                  id: tempAlertField
+                  width: Style.space(64)
+                  verticalPadding: Style.space(1)
+                  text: String(host.alertTempPct)
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.body
+                  onEditingFinished: {
+                    var v = parseInt(tempAlertField.text)
+                    if (isNaN(v)) { tempAlertField.text = String(host.alertTempPct); return }
+                    v = Math.max(0, Math.min(100, v))
+                    tempAlertField.text = String(v)
+                    host.persistSettings({ alertTempPct: v })
+                  }
+                }
+              }
+              Column {
+                spacing: Style.space(2)
+                Text {
+                  textFormat: Text.PlainText
+                  text: "Fan alarm (RPM, low)"
+                  color: Commons.Color.muted
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.bodySmall
+                }
+                TextField {
+                  id: fanAlertField
+                  width: Style.space(64)
+                  verticalPadding: Style.space(1)
+                  text: String(host.alertFanRpm)
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.body
+                  onEditingFinished: {
+                    var v = parseInt(fanAlertField.text)
+                    if (isNaN(v)) { fanAlertField.text = String(host.alertFanRpm); return }
+                    v = Math.max(0, v)
+                    fanAlertField.text = String(v)
+                    host.persistSettings({ alertFanRpm: v })
+                  }
+                }
+              }
             }
             Text {
               width: parent.width
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
-              text: "0 disables a check. When a value crosses its threshold the bar widget turns urgent and one desktop notification fires; the latch clears when the value drops 3 points back below. Icon mode with the panel closed does not sample, so alerts pause then."
-              color: Commons.Color.foreground
+              text: "0 disables an alarm. Temp alarm fires when a main source (CPU/GPU/RAM/Aquaero) rises above this percentage of its Ranges-tab max — an early warning below the 100% alert. Fan alarm is inverted — it fires when a fan drops below the bound; only fans seen spinning are checked, so dead headers and zero-RPM-idle fans stay silent."
+              color: Commons.Color.muted
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
             }
 
-            Row {
-              spacing: Style.space(10)
-              Button {
-                text: "Export settings"
-                tooltipText: "Write your settings to ~/omasysinfo-settings.json"
-                onClicked: host.exportSettings()
-              }
-              Button {
-                text: "Import settings"
-                tooltipText: "Asks before merging ~/omasysinfo-settings.json back in"
-                onClicked: settingsPanel.importConfirmOpen = true
-              }
-            }
             Text {
-              visible: host.settingsStatus !== ""
-              width: parent.width
-              wrapMode: Text.WordWrap
               textFormat: Text.PlainText
-              text: host.settingsStatus
+              text: "GRADUAL COLOURING"
               color: Commons.Color.accent
               font.family: host.bar.fontFamily
-              font.pixelSize: Style.font.bodySmall
+              font.pixelSize: Style.font.subtitle
+              font.bold: true
             }
-            Text {
+            Row {
               width: parent.width
-              wrapMode: Text.WordWrap
-              textFormat: Text.PlainText
-              text: "Export saves bar sensors, names, bindings, disks and thresholds to ~/omasysinfo-settings.json — copy that file to a new machine and import to restore the setup."
-              color: Commons.Color.foreground
-              font.family: host.bar.fontFamily
-              font.pixelSize: Style.font.bodySmall
+              spacing: Style.space(8)
+              Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Style.space(14)
+                height: Style.space(14)
+                radius: Style.space(3)
+                color: host.graphRedline ? Commons.Color.accent : "transparent"
+                border.width: 1.5
+                border.color: host.graphRedline ? Commons.Color.accent : Commons.Color.muted
+                MouseArea {
+                  anchors.fill: parent
+                  onClicked: host.persistSettings({ graphRedline: !host.graphRedline })
+                }
+              }
+              Text {
+                textFormat: Text.PlainText
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Red fade at graph top"
+                color: Commons.Color.foreground
+                font.family: host.bar.fontFamily
+                font.pixelSize: Style.font.body
+              }
+            }
+
+            Repeater {
+              model: host.rangesGroups || []
+              delegate: Column {
+                width: parent.width
+                spacing: Style.space(1)
+                // Section header, compact: a tight rule above every section
+                // but the first, then the section title with the user's
+                // rename applied (sectionTitle). Kept small so the whole
+                // list fits without scrolling.
+                Item {
+                  visible: index > 0
+                  width: parent.width
+                  height: index > 0 ? Style.space(12) : 0
+                  Rectangle {
+                    y: Style.space(6)
+                    width: parent.width - Style.space(10)
+                    height: Style.space(2)
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    color: Commons.Color.muted
+                    opacity: 0.4
+                  }
+                }
+                Row {
+                  width: parent.width
+                  height: Style.space(16)
+                  spacing: Style.space(8)
+                  Text {
+                    textFormat: Text.PlainText
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: host.sectionTitle(modelData.name)
+                    color: Commons.Color.muted
+                    font.family: host.bar.fontFamily
+                    font.pixelSize: Style.font.bodySmall
+                    font.bold: true
+                  }
+                }
+                Repeater {
+                  model: modelData.sensors
+                  delegate: Row {
+                    id: rangeRow
+                    property string sensorKey: modelData.key
+                    width: parent.width
+                    spacing: Style.space(6)
+                    // Typing destroys the fields' one-way text bindings, so a
+                    // Reset (or any settings persist) must refresh them
+                    // explicitly — otherwise stale values linger and a blur
+                    // re-saves them (CODE-REVIEW R2-5).
+                    Connections {
+                      target: host
+                      function onPaintRevisionChanged() {
+                        // R3-6: never overwrite a field the user is typing in.
+                        if (rangeMinF.activeFocus || rangeMaxF.activeFocus) return
+                        var r = host.rangeOf(rangeRow.sensorKey)
+                        rangeMinF.text = r ? String(r.min) : ""
+                        rangeMaxF.text = r ? String(r.max) : ""
+                      }
+                    }
+                    // Gradual-colouring tick first, like the Window-tab rows
+                    // (explained by the GRADUAL COLOURING heading above).
+                    Rectangle {
+                      anchors.verticalCenter: parent.verticalCenter
+                      width: Style.space(14)
+                      height: Style.space(14)
+                      radius: Style.space(3)
+                      color: host.gradualOff(rangeRow.sensorKey) ? "transparent" : Commons.Color.accent
+                      border.width: 1.5
+                      border.color: host.gradualOff(rangeRow.sensorKey) ? Commons.Color.muted : Commons.Color.accent
+                      MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: host.setGradualColorOff(rangeRow.sensorKey, !host.gradualOff(rangeRow.sensorKey))
+                      }
+                    }
+                    Text {
+                      width: Style.space(104)
+                      anchors.verticalCenter: parent.verticalCenter
+                      textFormat: Text.PlainText
+                      text: modelData.short || modelData.name
+                      elide: Text.ElideRight
+                      color: Commons.Color.foreground
+                      font.family: host.bar.fontFamily
+                      font.pixelSize: Style.font.bodySmall
+                    }
+                    TextField {
+                      id: rangeMinF
+                      // Wide enough for five-digit values (fan RPM etc.) plus the
+                      // control's 10px side paddings without clipping; tight
+                      // vertical padding keeps the grouped list scroll-free.
+                      width: Style.space(64)
+                      verticalPadding: Style.space(1)
+                      anchors.verticalCenter: parent.verticalCenter
+                      text: { var r = host.rangeOf(modelData.key); return r ? String(r.min) : "" }
+                      placeholderText: String(host.defaultRangeOf(modelData.key).min)
+                      // Only apply on a REAL edit: onEditingFinished also
+                      // fires when the popup closes and the field loses focus,
+                      // and setSensorRange would strip the row's Auto tick.
+                      // Empty text = "use the default": drop the saved range.
+                      onEditingFinished: {
+                        var cur = host.rangeOf(modelData.key)
+                        // R3-5: the suppress check compares against the SAVED
+                        // range, not the effective one — under Auto the
+                        // effective max is the live session peak, so retyping
+                        // the displayed peak was suppressed and couldn't pin.
+                        var saved = host.sensorRanges[modelData.key] || null
+                        if (rangeMinF.text.trim() === "") {
+                          if (cur !== null) host.clearSensorRange(modelData.key)
+                          return
+                        }
+                        var v = parseFloat(rangeMinF.text)
+                        // Only suppress when a SAVED range already holds this
+                        // value (R2-6) — comparing against the default silently
+                        // dropped edits equal to it.
+                        if (!isNaN(v) && !(saved !== null && v === saved.min)) {
+                          // A blank Max field means "use the default", not NaN:
+                          // fall back to the current (or default) max so editing
+                          // only Min saves a range instead of deleting it (and
+                          // stripping the Auto tick) via setSensorRange's
+                          // !(hi > lo) branch. Mirrors the Max field's fallback.
+                          var maxV = parseFloat(rangeMaxF.text)
+                          if (isNaN(maxV)) maxV = cur ? cur.max : host.defaultRangeOf(modelData.key).max
+                          host.setSensorRange(modelData.key, v, maxV)
+                        }
+                      }
+                    }
+                    TextField {
+                      id: rangeMaxF
+                      width: Style.space(64)
+                      verticalPadding: Style.space(1)
+                      anchors.verticalCenter: parent.verticalCenter
+                      text: { var r = host.rangeOf(modelData.key); return r ? String(r.max) : "" }
+                      placeholderText: String(host.defaultRangeOf(modelData.key).max)
+                      // Only apply on a REAL edit (see rangeMinF above);
+                      // empty text drops the saved range back to default.
+                      onEditingFinished: {
+                        var cur = host.rangeOf(modelData.key)
+                        // R3-5: saved range for the suppress check (see Min).
+                        var saved = host.sensorRanges[modelData.key] || null
+                        if (rangeMaxF.text.trim() === "") {
+                          if (cur !== null) host.clearSensorRange(modelData.key)
+                          return
+                        }
+                        var v = parseFloat(rangeMaxF.text)
+                        // Same R2-6 rule as Min: a typed Max equal to the
+                        // default max must still save — that explicit range is
+                        // what arms the temperature alert at the default max.
+                        if (!isNaN(v) && !(saved !== null && v === saved.max)) {
+                          // Same as the Min field: a blank Min means "use the
+                          // default", not 0 — fall back to the current (or
+                          // default) min so editing only Max doesn't silently
+                          // reset the lower bound to 0.
+                          var minV = parseFloat(rangeMinF.text)
+                          if (isNaN(minV)) minV = cur ? cur.min : host.defaultRangeOf(modelData.key).min
+                          host.setSensorRange(modelData.key, minV, v)
+                        }
+                      }
+                    }
+                    // Unit the fields are in (°C, %, RPM, MB/s, …) — fixed
+                    // width keeps the Auto ticks and swatches aligned.
+                    Text {
+                      anchors.verticalCenter: parent.verticalCenter
+                      width: Style.space(34)
+                      text: host.rangeUnitOf(modelData.key)
+                      color: Commons.Color.foreground
+                      font.family: host.bar.fontFamily
+                      font.pixelSize: Style.font.bodySmall
+                    }
+                    Row {
+                      anchors.verticalCenter: parent.verticalCenter
+                      spacing: Style.space(4)
+                      // Auto-max tick: while on, the max field chases the
+                      // highest value seen (explained by the AUTO note above).
+                      Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        textFormat: Text.PlainText
+                        text: "Auto"
+                        color: host.autoOn(rangeRow.sensorKey) ? Commons.Color.accent : Commons.Color.muted
+                        font.family: host.bar.fontFamily
+                        font.pixelSize: Style.font.bodySmall
+                      }
+                      Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Style.space(14)
+                        height: Style.space(14)
+                        radius: Style.space(3)
+                        color: host.autoOn(rangeRow.sensorKey) ? Commons.Color.accent : "transparent"
+                        border.width: 1.5
+                        border.color: host.autoOn(rangeRow.sensorKey) ? Commons.Color.accent : Commons.Color.muted
+                        MouseArea {
+                          anchors.fill: parent
+                          cursorShape: Qt.PointingHandCursor
+                          onClicked: host.setAutoRange(rangeRow.sensorKey, !host.autoOn(rangeRow.sensorKey))
+                        }
+                      }
+                    }
+                    Row {
+                      anchors.verticalCenter: parent.verticalCenter
+                      spacing: Style.space(3)
+                      Repeater {
+                        model: ["#7aa2f7", "#9ece6a", "#e0af68", "#bb9af7", "#7dcfff", "#f7768e", "#ff9e64", "#2ac3de", "#c0caf5", "#9aa5ce", "#565f89", "#e5c07b"]
+                        delegate: Rectangle {
+                          property string hex: modelData
+                          width: Style.space(13)
+                          height: Style.space(13)
+                          radius: Style.space(3)
+                          color: hex
+                          border.width: host.rangeColor(rangeRow.sensorKey) === hex ? 2 : 0
+                          border.color: Commons.Color.foreground
+                          MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: host.setSensorColor(rangeRow.sensorKey, hex)
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }
+        }
       }
     }
-
-    // Import confirmation (gates the Import button; see importConfirmOpen).
-    // Scrim + card from the shell kit; Cancel pre-selected so a stray Enter
-    // can never apply an import. Escape cancels this dialog only (the key
-    // catcher checks importConfirmOpen before closing the whole popup).
-    ConfirmDialog {
-      id: importConfirm
-      anchors.fill: parent
-      opened: settingsPanel.importConfirmOpen
-      message: "Import settings from ~/omasysinfo-settings.json?\nValues in the file overwrite the matching settings; everything else stays as it is."
-      confirmText: "Import"
-      selectedIndex: 0
-      onConfirmed: {
-        settingsPanel.importConfirmOpen = false
-        host.importSettings()
-      }
-      onCanceled: settingsPanel.importConfirmOpen = false
-    }
-  }
+}

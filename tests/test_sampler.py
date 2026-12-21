@@ -8,7 +8,10 @@ The tests invoke bin/omasysinfo the way the shell plugin does and check the
 JSON contract the QML side relies on. Assertions are deliberately loose where
 hardware varies (CI has no GPU/aquaero): shape and required keys are checked,
 not values. Settings tests run with a temporary HOME + XDG_STATE_HOME so they
-never touch the real ~/omasysinfo-settings.json or the state dir.
+never touch the real settings file or the state dir.
+
+The settings-export/import CLI subcommands were removed 2026-12-20
+together with the import/export UI feature; their tests went with them.
 """
 import json
 import os
@@ -74,43 +77,6 @@ def test_settings_backup_roundtrip():
     r = run(["settings-load"], env=env)
     assert r.returncode == 0, r.stderr[-500:]
     assert json.loads(r.stdout) == json.loads(payload)
-
-
-def test_settings_export_strips_internal_keys():
-    env, tmp = sandbox()
-    payload = json.dumps({
-        "id": "omasysinfo",
-        "meta": {"x": 1},
-        "settingsKeys": ["a"],
-        "barSensor": "cpu.usage",
-        "barMode": "Value",
-        "alertTempC": 85,
-    })
-    r = run(["settings-export", payload], env=env)
-    assert r.returncode == 0, r.stderr[-500:]
-    path = r.stdout.strip()
-    assert path == os.path.join(tmp, "omasysinfo-settings.json"), path
-    doc = json.loads(Path(path).read_text())
-    assert doc == {"barMode": "Value", "alertTempC": 85}, doc
-    r = run(["settings-import"], env=env)
-    assert r.returncode == 0, r.stderr[-500:]
-    assert json.loads(r.stdout) == doc
-
-
-def test_settings_import_missing_file():
-    env, _ = sandbox()
-    r = run(["settings-import"], env=env)
-    assert r.returncode == 0
-    assert r.stdout.startswith("ERROR:"), r.stdout
-
-
-def test_settings_import_invalid_file():
-    env, tmp = sandbox()
-    export = os.path.join(tmp, "omasysinfo-settings.json")
-    Path(export).write_text("not json {")
-    r = run(["settings-import"], env=env)
-    assert r.returncode == 0
-    assert "not valid JSON" in r.stdout, r.stdout
 
 
 def main():

@@ -179,7 +179,9 @@ Item {
         function selectCurrent() {
           if (currentIndex < 0 || currentIndex >= root.options.length) return
           var v = root.optionValue(root.options[currentIndex])
-          root.value = v
+          // Don't assign root.value — that would destroy the caller's binding.
+          // The host updates the source in changed(); the value binding then
+          // re-evaluates and the trigger label follows (CODE-REVIEW #19).
           root.changed(v)
           popup.close()
         }

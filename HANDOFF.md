@@ -3,6 +3,86 @@
 Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
 (CPU/RAM/GPU/disk/WiFi/AI sections + a process table) that opens from the bar.
 
+## In progress (2026-12-19): manual ranges, per-sensor colours, red-fade toggle
+User wants full-manual scaling (no auto-scale), a per-sensor colour picker
+(swatch palette, "option A"), stats that change colour gradually to follow the
+graph redline behaviour, and an option to turn the red fade off. Decisions:
+range = per-sensor **min + max**; red-at-threshold applies to **all stat
+readouts**; setting lives in a new dedicated **"Ranges" tab**.
+LIVE + verified (qmllint clean, deployed, shell loads clean):
+- Temp value text (CPU/RAM/GPU/VRAM) → `palAqTemp` blue (was `Commons.Color.urgent`).
+- `manifest.json`: new schema keys `graphRedline` (bool, default true),
+  `sensorRanges` (object {key:{min,max}}), `sensorColors` (object {key:"#hex"}).
+- `Panel.qml` helpers (after `setBarName`, ~line 738): `sensorRanges`,
+  `sensorColors`, `graphRedline` properties; `rangeOf(key)` (returns
+  {min,max} or null), `rangeColor(key)`, `setSensorRange`, `setSensorColor`,
+  `resetSensorRanges`, `resetSensorColors`.
+- `paintGraph`: manual `rangeOf(key)` max wins (no auto-scale on top); falls
+  back to `canvas.maxValue`, then old peak+hold auto-scale. `graphRedline`
+  gates the red heat gradient. `rangeColor(key)` overrides the line colour.
+DONE + verified (qmllint clean, deployed, shell loads with 0 runtime errors):
+- **"Ranges" tab** (5th tab, `settingsTabIndex === 4`) in `SettingsPopup.qml`:
+  one row per sensor from `host.sensorList` — min/max `TextField`s wired to
+  `host.setSensorRange`, a 12-swatch Tokyo-Night colour picker → `host.setSensorColor`,
+  plus "Reset ranges" / "Reset colours" buttons. NOTE: a nested Repeater delegate
+  cannot read the outer delegate's `modelData` via id — capture it as a property
+  (`property string sensorKey: modelData.key` on the row) and reference that.
+  CRITICAL: the model must be `host.sensorCatalog` (catalog-backed, stable
+  identity across samples), NOT `host.sensorList` (the live metrics array, which
+  gets a new reference every poll). With sensorList the Repeater rebuilt every
+  tick, destroying the TextField mid-type (cursor vanished) and swallowing
+  swatch clicks. Same reason the Bar/Sensors tabs use sensorColumnSplit.
+- **`graphRedline` toggle** ("Red fade at graph top") added to the Other tab.
+FIXED (ranges/colours not sticking / not applying to all sensors):
+- `objectFrom()` does `String(v[k])`, which collapsed a stored `{min,max}` range
+  object into the string `"[object Object]"` → `rangeOf` always saw `.max ===
+  undefined` → returned null → the min/max field reverted to empty and the range
+  never applied. Added `copyObj()` (shallow copy, preserves object values) and
+  used it for `sensorRanges`/`sensorColors` (property + `setSensorRange`/
+  `setSensorColor`). `objectFrom` stays for the flat string maps.
+- CPU-power / GPU-power are OVERLAYS on the load graphs
+  (`paintGraph(gCpuUsage, boundKey("cpu-usage"), boundKey("cpu-power"))`), and the
+  overlay branch of `paintGraph` used the canvas's fixed `overlayMax`/`overlayColor`,
+  ignoring `rangeOf`/`rangeColor`. Now the overlay (and overlay2, e.g. vram-tj)
+  uses its own `extraKey`/`extraKey2` range + colour, falling back to the fixed
+  values when unset. Graphs with no overlay are unaffected.
+DONE + verified (qmllint clean, deployed, shell loads with 0 runtime errors):
+- **Gradual stat colouring (Phase 3)** — readout text blends base→red with the
+  value's position in the sensor's manual range, mirroring the graph redline:
+  base colour held through the lower 62% of the [min,max] span, then linear
+  blend toward `palGraphHot`, full red at 100% (frac clamped 0–1). With no
+  range set (or no numeric sensor value) the readout keeps its base colour, so
+  nothing moves until configured.
+  - `Panel.qml` helpers (~line 782, after `resetSensorColors`): `hex2(n)`,
+    `hexColor(color)` (QML `color` → "#rrggbb"), `blendColor(c1,c2,t)`,
+    `statColor(target, baseColor)` — frac = (sensor.value − min)/(max − min)
+    via `rangeOf(boundKey(target))` + `sensorByKey(...).value`, blend
+    base→palGraphHot once frac > 0.62. Blend math unit-checked in node.
+  - Wired into 10 rich-text readouts: cpu-usage / cpu-power / cpu-temp,
+    gpu-busy / gpu-power / gpu-temp, ram-used / vram-used, and vram-temp /
+    vram-tj (`vramTempLabel`). Value colour is `root.statColor("<target>",
+    <baseColor>)`, whose base resolves **exactly like the graph line**: the
+    picked `rangeColor(key)` when set (the same override `paintGraph` uses),
+    else the canvas default — so the number tracks the graph's colour, incl.
+    the picker. Bases match each canvas: usage `#9ece6a`, power `#e0af68`,
+    temps `#7dcfff`, vram-tj `#ff9e64`; ram-used/vram-used switched from
+    `levelColor` to their graph colours `palLoadGraph`/`palVramBar` (both
+    `#9ece6a`) to match the single-colour graphs. QML re-evaluates the binding
+    every poll (sensorList reactive) so colour tracks the value live.
+  - RAM/VRAM are percent end-to-end: `statColor` gained a `pct` flag (uses
+    `sensor.frac*100`, not the raw GiB `value`) — passed for ram-used/vram-used
+    since their ranges + readouts are percent. Graph history also pushes
+    `frac*100` for ram.used/vram.used (pushHist special-case), so traces match
+    the percent readout + range. Readouts show `88% 24.0/32.0G` (percent +
+    used/total). The RAM spec line (`ram.spec`) was kept but reworded to
+    `DDR5-6000 MT/s · 2×16G` (G, not GiB) per user; the VRAM summary total
+    was removed from `vramSummaryLine` (mclk part kept).
+  - NOT wired (direct metrics / literal keys, not boundKey targets): ram-temp,
+    ram PSI, disk rows, aqua fan/temp, per-core %. Add once those sensors are
+    in the Ranges catalog.
+NOT DONE (next): group the 16 per-core graphs under one shared "CPU cores
+(all)" range so the Ranges tab isn't 16 rows of the same setting.
+
 ## Where things live
 - Active repo: `/home/ecob/Projects/omasysinfo` — HEAD `27da30b` + uncommitted changes below
 - Remote: `https://github.com/ecob81/omasysinfo.git` (origin)
@@ -270,6 +350,12 @@ Deployed: Panel.qml `8f8dba00…`, SettingsPopup.qml `dbad9013…`, clean load
 agents rows no longer clash and the process table drags cleanly.
 
 ## Remaining work (in order)
+
+> **Saved for later (2026-12-20):** restyle the MAIN WINDOW tabs (SYSTEM /
+> PROCESSES / CASE) to look like real Chrome-style tabs — same treatment already
+> applied to the settings-popup tabs in SettingsPopup.qml. User deferred this;
+> tracked as todo `main-window-chrome-tabs`.
+
 1. User tests pair #6+#8 (deployed 2026-12-17, md5 `53b863da…`, clean load):
    - Alerts: settings popup → Other tab → THRESHOLD ALERTS fields; set
      Temperature alert to e.g. 40 → bar turns urgent + a notification fires;
@@ -699,3 +785,2038 @@ Note for future edits: the old inline-coordinate era is over — a geometry chan
 now one edit in L plus a re-measure per the caption-gap rule above. The Panel.qml
 monolith (~4,900 lines) is the remaining big refactor (ProcTable extraction, see
 open threads) — untouched here.
+
+## RAM spec detection + info-line renames (2026-12-20)
+
+**Sampler (`bin/omasysinfo`)** — the RAM spec line is now detected, not hardcoded:
+- New `ram_spec(total_gib)` (just above `ram()`): runs `sudo -n dmidecode -t
+  memory` (2 s timeout, same privileged-read pattern as RAPL / nvidia-smi /
+  vram-temp — skipped gracefully when passwordless sudo is absent), parses the
+  populated `Memory Device` (type 17) blocks, and builds e.g.
+  `DDR5-6000 MT/s · 2×16G`. Stick count × size when all DIMMs are equal, total
+  capacity (`NG`) when mixed. Speed prefers `Configured Memory Speed` over
+  `Speed`. Size units normalised (GiB/GB/MiB/MB/TiB/TB → G).
+- **Fallback**: no sudo / dmidecode / unparseable → `/proc/meminfo` total,
+  e.g. `31G` (`"%dG" % round(total_gib)`). The line never lies.
+- `ram()` now computes `total_gib` first and passes it to `ram_spec()`; the old
+  hardcoded `"DDR5-6000 MT/s · 2×16G"` is gone.
+- Verified live: detects `DDR5-6000 MT/s · 2×16G` on this machine; fallback and
+  mixed-size (8+16+8 GiB incl. MiB unit → `32G`) paths unit-tested.
+
+**Info-line renames (`infoNames`)** — five title/wifi/RAM readings can now be
+renamed from the settings window (Tab 2; originally a bottom "INFO NAMES" group,
+since relocated into the section groups — see the next entry):
+- Keys: `kernel`, `uptime`, `wifi-essid`, `wifi-ip`, `ram-spec`.
+- `Panel.qml`: `infoNames` setting (mirror of `windowNames`), `infoName(key, def)`
+  (override or default), `infoPlaceholder(key)` (live default for the settings
+  placeholder), `setInfoName(key, text)` (empty clears the override).
+- Render sites wrapped: title line kernel + uptime, wifi ESSID + ip, RAM spec.
+  Empty override = detected/default value shown.
+- `SettingsPopup.qml`: "INFO NAMES" group (header + description + 5-row Repeater
+  over `[{key,label},…]`, matching the sections object-array model pattern).
+  TextField placeholder shows the live value via `host.infoPlaceholder`.
+- Scope was deliberately narrow (user decision): only these five readings; AI
+  section lines and numeric stats are NOT renameable.
+
+Verification: qmllint 0 errors (both files); deployed md5-verified; shell
+restarted (instance kin4r2ibqt); qslog clean (no TypeError/ReferenceError/etc.,
+both QML files scanned); sampler `--json` shows detected spec + kernel/uptime/wifi.
+Settings-UI visual render handed to user to test (opens on demand).
+
+## Info renames moved into the section groups (2026-12-20)
+
+Follow-up: the five rename fields no longer live in a standalone "INFO NAMES"
+group at the bottom of Tab 2. They now sit at the TOP of each owning section,
+styled like the section-name / cpu-model text rows.
+
+- **System** (new, first section): `Kernel` + `Uptime` rename rows.
+- **RAM** (top): `RAM spec` row (above `ram-used`).
+- **WiFi** (top): `WiFi ESSID` + `WiFi IP` rows (above `wifi-temp`).
+- Mechanism: the readings were added to `windowTargets` as info-tagged entries
+  (`{ section, id, desc, info: "<key>" }`) purely so their section exists and the
+  row lands at the section top. `Panel.qml` gains `infoForSection(name)` (returns
+  `[{key,label},…]` for a section, derived from the info-tagged windowTargets
+  entries) + `infoSectionHas(name)`.
+- `SettingsPopup.qml`: the sensor-targets Repeater filters them out
+  (`model: modelData.targets.filter(t => t.info === undefined)`); a new Repeater
+  (`model: host.infoForSection(modelData.name)`) renders the rename rows right
+  after the section-header Row (before the AI row). The bottom "INFO NAMES" group
+  was removed.
+- Same `infoNames`/`infoPlaceholder`/`setInfoName` wiring — empty field = the
+  detected/default value.
+- Verified: qmllint 0 errors (both files); deployed md5-verified (Panel
+  `70f26eacea687c7ec23715497a572692`, SettingsPopup
+  `cad8b82888271908ad36e6e0e2fb066c`); shell restarted (instance 40c5tqibqt);
+  qslog clean; sampler `--json` still shows kernel/uptime/wifi/ram.spec.
+  Settings-UI visual render handed to user to test.
+
+## Main-window separator: · → - (2026-12-20)
+
+- Changed the main-window readout separator from the middle dot "·" to a spaced
+  dash " - ", per user ("just the ones in the main window please").
+- Changed (Panel.qml): CPU/GPU/VRAM summary-line joins (~440/450/460/477), title
+  line (~1937/1938 → "Arch Linux - <kernel> - up <uptime>"), temp suffix (~4344),
+  WiFi line (~4523/4524), AI build/driver lines (~5019/5042). Changed
+  (bin/omasysinfo): RAM spec join (~470) → "DDR5-6000 MT/s - 2×16G".
+- Deliberately NOT changed: settings name-field hints (desc strings like
+  "model · text"), the AI-agent dropdown tier label (Panel.qml ~398), and all code
+  comments. Historical entries above that show "·" predate this change.
+- Note: the deploy dir also holds a stale, unreferenced top-level "omasysinfo"
+  (pre-dates the bin/ reorg); the live sampler is bin/omasysinfo (Panel.qml cliPath,
+  line ~49). Moved to `old/omasysinfo` (archived, not deleted) on 2026-12-20.
+- Verified: qmllint 0 errors; sampler tests 6/6; deployed md5-verified (Panel
+  `b0d67b8693369b4b62f598f1849d5c32`, bin/omasysinfo `d5377f49b4a7c2b748c9111c8d153c7b`);
+  shell restarted (instance cwu58ejbqt); qslog clean; sampler --json shows
+  "DDR5-6000 MT/s - 2×16G". Live visual handed to user to confirm.
+
+
+## Ranges tab: only window-tab sensors (2026-12-20)
+The Ranges settings tab previously listed the ENTIRE sensor catalog (~123 sensors
+here). It now lists only sensors that feed a main-window target (38 here).
+- Panel.qml: added `rangesSensors` (cached `property var`, init `[]`) +
+  `rangesSensorsSig` + `noteRangesSensors()`. It walks `windowTargets`, resolves
+  each target's bound key via `windowBindings[id]` override else
+  `defaultKeyFor(id)`, then filters `sensorCatalog` to those keys. Cached by a
+  signature (sorted keys + `sensorCatalogSig`) so the array identity is stable
+  across samples — a fresh array each tick would rebuild the Repeater rows and
+  wipe in-progress edits (same rule as `sensorCatalog`/`noteCatalog`, see the
+  comment above `allSensorGroups`).
+- `noteRangesSensors()` is called from `applySample()` right after
+  `noteCatalog(doc.sensors)` (so `sensorCatalog` is fresh); it early-returns when
+  the signature is unchanged, so steady-state ticks never reassign the model.
+- SettingsPopup.qml: Ranges Repeater model `host.sensorCatalog || []` ->
+  `host.rangesSensors || []` (line ~1008). Delegate unchanged (`modelData.key`;
+  rangesSensors holds the same sensor objects, just filtered). Reset buttons are
+  global (`sensorRanges: {}` / `sensorColors: {}`) and still clear everything.
+- Scope decision: ALL window targets count (even ones unchecked in the Window
+  tab), since they are listed there and re-enabling shouldn't empty the row.
+  Info targets (sys-kernel/uptime, ram-spec, wifi-essid/ip) have empty bindings
+  and self-exclude. NOTE: `cpu.freq`, `ram.psi`, `gpu.sclk`, NVMe temps, Aquaero
+  currents etc. are NOT window targets, so they no longer appear (a previously
+  saved cpu.freq range still exists in settings but is not editable here; it has
+  no dashboard effect since cpu.freq feeds no window target).
+- Verified: qmllint 0 errors (both files); python sim of the filter = 38 sensors
+  (proper subset of 123), matching the real windowTargets bindings; deployed
+  md5-verified (Panel `8d1ffd85c3138abbc4925ea0fe35e4d3`, SettingsPopup
+  `89d5b51362f8fbb582d78f8b730184aa`); shell restarted (instance wmh61ujbqt);
+  qslog clean (0 errors). Live visual handed to user to confirm.
+
+## Gradual stat-colouring finished + per-sensor tick + separator + Chrome tabs (2026-12-20)
+User: "finish the gradual stat colouring", add tick boxes, a separator above the
+process-kill legend, and make the settings tabs look like Chrome tabs. Scope was
+settled by the user: ram-temp + ram-psi become Window-tab targets; per-core gets
+NO sensor of its own — it follows the main CPU (cpu-usage) range.
+
+### Sampler (bin/omasysinfo)
+- New catalog sensor `ram.temp` ("RAM temp °C", Memory group, temp, °C text) fed
+  from `mem["ram_temp_c"]` (already collected by `_ram_temp_c()`), added right
+  after `ram.psi`. Emitted only when a RAM temperature is actually reported.
+- `build_defaults` now seeds `ram-temp` -> `ram.temp` and `ram-psi` -> `ram.psi`
+  (each keyed off `"…" in keys`, so they stay empty when the sensor is absent).
+  Catalog 123 -> 124 sensors, defaults 42 -> 44. `python3 tests/test_sampler.py`
+  still 6/6; live `--json` shows ram.temp ≈ 41°C.
+
+### Panel.qml — gradual colouring
+- Refactored the base→red fade out of `statColor` into `fadeColor(base, val, rng)`
+  (holds base through the lower 62% of the range, blends to `palGraphHot` by 100%);
+  `statColor` now delegates to it (behaviour unchanged for existing callers).
+- `coreStatColor(i, base)`: per-core % follows the **cpu-usage** range, fading each
+  core's own `core_pct[i]`. No range set (or ticked off) -> falls back to the old
+  `levelColor(core_pct[i]/100)` thresholds, so per-core looks exactly as before
+  until a cpu.usage range exists. The 16 per-core Texts switched from
+  `levelColor(coreFrac(i))` to `coreStatColor(i, palLoadGraph)`.
+- `diskStatColor(target)`: disk used % fades via `statColor(target, palLoadGraph,
+  true)` when a range is set, else keeps `levelColor(targetFrac(...))`. The two
+  disk % Texts (big % + used amount) now call it.
+- Wired `statColor` into the previously flat readouts: **ram-temp**
+  (`statColor("ram-temp", palAqTemp)`), **ram PSI** (`statColor("ram-psi",
+  palCpuPower)`), and **Aquaero** rows (`aqRowText` -> `statColor(id, valueColor)`).
+- New Window targets `ram-temp` ("temperature · text") and `ram-psi`
+  ("pressure · text") in the RAM section. Their readouts also gained
+  `windowTargetVisible(...)` gating (default-true, so no behaviour change until
+  toggled); the existing ramTemp/PSI mutual-exclusion (`showRamPsi`) is untouched.
+
+### Panel.qml — per-sensor gradual tick (the "tick boxes")
+- New setting `gradualColorOff` (array of sensor keys, default `[]` = all ON, so
+  current behaviour is preserved). Helpers `gradualOff(key)` and
+  `setGradualColorOff(key, off)` (persist via `persistSettings`).
+- `statColor` returns the flat base colour when `gradualOff(key)`; `coreStatColor`
+  / `diskStatColor` revert to `levelColor` thresholds when ticked off.
+- SettingsPopup.qml Ranges row: a "fade" checkbox (matches the existing sensor
+  checkbox style) per sensor, bound to `host.gradualOff(rangeRow.sensorKey)` /
+  `host.setGradualColorOff(...)`. Per-core shares the cpu.usage tick (one box).
+
+### Panel.qml — separator above the process-kill legend
+- New `procLegendSeparator` Rectangle (1px, `palRule`) directly above `procLegend`,
+  `visible: procLegend.visible`, anchored to `procLegend.top` with a 4px margin.
+  The existing `flicker` bottomMargin (`procLegend.implicitHeight + space(6)`)
+  already clears it, so no layout change was needed.
+
+### SettingsPopup.qml — Chrome-style tabs
+- The tab `Button` delegates replaced with rounded-top / flat-bottom `Rectangle`
+  tabs (`topLeftRadius`/`topRightRadius` set, bottom radii 0): active tab raised
+  (`Qt.rgba(1,1,1,0.10)`, foreground + bold text), inactive transparent + muted,
+  all sitting on a 1px baseline rule. Reads as tabs, not buttons.
+
+### Deploy / verify
+- qmllint: 0 errors on both files (exit 0; only pre-existing `qs.Commons`
+  import-path warnings). Deployed md5-verified: Panel `47413bda1a40998b4143fcb574c2038f`,
+  SettingsPopup `1cb4226839b4e9a677dd9e5fae50d424`, bin/omasysinfo
+  `09b1b53337b9565d7a526e371a4be5f8`. QML cache cleared, `omarchy-restart-shell`,
+  new instance **xxn77elbqt**; qslog REAL-error count 0 (the raw grep's 19 hits are
+  all `Got intercept` source dumps of OTHER plugins containing the word "error").
+  Live visual handed to user to confirm.
+
+## Separator gap moved below the text + panel-height fix (2026-12-20)
+
+Supersedes the "separator above the process-kill legend" note above (that one had
+the separator 4px above the legend with the gap *above* the line).
+
+### The ask
+User wanted the 20px gap **below the legend text and above the separator line**
+("the space is over the top of the text, I wanted it below the text and above
+the line"). Final stacking, bottom-up: legend text → 20px → 1px rule → 6px →
+process table.
+
+### Changes (Panel.qml)
+- `procLegendSeparator.anchors.bottomMargin`: `Style.space(4)` → literal `20`
+  (separator now sits 20px above `procLegend.top`).
+- New shared readonly property `procBottomStrip` (= `procLegend.visible ?
+  procLegend.implicitHeight + 27 : 0`; 27 = 20px gap + 1px rule + 6px clearance).
+- `flicker.anchors.bottomMargin` now reads `root.procBottomStrip` (was an inline
+  `procLegend.implicitHeight + 27`).
+- **`tabBaseHeight` now adds `root.procBottomStrip`** before `return h`.
+
+### The regression this fixed (important)
+After moving the gap, the user reported "even more text missing and the graph
+looks re-sized or cropped off the bottom … the background will need enlarging but
+you're not enlarging it." Root cause: `tabBaseHeight` (the panel/content height
+via `panel.fittedContentHeight(root.tabBaseHeight)`) sums every section but never
+reserved the bottom legend+separator strip. The Flickable reserved that strip via
+its `bottomMargin` *inside* the panel, so enlarging the strip ate ~20px out of the
+content and clipped the bottom. Fix: `tabBaseHeight` now reserves the same strip
+the Flickable does (one shared `procBottomStrip` value so they can't drift), so the
+panel grows to fit and nothing is cropped. This is the same bug class as commit
+`3b74556` ("sections missing their wrapper padding in tabBaseHeight → bottom
+content clipped") — **when you change bottom-strip height, update `procBottomStrip`
+/ `tabBaseHeight` too.**
+
+### Deploy / verify
+- qmllint Panel.qml: exit 0, 0 errors. Deployed md5-verified
+  `9187af939a816fa630b17b8804cd66ed`; QML cache cleared, `omarchy-restart-shell`,
+  new instance **j5p8z6mbqt**; qslog REAL-error count 0 (incl. no binding-loop
+  warnings). User confirmed the layout ("perfect!").
+- Note: `grim` cannot reach the user's Wayland session from the agent shell
+  ("failed to create display"), so all visual confirmation is user-side.
+
+## Window-tab alignment + info-row tickboxes (2026-12-20)
+
+**Alignment fix** — the five info-rename rows (Kernel, Uptime, RAM spec,
+WiFi ESSID, WiFi IP) were the only rows on Tab 2 whose name field wasn't
+right-aligned (fixed 90px label → field sat mid-column). They now use the
+same grid as the section/target rows: 14px checkbox column + eliding flexible
+label + 130px right-aligned field. Also added the missing
+`anchors.verticalCenter` to the target-row `windowName` field.
+
+**Info-row tickboxes** — the info rows previously had no on/off control
+(rename-only, per the 2026-12-20 scope decision); user asked for them.
+- `Panel.qml`: `infoForSection()` now includes each entry's target `id`;
+  the three render sites gate on `windowTargetVisible(id)` — title line
+  (kernel/uptime segments; line hides when both off), `ramSpec` Text,
+  and the wifi line (segment-level ESSID/temp/IP join; hides when all
+  segments off, no-wifi "—" stays). Info targets have no default binding
+  in the sampler `defaults`, so visible == the tickbox.
+- `SettingsPopup.qml`: info rows render the standard 14px tickbox
+  (`infoCheck`) bound to `windowTargetEnabled`/`toggleWindowTarget` —
+  same `disabledWindowTargets` setting as every other target; new ids
+  default to on, no migration.
+- Verified: qmllint 0 errors (both files); deployed md5-verified
+  (Panel `8754b01e…`, SettingsPopup `12520234…`); shell restarted
+  (instance skofj6cqt); qslog clean. Visual render handed to user.
+
+## Ranges tab: fade tick moved to row start + GRADUAL COLOURING heading (2026-12-20)
+
+The per-row "fade" tick read as one more colour swatch next to the strip
+(14px accent square vs 13px swatches, 6px apart). First tried a hairline
+divider — user found it unclear. Final layout: the tick is the FIRST
+element of each Ranges row (like the Window-tab rows), with no per-row
+label; instead a "GRADUAL COLOURING" heading + one-line description sits
+above the rows (between the Reset buttons and the Repeater): on (default)
+the readout colour fades base→red as the value climbs through its range,
+mirroring the graph redline; untick = flat. Row order:
+[✓] [sensor] [min] [max] [swatches]. SettingsPopup md5 `d429f822…`,
+deployed + md5-verified, shell restarted (instance oszqx6cqt), qslog clean.
+
+## CASE diagram uses the Ranges-tab ranges + fades (2026-12-20)
+
+Todo 1 of the AFK batch. Every live-coloured element of CaseDiagram.qml now
+goes through one new helper, `rangeStyle(target, value, baseColor,
+fallbackColor, defLo, defHi)`: when the sensor bound to the window target
+has a manual range in the Ranges tab, the element takes that range —
+thermometer fills scale to [min, max] and the colour fades base→red across
+it with the panel's own `fadeColor` curve (honouring the gradual tick and
+the picked swatch, via `host.rangeOf/rangeColor/gradualOff/fadeColor/
+hexColor`). With no range (or no binding) the element keeps its previous
+hardcoded heat gradient and scale, so nothing moves until a range is set.
+
+Elements wired up (window target → element):
+- `aq-temp-1` → CPU loop tubing, CPU pump casing, BOT RAD thermometer+readout
+- `aq-temp-2` → GPU loop tubing, GPU pump casing, TOP RAD thermometer+readout
+- `aq-temp-3` → CASE thermometer+readout (base = diagram.label, stays neutral
+  until a range is set)
+- `cpu-temp` → CPU block outline + thermometer/readout
+- `gpu-temp` → GPU block outline + thermometer/readout
+- `ram-temp` → RAM thermometer/readout
+- `aq-fan-1`/`aq-fan-3` → "CPU/GPU RAD FANS …rpm" captions
+- `aq-fan-2`/`aq-fan-4` → pump RPM readouts
+Fan/pump RPM text fades from the panel's fan green (`#9ece6a`, palAqFan) so
+a range-driven caption matches the window's fan readout colour; temperature
+elements fade from `coolBlue #7dcfff` (the cool end of both heat gradients).
+Two new palette properties: `coolBlue`, `fanGreen`.
+
+Verification: qmllint 0 errors (15 pre-existing style warnings only);
+deployed, md5 `ccba6119…` both sides; temporary test ranges + a `#e0af68`
+swatch on aquaero.temp1 written to shell.json (backup kept), shell restarted,
+panel opened via `omarchy-shell omasysinfo open`, CASE tab screenshotted.
+Pixel-sampled the three margin thermometers: TOP RAD (cyan base)
+srgb(218,133,160), CASE (grey base) srgb(208,144,174), BOT RAD (orange
+swatch base) srgb(233,131,128) — all match the predicted fade maths and the
+swatch visibly shifts the base hue. GPU block stayed cyan (value low in its
+test range) and RAM stayed on its fallback gradient (no range) — the
+no-range fallback path confirmed. Test config then restored from backup,
+shell restarted (instance don2qg8cqt), qslog clean, panel closed.
+Note: `grim` needs `WAYLAND_DISPLAY=wayland-1` set explicitly from this
+shell to work.
+
+## Alarms follow the Ranges tab (2026-12-20)
+
+Todo 2 of the AFK batch. The separate "Temperature alert (°C)" setting is
+gone: temperature alerts are now per-source and driven by the Ranges tab.
+Each temperature source (CPU / GPU / RAM / Aquaero 1-4) resolves its window
+target through `boundKey()` to the bound sensor key and takes its threshold
+from that sensor's range max — a source with no range set never alerts
+(`alertLevel` treats threshold 0 as disabled). Latches are per-source
+(`alertTempLatches` map) with the same 3-point hysteresis, so one hot sensor
+doesn't mask another's clear; `alertTemp` is now derived (any latch set) and
+still drives the bar's urgent badge via `alertAny`. Notification title is
+per-source: "<Source> temperature above <max>°C".
+
+Disk % and RAM % have no Ranges-tab sensors (they aren't catalog sensors),
+so they keep their user-tunable settings (`alertDiskPct` 90, `alertRamPct`
+95); the settings popup's THRESHOLD ALERTS section now shows only those two
+fields plus a reworded description. `alertTempC` removed from the property
+block; `tests/test_sampler.py` export-strip fixture switched to
+`alertRamPct` (6/6 pass).
+
+Verified: qmllint exit 0 both files; deployed (Panel `e564f7a6…`,
+SettingsPopup `654b14da…`), shell restarted, qslog clean. Functional A/B:
+temporarily set `hwmon.aquaero.temp1` range max to 15 (reading ~18°) →
+notification "Aquaero 1 temperature above 15°C / Aquaero 1 at 18°C" fired
+(screenshotted, mako overlay); test range removed afterwards, config
+restored from backup, shell restarted clean (instance after restore not
+re-checked — last known good).
+
+## Main-window tabs get the Chrome treatment (2026-12-20)
+
+Todo 3 of the AFK batch. The SYSTEM / PROCESSES / CASE row at the top of the
+main window was a row of plain `Button`s; it now uses the same Chrome-style
+tab bar as the settings popup: each tab is a `Rectangle` with rounded tops
+(`topLeftRadius`/`topRightRadius` = `Style.space(7)`), flat bottom, height
+`Style.space(30)`, horizontal padding `Style.space(20)`, tab spacing
+`Style.space(2)`. The active tab (its `tabId` === `mainTab`) gets a
+`Qt.rgba(1,1,1,0.10)` fill, foreground-coloured bold text; inactive tabs are
+transparent with muted text. The whole bar sits on a 1px
+`Qt.rgba(1,1,1,0.15)` baseline rule (`tabRow.width` wide), so the selected
+tab reads as raised off the rule. Click still goes through
+`persistSettings({ mainTab: tabId })`; the stable `tabId` mapping (CASE stays
+2 while PROCESSES merges into SYSTEM) is unchanged, and the row's
+`visible: !procsInMain || showCaseDiagram` guard moved onto the wrapper.
+
+The tab bar is now wrapped in a `Column { id: tabBar }` (Row + baseline rule)
+so `tabBar.implicitHeight` includes the 1px rule; the three height consumers
+that previously read `tabRow.implicitHeight` — `tabBaseHeight` (both the
+CASE-tab and the general branch) and `procSec.implicitHeight`'s tabMode
+reservation — now read `tabBar.implicitHeight` so the window still sizes to
+fit and the process list doesn't clip.
+
+Verified: qmllint exit 0; deployed (Panel `74817759…`), md5 match both
+sides, shell restarted, qslog clean. Screenshotted the open panel and
+pixel-scanned the tab strip: active-tab fill spans y≈106–135 (30px) with the
+rounded-top corner clipping visible on the top rows, and the 1px baseline
+rule runs the full tab-row width directly beneath — the same geometry as the
+settings-popup tabs. Panel closed afterwards; no config touched.
+
+## Upstream PR opened: KeyboardPanel keyboardWhenYielding (2026-12-20)
+
+Todo 4 of the AFK batch. The opt-in keyboard-focus property for yielding
+panels is now an upstream PR:
+https://github.com/omacom/omarchy/pull/23862 (omacom/omarchy, base
+`quattro`, branch `keyboardpanel-keyboard-when-yielding` off a fresh
+shallow clone of quattro @ 950c0ec, commit ae21fcb, MERGEABLE, open).
+
+The stored draft patch had a corrupt hunk, so the two edits were re-applied
+by hand to the clone and `patches/KeyboardPanel-keyboardWhenYielding-upstream.patch`
+was regenerated with `git format-patch` from the real commit — it now applies
+cleanly. PR body follows the repo's template (What changes / Verification /
+Screenshots) and is kept at `patches/upstream-pr-body.md`; the old
+`patches/upstream-pr-draft.md` submit-workflow notes are stale (fork exists,
+PR is up).
+
+Fork `ecob81/omarchy` created via `gh repo fork --clone=false`. Verified
+before submitting: no `KeyboardPanel` consumer on quattro sets `yielding`
+(only KeyboardPanel.qml itself mentions it), so the default-false gate
+changes nothing for the 13 existing panels.
+
+Once the PR merges: set `keyboardWhenYielding: true` in the omasysinfo
+plugin's KeyboardPanel usage and drop the local
+`/usr/share/omarchy/shell/Ui/KeyboardPanel.qml` patch (see
+`patches/KeyboardPanel-yield-focus.patch`); remember the local patch needs
+re-applying after Omarchy shell updates until then.
+
+
+## CASE diagram: spin + blade colour now follow the Ranges tab (2026-12-20)
+
+User directive: "everything in the case diagram that can use the ranges
+info should use it." Three gaps closed in `CaseDiagram.qml`; every live
+element that has a bound sensor channel now consults the Ranges tab.
+
+1. **Fan blade rotation** — was `min(0.5, rpm * 0.0002)` (raw RPM, flat
+   cap at 2500). Now `rangeSpin("aq-fan-1"/"aq-fan-3", rpm, 0, 2500, 0,
+   0.5)`: with a range set the step normalises to the range window
+   (range-min = stopped, range-max = 0.5 rad/tick, clamped); with no
+   range the 0–2500 fallback reproduces the old behaviour exactly.
+2. **Pump impeller rotation** — `pumpSpin()` (hardcoded 1800–4000
+   window) replaced by the same `rangeSpin()` helper with fallback
+   1800–4000 → 0.12–0.5 rad/tick, so the old envelope is preserved and
+   a configured range on `aq-fan-2`/`aq-fan-4` now drives the spin.
+3. **Fan blade colour** — was hardcoded `fanBlade` #7aa2f7. `fan()`
+   takes a `bladeColor` arg; `paintFans()` passes
+   `rangeStyle(target, rpm, fanBlade, fanBlade).color`, so blades fade
+   toward red within a configured range like the caption does, and stay
+   identity-blue when no range is set.
+
+New helper `rangeSpin(target, value, defLo, defHi, minSpin, maxSpin)`
+sits next to `rangeStyle()`: resolves the target's bound key →
+`rangeOf()`; falls back to the `defLo`–`defHi` window when no range is
+configured; linear clamp; returns the rad/tick step. Same
+"nothing moves until a range is configured" principle as the colour
+fades. Structural elements (case shell, board, RAM sticks, rad slabs,
+fan hubs/rings, pump vanes) have no bound channel of their own and
+stay as-is.
+
+Verified: qmllint 0 errors; deployed (md5
+`580f96d5b88e57bc270af779cde9a6f6` repo == plugin); shell restarted clean (instance
+`b0b5n4ecqt`, 0 TypeErrors). Functional A/B: no range → both fan rows
+animate (564/544 changed px between frames 0.45 s apart); test range
+`hwmon.aquaero.fan1` = 5000–6000 (actual ~930 rpm, below min) →
+bottom-fan row froze (0 changed px) while the unranged top row kept
+spinning (600 changed px). Test range removed afterwards; user config
+restored to cpu.freq + gpu.power ranges only.
+
+
+## Ranges-tab min/max fields widened for large values (2026-12-20)
+
+`SettingsPopup.qml` Ranges tab: the min/max TextFields were
+`Style.space(46)` — with the control's 10px side paddings that left
+~26px of text area, clipping four- and five-digit values (fan RPM
+ranges etc.). Both widened to `Style.space(64)` (~44px text area, six
+digits at the 11px body-small font). Row total stays well inside the
+620-unit popup content width, so the swatch row is unaffected.
+
+Verified: qmllint 0 errors; deployed (md5
+`caea1023de04be4b6cea2427902754e8` repo == plugin); shell restarted clean (instance
+`0hf5taecqt`, 0 TypeErrors). Visual check handed to the user.
+
+
+## Ranges tab rows carry the Window-tab renames (2026-12-20)
+
+`Panel.qml noteRangesSensors()` now resolves each row's display name
+from the user's Window-tab renames: for every window target, the bound
+key (override else default) is mapped to `windowNames[target]`, and
+matching catalog rows get a copy with `short` overridden — so
+`hwmon.aquaero.fan1` reads "CPUfan" instead of "Fan1", temps read
+CPU/GPU/Case/Ambient, etc. Sensors not bound to a renamed target keep
+their catalog names. The row-cache signature includes the name map, so
+a rename refreshes the rows on the next sample instead of staying stale.
+Rows are copies (`Object.assign`), the shared catalog is untouched.
+
+Verified: qmllint 0 errors; deployed (md5
+`b5cf94ae47cb75cabec506ce51a43a5e` repo == plugin); shell restarted clean (0 TypeErrors — the
+per-tick `noteRangesSensors` runs without incident). Mapping checked
+against `bin/omasysinfo` defaults: aq-fan-1..4 -> aquaero fan1..4,
+aq-temp-1..4 -> aquaero temp1..4. Visual check handed to the user.
+
+
+## CPU load sensor renamed: CPU -> CPUload (2026-12-20)
+
+`bin/omasysinfo`: the `cpu.usage` sensor carried short "CPU" / name
+"CPU usage %", which read ambiguously next to the user's aq-temp-1
+rename "CPU" (a temperature) — especially in the Ranges tab, where two
+rows both said "CPU". Renamed at the source: short "CPUload", name
+"CPU load %". The key `cpu.usage` is unchanged, so bindings, tests and
+the bar config are unaffected.
+
+Verified: python syntax ok; 6/6 sampler tests pass; deployed (md5
+`a4aad080f5df74537c3d1719fb7f2c31` repo == plugin bin/omasysinfo); live sampler run emits
+"name: CPU load % | short: CPUload". The sampler spawns per sample, so
+no shell restart was needed — the Ranges row picks the new name up on
+the next tick. gpu.busy still carries short "GPU" (same collision with
+the aq-temp-2 rename "GPU"); left as-is pending the user's call.
+
+
+## GPU load sensor renamed: GPU -> GPUload (2026-12-20, follow-up)
+
+Same collision as CPU: gpu.busy carried short "GPU" while the user's
+aq-temp-2 rename is "GPU". Renamed at the source: short "GPUload"
+(lowercase l, matching the user's "CPUload" pattern), name "GPU busy %"
+-> "GPU load %". Key `gpu.busy` unchanged.
+
+Verified: syntax ok, 6/6 tests, deployed (md5 `aec003b422ee04131bf6b817ac257da4` both sides),
+live sampler emits "GPU load %"/"GPUload". No restart needed.
+
+
+## Settings rows now pick up sampler-side renames (2026-12-20)
+
+The CPUload/GPUload renames existed in the sampler but not in the
+running shell: `noteCatalog()` cached the sensor catalog keyed on
+membership only ("Keys are stable; names/labels are defaults"), so the
+first sample's labels were frozen for the shell's lifetime and the
+settings tabs (Ranges/discovery/Bar) kept showing "CPU"/"GPU".
+
+Fix: the catalog signature now includes each sensor's name and short
+(`key=name/short`, sorted). Between samples it is stable, so the row
+identity guarantee holds (no per-tick rebuilds wiping in-progress
+edits); when a label actually changes the catalog reassigns once and
+every settings row refreshes — including via the rangesSensors chain,
+whose sig already carries sensorCatalogSig.
+
+Verified: qmllint 0 errors; deployed (md5 `c2537930af9b8524b27a0a787c8de790` both sides); shell
+restarted clean (0 TypeErrors); sampler spawning fresh per sample.
+Ranges tab should now read CPUload/GPUload — visual check to user.
+
+
+## Ranges tab grouped by Window-tab sections (2026-12-20)
+
+Ranges rows were one flat list; the Window tab groups targets under
+section headers. Now the Ranges tab mirrors that: `Panel.qml
+rangesGroups` walks windowTargets in order and files each bound sensor
+under its target's section (first target bound to a key wins, so a
+shared key never lists twice). `SettingsPopup.qml` Ranges tab models
+`rangesGroups`: per section a rule above every section but the first
+plus the title via `host.sectionTitle(name)` (user renames like
+"AQUAERO"/"MEMORY" apply), then the unchanged row delegate (tick,
+label, min/max, colour swatches) under it.
+
+Simulated against the live doc: CPU: CPUload/CPUTemp/CPUPwr; MEMORY:
+RAM/RAMtemp/MemPSI; GPU: GPUload/GPUTemp/GPUPwr; VRAM: GPUmem/VRAM;
+AQUAERO: CPU/GPU/Case/Ambient/CPUfan/CPUpump/GPUfan/GPUpump (windowNames
+applied via rangesSensors); WIFI: temp1/Net-down/Net-up.
+
+Verified: qmllint 0 errors both files; deployed (md5 Panel
+`f689f97ce9ef3ee4609860a5446ecf04`, SettingsPopup
+`23116e553845ebc19b9af91d7815a77c`, both sides match); shell restarted
+clean (0 TypeErrors). Visual check to user.
+
+
+## Ranges tab compacted to fit without scrolling (2026-12-20)
+
+User had to scroll the grouped Ranges tab. Trimmed ~190px of vertical
+space, no content changes: section separator spacing 30 -> 12 (rule at
+y=6), section header row 20 -> 16, group column spacing 2 -> 1, min/max
+TextField verticalPadding 2 -> 1. SettingsPopup.qml md5
+`52df230b7704bc645297ed884d4b9280` (deployed, shell restarted clean,
+0 TypeErrors). If it still overflows, the next lever is two-column
+sections like the Window tab (halves the height) — not done, user said
+"a little bit".
+
+
+## Ranges boxes show the default scale as placeholders (2026-12-20)
+
+Empty min/max fields used to show faint "min"/"max" hints. Now
+`Panel.qml defaultRangeOf(key)` returns the scale a sensor falls back to
+with no manual range — the sensor's own max when it has one (percent =
+100, aquaero fans = hardware max RPM from `fanN_max`: fan1/3 = 1200,
+fan2/4 = 4400), else 0-100 like the graphs' default canvas — and the
+Ranges-tab fields bind `placeholderText` to it. Manual ranges still win
+(placeholder hidden); clearing the fields still resets (placeholder
+shows the default again). Verified against the live doc: all 22 rows —
+temps/loads/power/freq/RAM/wifi 0/100, fans 0/1200 & 0/4400.
+
+Verified: qmllint 0 errors; deployed (md5 Panel
+`3972510f258da0060249ac11b933a2d3`, SettingsPopup
+`a5dcff1382cf00e5d55f18b7df04db5c`, both sides match); shell restarted
+clean (0 TypeErrors). Visual check to user.
+
+
+## WiFi temp readout now takes its gradual range colour (2026-12-20)
+
+Bug report: "the wifi temp reading isn't changing colour when it gets to
+the top of the range". Root cause: the WiFi section's combined
+"ESSID - temp - IP" line (wifiEssid in Panel.qml) was a single
+PlainText Text with flat foreground colour — the temp segment never went
+through statColor, so the user's 0-50 range on hwmon.iwlwifi_1.temp1 had
+no effect on it.
+
+Fix: wifiEssid switched to Text.RichText; the temp segment is wrapped in
+a font tag coloured by statColor("wifi-temp", palAqTemp) — same gradual
+fade every other readout uses (flat palAqTemp below 62% of the range,
+blending toward palGraphHot #f7768e above, fully hot at the top). New
+escXml() helper escapes &, <, > in the ESSID/IP segments before they go
+into rich text. Live check at fix time: temp 42C vs range 0-50 -> frac
+0.84 -> ~58% blend toward hot.
+
+Verified: qmllint 0 errors; deployed (md5 Panel
+`358e24ff81bc6961a05bea0b7ce44031`, both sides match); shell restarted
+clean (0 TypeErrors). Visual check to user.
+
+
+## Gradual fade now works on default ranges, everywhere (2026-12-20)
+
+User directive after the wifi-temp fix: "the fading colour should work
+even with default values ... everything in the window tab should work
+with range changes and fade properly". Six changes, all in Panel.qml:
+
+1. statColor: fade now uses the EFFECTIVE range = manual range when set,
+   else defaultRangeOf(key) (sensor max, else 0-100). Every dashboard
+   readout (CPU/RAM/GPU/VRAM/AQUAERO/WiFi temp) fades out of the box;
+   gradualOff still holds the flat base colour.
+2. coreStatColor: same effective-range change for per-core %.
+3. diskStatColor: disk used % always fades over the effective range
+   (was: only with a manual range).
+4. NEW keyStatColor(key) + bar Value segments get `foreground:` — the 8
+   AQUAERO bar values now fade too (temps palAqTemp blue, fans palAqFan
+   green, others foreground; percent sensors on frac*100, rate/RPM on raw
+   value). Verified live: Temp2 37C vs 0-40 -> 80% blend, fans flat.
+5. WiFi down/up text: statColor over the identity colours (were fixed
+   palWifiDown/palWifiUp; their graphs already honoured ranges).
+6. Disk temp text (" - 42°C" on each disk row): was plain foreground —
+   now fadeColor over the default 0-100 temp scale. It has no sensor key
+   (metrics-only), so it gets no Ranges-tab row; flagged to user.
+
+Graphs deliberately unchanged: they already honour manual ranges and keep
+peak-hold autoscale when unset (default 0-100 would squash e.g. freq/power
+graphs). Note: power sensors default 0-100 — a value above the default max
+renders fully hot until a manual range is set (user has gpu.power 0-350).
+
+Verified: qmllint 0 errors; deployed (md5 Panel
+`b1c9a8bcf567bfb895e715f9dec79b65`, both sides match); shell restarted
+clean (0 TypeErrors); bar-colour simulation against live doc sane. Visual
+check to user.
+
+
+## Bar text colour now matches the main window exactly (2026-12-20)
+
+User: "the colour of the text in the bar should match the colours that are
+applied in the main window". The bar segments previously used a kind-based
+base map (temp->palAqTemp, fan->palAqFan, else foreground) which only
+coincidentally matched for AQUAERO. Replaced with exact delegation:
+
+- NEW targetBaseColor(target): single source of truth for every dashboard
+  readout's base colour (cpu-usage palCpuPct, ram-used palLoadGraph,
+  vram-tj palTjOrange, disk r/w palDiskRead/palDiskWrite, aq temps
+  palAqTemp, aq fans palAqFan, etc.).
+- keyStatColor(key) now finds the window target bound to the bar sensor's
+  key and colours it with the SAME call the dashboard row makes:
+  statColor(target, targetBaseColor(target), frac!=null), disk-used via
+  diskStatColor (exact), disk read/write fixed identity colour (matching
+  their unfaded dashboard text). Kind-based fallback kept only for sensors
+  with no window target.
+
+Verified: qmllint 0 errors; deployed (md5 Panel
+`9f264c973a62ac57fb1ced23e93c1b49`, both sides match); shell restarted
+clean (0 TypeErrors). User's 8 AQUAERO bar segments now resolve to
+aq-temp-1..4 / aq-fan-1..4 — identical base + fade to the dashboard rows.
+Visual check to user.
+
+
+## Bar/WiFi: only moving values coloured, static text stays white (2026-12-20)
+
+User: "only the moving values should be coloured tho. Any static value or
+text label should be white/grey". The bar segments coloured the whole
+"Label value" string (barLabels defaults true). Fixes:
+
+1. UPSTREAM PATCH (sudo): /usr/share/omarchy/shell/Ui/WidgetButton.qml
+   line 123 label Text `textFormat: Text.PlainText -> Text.AutoText` so
+   font-colour tags render. Saved as
+   patches/WidgetButton-richtext-labels.patch — MUST be re-applied after
+   Omarchy shell updates, same as KeyboardPanel-yield-focus.patch.
+2. Panel.qml bar segment: label wrapped in
+   <font color=Commons.Color.foreground> (white, like dashboard rows),
+   value left UNTAGGED so it inherits `foreground: keyStatColor(...)`
+   — keeps the alert active-blend behaviour. Labels XML-escaped.
+3. WiFi down/up rows: RichText, arrow stays foreground white, only the
+   rate value takes statColor (was: whole "↓ 12.3MB/s" coloured).
+
+Audit: everything else already compliant — dashboard rows split white
+label / coloured value (aqRowText), summary lines white, ESSID/IP white,
+graph labels white, disk temp/used are moving values.
+
+Verified: qmllint 0 errors; deployed (md5 Panel
+`96c9ef8de8fba0e97b661fbd7ad794a5` both sides); WidgetButton patch live;
+shell restarted clean (0 TypeErrors). Visual check to user.
+
+
+## WiFi rates always in MB/s; ranges in MB; default 0-10 MB (2026-12-20)
+
+User: "make the wifi downloads units always read in MB and use MB in the
+range values too please. The default value should be 10MB download/10MB
+upload". Sampler-only change (bin/omasysinfo, md5
+`1fbaa81ebcb41b703676835352421260`; no shell restart needed — sampler
+spawns fresh per sample):
+
+- net:{iface}:down/up sensors now emit decimal MB/s values (kibs*1024/1e6,
+  same convention as the disk rate sensors) instead of KiB/s. Display AND
+  text are always f"{value:.1f}MB/s" — no KiB/GiB autoscale anywhere.
+- max_value=10 -> defaultRangeOf yields {0, 10}, so the Ranges-tab rows
+  show 0-10 placeholders and the fade works on the default (8 MB/s -> 80%
+  -> blends toward hot). Ranges fields are MB because the sensor unit is MB.
+- Sensor names "WiFi down MB/s" / "WiFi up MB/s" feed the Ranges-row names.
+- wifi metrics peak_down/peak_up ("Top:" lines) now always MB/s too.
+- Removed the now-unused netStr() helper.
+
+Verified: py_compile OK; deployed, md5 match; live doc shows
+net:wlp16s0:down value/display/max = 2.0 / "2.0MB/s" / 10, peak_down
+"41.3MB/s". User has no saved wifi-down/up ranges, so no unit migration
+needed.
+
+
+## Per-sensor Auto-max tracking toggle in the Ranges tab (2026-12-20)
+
+User: "as long as the toggles on it will read and store the max value...
+turning it off will fix the value and stop it being updated so will also
+hopefully save some cpu when it's off. Just that max value yes."
+
+Panel.qml:
+- NEW setting autoRanges: [keys] (persisted via persistSettings).
+- autoOn(key) / setAutoRange(key, on).
+- Session peak map `sessionPeaks` (in-memory, reassigned fresh on each
+  ratchet so bindings re-evaluate) tracks the highest value of EVERY sensor
+  since shell start, per sample (a few dozen comparisons/s — negligible; the
+  sampler's own per-second work dominates). Ticking a row therefore reflects
+  the session max INCLUDING values from before the tick (user correction
+  2026-12-20: first build only tracked post-tick values). NO config writes
+  while tracking; a restart starts fresh ("make it just for the current
+  session"). Unticking commits the peak into the saved range (fixes it).
+  While ticked the row's range max IS the session peak (manual max is
+  ignored, min preserved); sensors peaking at 0 fall through to
+  saved/default (no 0-0 ranges).
+- rangeOf(key) reports the session peak for auto keys (falls through to the
+  saved/default range until the first ratchet), so colouring, graphs and the
+  Ranges field follow the peak live.
+- setSensorRange (manual field edit) removes the key from autoRanges —
+  typing a value wins over tracking and stops the ratchet for that row.
+- CPU: with a key unticked it is not in the tracking loop at all.
+
+SettingsPopup.qml:
+- "Auto" label + checkbox per Ranges row (after the max field, before the
+  colour swatches), accent when on; explainer paragraph added under
+  GRADUAL COLOURING.
+
+Verified: qmllint 0 errors both files; deployed (md5 Panel
+`ba9dcb7b7a30dbf86333bf23ccaa0638`, SettingsPopup
+`b24da8119a045244998ab0235291a595`, both sides match); shell restarted
+clean (0 TypeErrors). Supersedes the persisted build (`bb14bbd2…`/
+`3509c14f…`) and the post-tick-only session build (`d189a828…`/
+`a9e9cc9a…`). User to test: tick Auto on a row — the max should show the
+session peak including pre-tick history; restart — fresh; untick — the
+session max becomes the saved range.
+
+Follow-up same day — Auto ticks deselected after closing/reopening the
+settings page: the range fields call `setSensorRange` on
+`onEditingFinished`, which fires when the popup closes and a focused field
+loses focus even without a real edit; `setSensorRange` strips the key from
+`autoRanges` (manual-edit-wins), silently unticking the row. Fix: both
+range fields now only apply when the parsed value actually differs from
+the current effective range (`rangeOf` or the default placeholder) —
+no-op blurs no longer touch the row or its Auto flag. Verified: qmllint
+0 errors, deployed (SettingsPopup `b24da811…` both sides), shell restart
+clean.
+
+Units on the Ranges page (2026-12-20): a fixed-width unit column between
+the max field and the Auto tick — `rangeUnits` kind→unit map in Panel.qml
+(temp °C, percent %, fan RPM, rate MB/s, power W, freq GHz, clock MHz,
+memory GiB, in V, curr A) + `rangeUnitOf(key)`; the delegate shows it from
+the sensor's kind so it is obvious what to type in. Verified: qmllint 0
+errors, deployed (Panel `c74cf139…`, SettingsPopup `6f4322e3…`, both
+sides match), shell restart clean (0 errors).
+
+Correction (2026-12-20, user spotted): RAM/VRAM used rows range in
+PERCENT of total — graphs, readouts and the fade all use used/total %
+(the sampler reports raw GiB + a frac). So `rangeUnitOf` now returns "%"
+for memory-kind sensors carrying a frac, and `trackSessionPeaks` ratchets
+frac*100 for them too (otherwise an Auto tick would commit a GiB figure
+into a percent range). Deployed (Panel `69cbcac5…` both sides), lint
+clean, shell restart clean.
+
+Clearing a range back to default (2026-12-20, user report): emptying a
+min/max field used to snap back to the saved value on the next settings
+change (the field text is bound to `rangeOf`, and the empty edit was
+never stored). Now an empty field is a real edit: `clearSensorRange(key)`
+drops the saved range (row falls back to its default, shown as the grey
+placeholder) and, like any manual edit, switches Auto off. The no-op-blur
+guard still applies — blurring an unchanged field does nothing. Verified:
+qmllint 0 errors, deployed (Panel `516fb389…`, SettingsPopup
+`b57c01fe…`, both sides match), shell restart clean.
+
+Moved the "Red fade at graph top" toggle (graphRedline) from the Other tab
+to the Ranges tab (2026-12-20, user request): now sits under the GRADUAL
+COLOURING explainer, before the Auto explainer, description restyled to
+muted like the tab's other blurbs. Behaviour unchanged (global graph-line
+fade). Verified: qmllint 0 errors, deployed (SettingsPopup `d0140e55…`
+both sides), shell restart clean. Tab rename ("Other" → "General") still
+pending user confirmation.
+
+Dissolved the "Other" tab (2026-12-20, user request): its settings moved
+into the other tabs and the tab was removed (tabs now Sensors / Window /
+Bar / Ranges; Ranges index 4 → 3). Placement: "Process list in main
+window" + Refresh rate + Graph range + Export/Import → Window tab, after
+the CASE toggle and before the window list (procsInMain restyled as the
+tab's square checkbox); AI agent dropdown → Window tab's AI section, next
+to the "Show cloud AI agents" toggle (same visibility condition, dropdown
+width 230 → 200 for the narrower column); THRESHOLD ALERTS (disk/RAM %
+fields + blurb) → Ranges tab, after the Reset buttons. Behaviour and
+persistence unchanged. Verified: qmllint 0 errors, deployed (SettingsPopup
+`52c43c78…` both sides), shell restart clean. Follow-up: Refresh rate +
+Graph range now side by side (half-width Row each, blurbs aligned under
+their field) to save vertical space — SettingsPopup `b29a3742…`, lint
+clean, restart clean.
+
+Removed the export/import settings feature (2026-12-20, user request):
+Export/Import buttons + status line + blurb deleted from the Window tab,
+the importConfirmOpen gate + ConfirmDialog + key-catcher Return handling
+deleted from SettingsPopup, and exportSettings()/importSettings()/
+settingsStatus/settingsStatusTimer + the export/import branches of
+onSettingsCmd deleted from Panel.qml (settingsOp stays — save/load backup
+still uses it). The `settings-export`/`settings-import` subcommands in
+bin/omasysinfo were left in place (harmless, still usable from a shell);
+say the word and they'll go too. Verified: no leftover refs, qmllint 0
+errors both files, deployed (Panel `1522c02d…`, SettingsPopup
+`e982e175…`, both sides match), shell restart clean.
+
+Follow-ups (same day): the `settings-export`/`settings-import` CLI
+subcommands are now deleted from bin/omasysinfo too (unknown args
+fall through to a normal sample) — sampler `eda8af79…`, py_compile clean,
+deployed. And the tab bar's baseline rule now runs the full popup width
+(`width: parent.width` instead of `settingsTabRow.width`) — SettingsPopup
+`692765a3…`. Both deployed, restart clean. Same full-width baseline rule
+applied to the main window's tab bar (Panel.qml: tabBar Column gets
+`width: parent.width`, rule `width: parent.width` instead of
+`tabRow.width`) — Panel `f9a2ea71…`, lint clean, restart clean.
+
+Tab redesign — grey band instead of the baseline rule (2026-12-20, user
+request, then extended edge-to-edge): the main window's header + tab row now
+sit on a slightly lighter grey band (`Qt.rgba(1,1,1,0.06)`) in a `topSection`
+Item. The baseline rule is gone; the active tab is `Commons.Color.popups.background`
+(the KeyboardPanel card colour) so it reads as a cut-out in the grey and
+connects to the content below (content sections are transparent over the card
+background, so the tab colour flows straight into them). Inactive tabs stay
+transparent. Per the user's follow-up ("grey needs to go all the way to the
+edge", copying their open Chrome tab strip), the header+tabs were lifted OUT
+of the clipping Flickable into a fixed full-width top section: `topSection`
+is now a KeyboardPanel child anchored top, the band stretches past the card's
+`Style.spacing.popupPadding` (14px) via negative margins so it runs edge to
+edge (top/left/right), and the Flickable anchors below it (`anchors.top:
+topSection.bottom`). Tabs are now fixed (not scrolling) — matches Chrome.
+Lint clean, deployed (Panel `19a33496…` both sides), shell restart clean, 0
+runtime errors. User to visually confirm the edge-to-edge band.
+
+Same treatment applied to the SETTINGS POPUP tabs (2026-12-20, "and the
+setting tabs too please"): the tab bar (Sensors/Window/Bar/Ranges) was lifted
+out of the clipping Flickable into a fixed full-width `settingsTopSection`
+with the same edge-to-edge grey band (`Qt.rgba(1,1,1,0.06)`, negative margins
+past the 14px popup padding), active tab = `Commons.Color.popups.background`
+cut-out, baseline rule removed. The popup's `contentHeight` now adds
+`settingsTopSection.height` so the card still fits. The popup has no header
+row, so the band covers just the tab row. Lint clean, deployed (SettingsPopup
+`f5d5f603…` both sides), shell restart clean, 0 runtime errors.
+
+Toggle switches → tick boxes (2026-12-20, "convert any toggle switches to
+tick box's and make sure they are in line with the other tickboxs"): the
+three settings `ToggleSwitch` controls converted to the project's standard
+14px rounded-square tick box (accent-filled when on, transparent + muted
+border when off, `radius: Style.space(3)`, `border.width: 1.5`), vertically
+centred in a Row with `spacing: Style.space(8)` and `width: parent.width` —
+matching the existing sensor/option tick boxes exactly. Converted: Bar tab
+"Live values in bar" (barMode Value/Icon), "Show sensor labels" (barLabels),
+and Ranges "Red fade at graph top" (graphRedline). The main-window header
+"Always show" (stayOpen) was converted first but the user then asked to
+"leave the one on the main window a toggle", so it is reverted to its
+`ToggleSwitch` (and the title-column width formula back to
+`stayToggle.implicitWidth`). Lint clean, deployed (Panel `19a33496…`,
+SettingsPopup `2fb6a919…`), shell restart clean, 0 runtime errors.
+
+AI source checkboxes (2026-12-20, "have a check box that says local AI and
+one that says Cloud AI and have the other one deselect if the other one is
+selected"): the single "Show cloud AI agents (instead of the local server)"
+checkbox in the Window tab's AI section was replaced by two mutually
+exclusive tick boxes — "Local AI" and "Cloud AI". Both bind to the existing
+`preferCloudAI` bool (Local AI = `!preferCloudAI`, Cloud AI = `preferCloudAI`),
+so ticking one unticks the other with no backend change; `aiMode()` in
+Panel.qml is untouched. Local AI is the default (preferCloudAI=false).
+Lint clean, deployed (SettingsPopup `cca4e58b…`), shell restart clean, 0
+runtime errors.
+
+Duplicate tab titles removed (2026-12-20, "Sensors Window Bar and Ranges
+titles are duplicated can you remove the lower one"): each settings tab's
+content opened with an accent-coloured section heading that repeated the tab
+name ("SENSORS", "MAIN WINDOW", "BAR", "RANGES"). Since the fixed tab bar at
+the top already labels each tab, the four in-content heading `Text` blocks
+were deleted (the descriptive sub-text under them is kept). Lint clean,
+deployed (SettingsPopup `ee159189…`), shell restart clean, 0 runtime errors.
+
+Top padding on tab content (2026-12-20, "needs about 10px padding above the
+description on each tab"): added `topPadding: Style.space(10)` to the
+description `Text` at the top of the Sensors, Window and Ranges tabs. The Bar
+tab has no description line, so a 10px spacer `Item` was added above its
+first control for consistency. Lint clean, deployed (SettingsPopup
+`f136929f…`), shell restart clean, 0 runtime errors.
+
+AI-agent description removed (2026-12-20, "get rid of the AI agent
+description that's self explanetory"): the muted helper text under the AI
+agent dropdown ("Only one agent is shown in the AI section. Choosing an agent
+shows it instead of a local llama-server; Auto uses the local server when one
+is running, else the first available agent.") was deleted — the dropdown is
+self-explanatory. The Local AI / Cloud AI checkboxes and the dropdown remain.
+Lint clean, deployed (SettingsPopup `d9bb76f0…`), shell restart clean, 0
+runtime errors.
+
+Refresh/graph field sizing (2026-12-20, "make the refresh rate box and the
+graph time box the same size as all the other box's"): removed the
+`width: (parent.width - Style.space(16)) / 2` override from the Refresh rate
+and Graph range NumberFields on the Window tab, so they now use the standard
+NumberField sizing (`fieldWidth` = `Style.spacing.numberFieldWidth`, 120px)
+exactly like the Disk alert / RAM alert fields. They stay side by side in
+their Row. Lint clean, deployed (SettingsPopup `6da2a796…`), shell restart
+clean, 0 runtime errors.
+
+Follow-up sizing (2026-12-20, "they're bigger than all the other box's"):
+the Refresh rate / Graph range fields are NumberFields whose SpinBox defaults
+to `numberFieldWidth` (120px), wider than the Ranges-tab min/max boxes
+(`Style.space(64)` TextFields) the user was comparing against. Set
+`fieldWidth: Style.space(64)` on both NumberFields so their boxes match the
+range min/max boxes. NOTE: the Disk alert / RAM alert NumberFields on the
+Ranges tab still use the 120px default — if the user wants those matched too
+(or a single consistent width everywhere), that's the follow-up. Lint clean,
+deployed (SettingsPopup `e9dfebb2…`), shell restart clean, 0 runtime errors.
+
+FINAL fix (2026-12-20, "STILL not the same size" → "make them match the ones
+on the same page"): the Window tab's own input boxes are the sectionNameField /
+infoNameField TextFields — `width: Style.space(130)`, `verticalPadding:
+Style.space(2)`, body font. The refresh/graph fields were spin-box NumberFields
+(taller, different control), so they never matched no matter the width.
+Converted both to the same TextField pattern: a Column with a foreground label
+Text + a 130px TextField (verticalPadding 2, body font), `onEditingFinished`
+parses int, clamps (refresh 1-10, graph range 1-30), reverts to the stored
+value on garbage, and persists. Now identical in size/appearance to the other
+Window-tab boxes. Lint clean, deployed (SettingsPopup `f680edc5…`), shell
+restart clean, 0 runtime errors.
+
+AI agent box (2026-12-20, "now the AI agent box please"): the AI-agent
+Dropdown was `width: Style.space(200)` with the default 28px `rowHeight`
+(= controlHeight), bigger than the page's 130px / 20px-tall rows. Matched it
+to the Window-tab boxes: `width: Style.space(130)` and `rowHeight:
+Style.space(20)` (the Dropdown's trigger height is driven by `rowHeight`; the
+options popup still uses `popupRowHeight`, so the list is unaffected). It
+stays a Dropdown (agent selection can't be a free-text field). Lint clean,
+deployed (SettingsPopup `f6659223…`), shell restart clean, 0 runtime errors.
+
+Height follow-up (2026-12-20, "still not as high"): the flat `Style.space(20)`
+trigger came out 1px short of the compact TextFields. Measured the real height
+with a temporary hidden probe TextField (same verticalPadding/font as the page
+fields): **field implicitHeight = 22px** (font content 16px + 2×(padding 2 +
+border 1)); the guessed `round(body*1.25)+…` formula gave 21px. Fixed
+robustly instead of hard-coding: kept a hidden `heightProbe` TextField and
+bound `rowHeight: heightProbe.implicitHeight`, so the trigger tracks the real
+field height (and any future font/scale change) exactly. Lint clean, deployed
+(SettingsPopup `607db610…`), shell restart clean, 0 runtime errors.
+
+Window-tab descriptions (2026-12-20, "the small descriptions can be removed
+from the window tab just leave the one at the very top"): removed the three
+muted helper sentences below the top intro — the process-list note ("Shows the
+processes below the GPU/VRAM section…") and the refresh-rate / graph-range pair
+("How often system values are read." / "How much time the graph x-axis covers.").
+Kept the top intro ("Pick which sensor feeds each dashboard text and graph…").
+Section-name labels and the disk reorder arrows (↑/↓) are labels/glyphs, not
+descriptions, and were left alone. Lint clean, deployed (SettingsPopup
+`da40530f…`), shell restart clean, 0 runtime errors.
+
+Ranges-tab descriptions (2026-12-20, "now do the same to the ranges tab"):
+removed the four muted helper sentences — the threshold-alerts note
+("Temperature alerts follow the Ranges tab…"), the gradual-colouring tick note
+("The tick on each row: on (default)…"), the red-fade note ("Fade graph lines
+toward red in the top third…"), and the Auto-tick note ("The Auto tick on each
+row…"). Kept the top intro ("Manual min/max per sensor…"), the two accent
+section headings (THRESHOLD ALERTS / GRADUAL COLOURING — structural, not
+descriptions), the Reset ranges/colours buttons, the Disk/RAM alert NumberFields
+and the Red-fade checkbox. Braces balanced 205/205, lint clean, deployed
+(SettingsPopup `6976c6dc…`), shell restart clean, 0 runtime errors.
+
+Threshold-alert boxes (2026-12-20, "the threshold alert box's side by side and
+matching the size of the rest of them"): the Disk alert (%) / RAM alert (%)
+NumberFields (label + 28px SpinBox, 120px wide, stacked) were converted to a
+side-by-side Row of two Columns — each a muted bodySmall label over a compact
+TextField matching the Ranges-tab min/max box style (`width: Style.space(64)`,
+`verticalPadding: Style.space(1)`). Values clamp to 0–100 in onEditingFinished
+(garbage reverts to the stored value), then persistSettings. Braces balanced
+214/214, lint clean, deployed (SettingsPopup `72a6b0ea…`), shell restart clean,
+0 runtime errors.
+
+Cross-tab unification (2026-12-20, "make all the other text box's on the other
+tabs match the size of the ones on the ranges tab … same line spacing … keep
+the side by side columns"): per the user's clarification the name fields KEEP
+their widths (Window 130px, Bar 96px) but take the compact Ranges-tab padding.
+Changes: (1) all seven TextFields (refresh, graph, sectionName, infoName,
+heightProbe, windowName, barName) `verticalPadding: Style.space(2)` →
+`Style.space(1)` so every box matches the Ranges min/max box height; (2) the
+section dividers unified to 12px to match the Ranges tab — Window 30→12, Bar
+28→12, Sensors 26→12 (Ranges was already 12). Two-column split layouts left
+untouched. Row gaps left as-is (the Ranges tab itself mixes spacing 6/8, so the
+dividers + box height are the unifying factors). Braces balanced 214/214, lint
+clean, deployed (SettingsPopup `e84ac006…`), shell restart clean, 0 runtime
+errors.
+
+Divider padding fix (2026-12-20, "the padding after each seperator line is not
+the same as it is on the ranges tab"): shrinking the dividers to 12px had left
+the divider LINE at its old vertical offset, so it sat too low. Fixed: the
+inner line Rectangle `y` set to `Style.space(6)` on all tabs (Sensors was 13,
+Window/Bar were 15; Ranges' 6 is the reference) so the 2px line is centred in
+the 12px item exactly like the Ranges tab. Also unified the section delegate
+Column spacing to `Style.space(1)` (Sensors/Window/Bar were 2, Ranges is 1) so
+the gap right below each divider matches. Braces balanced 214/214, lint clean,
+deployed (SettingsPopup `37b7afda…`), shell restart clean, 0 runtime errors.
+
+## CODE-REVIEW #1: sampler redundant-read memoization (2026-12-20)
+
+Worked the external review's (`docs/CODE-REVIEW.md`) #1 — "sampler run time
+exceeds the refresh interval". Profiled first (`.tmp/profile_phases.py` imports
+`bin/omasysinfo` as a module and times each phase): the two hot spots were
+`hwmon_sensors()` (~2000ms) and `aquaero()` (~710ms); everything else (procs,
+disks, gpu, ram, ai, wifi) was <60ms combined. Root cause of the waste:
+`aquaero()` reads temp1-4/fan1-4 and `hwmon_sensors()` then reads those SAME
+channels again, and `hwmon_dir()` re-globbed `/sys/class/hwmon` + re-read every
+chip `name` on each of its ~14 calls/sample.
+
+Fix (`bin/omasysinfo`, helpers block ~l.166): added per-run memos `_READ_CACHE`
+(shared by `read_int`/`read_str`) and `_HWMON_DIR_CACHE` (per chip name). Safe
+because the sampler is a FRESH PROCESS per sample, so the memos live for exactly
+one sample — no cross-sample staleness — and no delta counter is read twice
+through them (CPU/disk/wifi/proc deltas keep the previous value in persisted
+state.json; rapl is read once). Verified: `py_compile` clean; output JSON valid,
+124 sensors (matches ground truth), aquaero temps/fans sane, fan maxes applied;
+deployed (bin/omasysinfo `430d5d0f…`, md5 match both sides), shell loads clean
+(0 TypeErrors). Sampler-only change — NO shell restart needed.
+
+IMPORTANT — what this does NOT fix: the dominant remaining cost is the Aquaero
+I2C hardware latency, which is BIMODAL and erratic (~1s when the kernel cache is
+warm, 3-8s when cold; a single `temp2_input` re-read measured 496ms once). The
+memoization removes the duplicate reads but cannot remove the cold-read latency.
+So the sampler still occasionally exceeds a 1s refreshRate. The visible symptom
+(graph x-axis covering ~2x the selected range, bars lagging) comes from
+`fullSamples = graphRange*60/refreshRate` (Panel.qml l.1199) assuming a graph
+point every refreshRate, while points actually arrive at the (slower, variable)
+sample-completion cadence — `sampleNow()` (l.1500) drops a tick while
+`sampleProc.running`, and `pushGraphPoints()` (l.1610) only pushes when
+`sampleSeq` advanced. The robust follow-up is the review's other suggestion:
+size the history from the MEASURED sample cadence instead of the assumed
+refreshRate (track the real inter-sample period and use it in `fullSamples`), so
+the graph shows the true graphRange window regardless of sampler speed. That is
+a core Panel.qml graph-logic change — NOT done: user declined it on 2026-12-20
+("oh it's fine then don't worry about it") since at refreshRate 1 with the
+sampler now ~1s typical the drift is occasional, not constant. The graphRange
+setting itself is unaffected either way (sampler-only change; Panel.qml graph
+plumbing untouched).
+
+## CODE-REVIEW #7: process-row hit-test misalignment / wrong-PID kill (2026-12-20)
+
+Worked the review's #7 — the Processes-list click hit-test did not match the
+visible row geometry, so clicking a row could select (and right-click-killing
+could terminate) the WRONG pid, with the error growing the deeper down the list
+you clicked.
+
+Ground truth (Panel.qml proc-row delegate): each row is `height:
+Style.space(16)` inside a Column with `spacing: Style.space(4)`, preceded by a
+reserved raw `height: 5` top strip. So row *i*'s top edge sits at
+`5 + Style.space(4) + i * (Style.space(16) + Style.space(4))` — exactly the
+formula `procSelHi` (the selection band the user sees) is drawn with.
+
+The bug (`procMouse.onPressed`, was l.4261-4262): the hit index was computed as
+`Math.floor(mouse.y / pitch)` with `pitch = Style.space(16) + Style.space(6)`
+and NO top offset. Two defects: (1) wrong pitch — `space(6)` instead of the
+rows' `space(4)`, so the computed index drifted further from the true row the
+larger `i` got; (2) missing the `5 + space(4)` top-strip offset, so even row 0
+was off. Net effect: clicking a visible row mapped to a different index — a
+wrong-PID selection / kill risk.
+
+Fix: reuse the exact row geometry the band uses (Style.space() is theme-scaled,
+so no hardcoded pixels):
+`var pitch = Style.space(16) + Style.space(4)` and
+`var i = Math.floor((mouse.y - 5 - Style.space(4)) / pitch)`. Clicks above the
+first row go negative -> `i < 0` -> no hit (unchanged guard).
+
+Verified: brace balance 819/819; qmllint shows no syntax errors (the qs.Commons/
+qs.Ui/TextField warnings are the known false positives); deployed to
+`~/.config/omarchy/plugins/omasysinfo/Panel.qml` md5 `887b4b74a349605875b645d01072abcc`
+(both sides match); qmlcache cleared + `omarchy-restart-shell`; newest log
+`/run/user/1000/quickshell/by-id/c8gf73wcqt/log.qslog` clean (0 TypeError/
+ReferenceError/RangeError, no omasysinfo errors). Left-click select + right-click
+kill handed to the user to confirm by clicking rows at various depths.
+
+## CODE-REVIEW #5: rangesGroups rebuilt every sample (Ranges-tab edits lost) (2026-12-20)
+
+Worked the review's #5 — the Ranges tab's grouped sensor list (`rangesGroups`)
+was a live `readonly property var` binding that reached `metrics` through
+`defaultKeyFor()` → `defaultBindings` → `metrics.defaults`. `applySample()`
+reassigns `metrics = doc` every tick, so the binding re-evaluated each sample and
+returned a NEW array every time. The Ranges Repeater (`SettingsPopup.qml`
+l.1094, `model: host.rangesGroups || []`) therefore destroyed/recreated all its
+group delegates and their min/max TextFields on every refresh — throwing away a
+min/max value typed in the Ranges tab within ~a second. Its sibling
+`rangesSensors` was already signature-cached for exactly this reason
+(`noteRangesSensors()`), but `rangesGroups` was not.
+
+Fix — same cached-note pattern as `rangesSensors`/`sensorCatalog`:
+`rangesGroups` is now a plain `property var` (+ `rangesGroupsSig`), rebuilt by a
+new `noteRangesGroups()` that serialises the rendered layout (section order +
+each sensor's key, in order) to a signature and only reassigns the array when
+that signature actually changes. `applySample()` calls `noteRangesGroups()`
+right after `noteRangesSensors()` (so it always sees a fresh `rangesSensors`).
+Between samples the structure is stable, so the array identity is stable, the
+Repeater keeps its delegates, and an in-progress min/max edit survives. A real
+rebinding / section move / rename changes the signature and rebuilds once.
+
+Note: `noteRangesGroups()` runs from `applySample` only (like `noteRangesSensors`),
+so a Window-tab binding change reaches the Ranges grouping on the next sample
+(≤ refreshRate) rather than instantly — consistent with how `rangesSensors`
+already behaves, and the Ranges tab itself doesn't change bindings.
+
+Verified: brace balance 820/820; qmllint no syntax errors; only the definition,
+the note-function assignment, and the `model: host.rangesGroups` consumer
+reference it (no stale binding expectations); deployed md5
+`06262298a09d0325f19033a520e4355f` (both sides); qmlcache cleared +
+`omarchy-restart-shell`; newest log `/run/user/1000/quickshell/by-id/9vpf69wcqt/log.qslog`
+clean (0 TypeError/ReferenceError/RangeError), which also confirms
+`noteRangesGroups()` executes without error on the first samples. The review's
+Verify step (focus a Min field, wait ~10 s while typing → field keeps focus and
+text) handed to the user. Related but separate: review #6 (Min-only edit with a
+blank Max field computes NaN and deletes the range) is NOT addressed here.
+
+## CODE-REVIEW #6: Min-only / Max-only range edits silently lost (2026-12-20)
+
+Worked the review's #6 — editing only ONE of the Ranges min/max fields lost the
+edit. The fields' `text` bindings show `""` when a sensor has no saved range
+(only a placeholder shows the default), so:
+
+- `rangeMinF.onEditingFinished` (SettingsPopup.qml, was l.1185) called
+  `host.setSensorRange(key, v, parseFloat(rangeMaxF.text))`. With the Max field
+  blank, `parseFloat("")` is `NaN`, and `setSensorRange()` (Panel.qml l.1046)
+  treats `!(hi > lo)` as "empty/invalid" → it DELETES the saved range and strips
+  the Auto tick. So setting a Min threshold first did nothing and could remove an
+  existing Auto flag.
+- `rangeMaxF.onEditingFinished` (was l.1206) used
+  `parseFloat(rangeMinF.text) || 0` for the lower bound — a blank Min field
+  silently became `0` instead of the current/default min.
+
+Fix — both handlers now fall back to the current (or default) opposite bound when
+that field is blank, per the review's suggested direction (and mirroring the
+`curMax` fallback the Max handler already computed):
+- Min handler: `var maxV = parseFloat(rangeMaxF.text); if (isNaN(maxV)) maxV =
+  cur ? cur.max : host.defaultRangeOf(key).max` then `setSensorRange(key, v, maxV)`.
+- Max handler: `var minV = parseFloat(rangeMinF.text); if (isNaN(minV)) minV =
+  cur ? cur.min : host.defaultRangeOf(key).min` then `setSensorRange(key, minV, v)`.
+
+The "only apply on a REAL edit" empty-text guards (which call
+`clearSensorRange`) are unchanged — clearing a field on purpose still resets to
+default; this only fixes the half-edited case where the OTHER field is blank.
+
+Verified: brace balance 216/216; qmllint no syntax errors; deployed to
+`~/.config/omarchy/plugins/omasysinfo/SettingsPopup.qml` md5
+`bff9cbbc25764fd06ad127243706a6ee` (both sides); qmlcache cleared +
+`omarchy-restart-shell`; newest log `/run/user/1000/quickshell/by-id/bivfagwcqt/log.qslog`
+clean (0 TypeError/ReferenceError/RangeError). Review Verify step (set only Min →
+range saved with default max; set only Max → range saved with default min) handed
+to the user. NOTE: this fix is only reachable once #5's Repeater-rebuild fix is
+in place (otherwise the field is destroyed mid-edit anyway) — both are now live.
+
+## CODE-REVIEW #2 / #28 / #29a: sampler-crash hardening batch (2026-12-20)
+
+Three defensive fixes in bin/omasysinfo, each closing an edge case that could kill
+the one-shot sampler (QML then shows "Sampler failed" and the dashboard stops
+updating until the next tick). All three are latent (need an unusual hardware/API
+state) but the crash path was exactly as the review described.
+
+- #2 `ai()` KeyError (bin/omasysinfo ~l.1650): `pr_mean` computed
+  `metrics["llamacpp:prompt_tokens_total"] / metrics["llamacpp:prompt_seconds_total"]`
+  guarded only by a `.get()` on the seconds key. A /metrics body with
+  prompt_seconds_total but NOT prompt_tokens_total raised KeyError; the enclosing
+  handler is `except (OSError, ValueError)` (~l.1725), which does not catch
+  KeyError, so the sampler exited non-zero and Panel.qml:1865 set "Sampler failed".
+  Fix: hoisted `pr_tok = metrics.get("llamacpp:prompt_tokens_total")` and guard
+  both operands (`... and pr_tok else None`), mirroring the existing safe gen_mean.
+- #28 `disks()` statvfs race (bin/omasysinfo ~l.1035-1038): `os.statvfs(mount)`
+  was unguarded right after `os.path.ismount(mount)`. A mount vanishing between the
+  two (exactly the removable-media case discover_disks deliberately includes via
+  /run/media and /mnt) raised OSError and aborted the whole sampler with no JSON.
+  Fix: wrapped `mount_device(mount)` + `os.statvfs(mount)` in
+  `try/except OSError: continue` so a vanished mount is skipped.
+- #29a `_ram_temp_c()` ValueError (bin/omasysinfo ~l.425): `int(open(...).read())`
+  on an empty/garbage spd5118 `temp1_input` raised ValueError, but the handler only
+  caught OSError, so the sampler died (ram() calls it unguarded). Fix:
+  `except (OSError, ValueError)`, matching the read_int pattern used elsewhere.
+
+Verified: `python3 -m py_compile` clean; regression run of the deployed sampler
+exits 0 with valid JSON (124 sensors, 6 disks, Ryzen7-7800X3D); stderr only shows
+the known ROCm-SMI deprecation warning (separate item #29g, not addressed here).
+Deployed to `~/.config/omarchy/plugins/omasysinfo/bin/omasysinfo` md5
+`e481ca71e9fe711161461a18fa19ba63` (both sides). The sampler is one-shot
+(`sampleNow()` spawns a fresh process each tick; `StdioCollector waitForEnd`), so
+NO shell restart is needed — the next tick runs the new code. The three fixes are
+defensive edge-case guards; normal-path output is unchanged. Remaining #29
+sub-items (b-g: negative gpu_pct, stale dt, discarded exit code, reboot ai state,
+net not keyed by iface, bare sudo, rsmi warning) are still open.
+
+## CODE-REVIEW #4 / #8 / #9: Tier-2 user-visible QML fixes (2026-12-20)
+
+Deployed 2026-12-20. Both files copied repo -> `~/.config/omarchy/plugins/omasysinfo/`,
+md5-verified on both sides, qmlcache cleared, `omarchy-restart-shell` run. New shell
+log `/run/user/1000/quickshell/by-id/1hihe9zcqt/log.qslog`: **0** TypeError /
+ReferenceError / RangeError, no "is not a type / cannot assign" load errors. The log
+intercept confirms the new SettingsPopup.qml (with the FocusScope double-close) loaded.
+
+md5 after deploy (repo == deployed):
+- `Panel.qml`        `1126801925e8194019cdb47b479976b8`
+- `SettingsPopup.qml` `8084270f0ec4cc081b0e8025c720b728`
+
+### #8 — stay-open icon click (Panel.qml)
+`iconButton.onPressed` (~l.1990) now sets `root.closingIntentionally = true`, calls
+`root.toggle()`, and clears the flag via `Qt.callLater` — the exact guard the value-mode
+segment (~l.2028) and Escape (~l.2111) already used. Previously a bar-icon click toggled
+without the flag, so stay-open mode's `onOpenedChanged` reopened the panel immediately.
+No new mechanism; mirrors the existing intentional-close wrapper.
+
+### #9 — RAM temp / PSI columns honour target binding (Panel.qml)
+- (a) `showRamPsi()` (~l.1266) now checks `windowTargetVisible("ram-psi")` /
+  `("ram-temp")`, so hiding one target no longer blanks both columns.
+- (b) ram-temp text -> `root.padVal(root.targetText("ram-temp"))` (~l.3064); ram-temp
+  graph -> `root.hist[root.boundKey("ram-temp")]` + `paintGraph(gRamTemp, boundKey(...))`
+  (~l.3076/3081). ram-psi text -> `targetText("ram-psi")` (~l.3092); graph ->
+  `boundKey("ram-psi")` (~l.3103/3107). Follows the cpu-temp bound-aware pattern; they
+  now track the user's target binding instead of hardcoded ram_temp_c / psi_some.
+  Display-identical at defaults (sampler emits `"{:.0f}°C"` / `"{:.1f}%"` either way).
+
+### #4 — settings key catcher yields to focused editors (SettingsPopup.qml)
+Root cause: `settingsKeyCatcher` (PanelKeyCatcher, `Keys.BeforeItem`) had no `blocked`
+binding, so it consumed j/k/h/l/x/Space/Tab/arrows/Return/Escape even while a settings
+TextField or dropdown trigger had focus. Fix: wrapped `settingsColumn` in a
+`FocusScope { id: settingsContentScope }` seam inside the Flickable (~l.122) and bound
+the catcher to `blocked: settingsContentScope.activeFocusItem !== null` (~l.42). One
+binding covers all 13 TextFields (several inside Repeater delegates, so no per-field ids
+were needed) plus both FlatDropdown/Dropdown triggers (their triggers are
+`activeFocusOnTab` and live inside the scope). Pure pass-through scope, no layout change:
+its width/height track `settingsFlicker.width` / `settingsColumn.implicitHeight + 8`,
+matching the Flickable's existing `contentHeight`.
+
+Note: `activeFocusItem` is a standard Qt Quick property but is not otherwise used in the
+Omarchy shell (which tracks editor focus with explicit booleans). The seam loaded with no
+errors; **functional confirmation (typing into settings fields, dropdown j/k) is pending
+the user's visual test.** Fallback if it misbehaves: per-field `onActiveFocusChanged`
+tracking, or revert the scope.
+
+### NOT done in this batch
+- ProcTable extraction / big refactor — still deferred to "right at the end" (user).
+- #29 sub-items b-g (negative gpu_pct, stale dt, discarded exit code, reboot ai state,
+  net not keyed by iface, bare sudo, rsmi warning) — still open.
+- Dropdown *popup* (optionList) key stealing when the popup is reparented to the overlay
+  is a pre-existing edge case, not addressed by the scope seam (trigger focus is covered).
+
+## CODE-REVIEW #13 / #16 / #17 / #20: Tier-3 graph fixes (2026-12-20)
+
+All four Tier-3 items (graph correctness) fixed, deployed, verified. Panel.qml only
+(no sampler change). Deployed md5 `cadf0dcaa0f25182da6bbccba4c818e3` (repo == plugin
+dir); qmlcache cleared, `omarchy-restart-shell`, new log
+`/run/user/1000/quickshell/by-id/xonink5dqt/log.qslog` — 0 TypeError/ReferenceError/
+RangeError, no "Cannot assign to non-existent property", omasysinfo panel loads clean.
+
+### #20 — ram.temp pushed twice per tick
+Deleted the duplicate push block in pushGraphPoints. The sampler emits ram.temp as a
+catalog sensor (bin/omasysinfo ~l.1362) and the latestSensors loop already pushes it
+with graphStride applied, so the separate metrics.ram push (whose "not a catalog
+sensor" comment was stale) was double-adding the key every tick. Pure deletion; stride
+semantics preserved.
+
+### #16 — disk/WiFi graphs used the wrong key when read/download hidden
+gDiskIo and gWifiIo now compute one active key (`readVisible ? readKey : writeKey`,
+`downVisible ? downKey : upKey`) and use it for BOTH the pts lookup and paintGraph's
+key argument (plus overlay keys). Hiding the read/download target no longer applies its
+range/colour/overlay to the visible series.
+
+### #13 — manual range min ignored when plotting positive series
+series() gained a `lo` floor param. One-way graphs with a manual min!=0 plot
+`(v-lo)/(max-lo)` clamped to 0..1, so trace height matches the [min,max] the range
+colour/thermometer/fadeColor use instead of scaling from zero. Two-way graphs and
+zero-baseline (no range / min==0) unchanged. posLo/ovLo/ov2Lo each use their own key's
+range; condition is `min !== 0 && min != null` (handles negative mins too). NOTE: this
+changes trace geometry for any graph with a manual min!=0 range — that is the intended
+fix, but the user should confirm visually.
+
+### #17 — settings changes did not repaint graphs while idle
+Added `property int paintRevision` bumped by persistSettings() — the central chokepoint
+every range/colour/redline/rebinding/visibility change routes through (setSensorRange/
+clearSensorRange/setSensorColor/setAutoRange/resetSensor*/setBinding/setName/toggleDisk
+all call it). A root-level `onPaintRevisionChanged` handler reassigns `hist` to a fresh
+object (sliced copies), re-evaluating every `pts: root.hist[...]` binding so onPtsChanged
+fires and each canvas requestPaint()s — the same repaint path a new sample takes
+(pushGraphPoints already ends with `hist = h`).
+
+**Pitfall (cost one restart):** the first attempt added `onPaintRevisionChanged:
+requestPaint()` to all 35 canvases. INVALID — the `onXChanged` shorthand only exists on
+the object that OWNS property X, and paintRevision lives on root, so every Canvas threw
+"Cannot assign to non-existent property onPaintRevisionChanged" and the omasysinfo widget
+failed to load. Fixed by removing the 35 handlers and using a single root-level handler
+(root owns the property, so the shorthand is valid there).
+
+### NOT done in this batch
+- ProcTable extraction / big refactor — still deferred to "right at the end" (user).
+- #29 sub-items b-g — still open.
+- #13 trace-geometry change needs the user's visual confirmation (graphs with a manual
+  min!=0 range plot differently now — that is the intended fix).
+
+## CODE-REVIEW #10 / #12 / #14: Tier-4 CaseDiagram fixes (2026-12-20)
+
+All three Tier-4 items fixed, deployed, verified. CaseDiagram.qml only (no sampler /
+Panel change). Deployed md5 `7592cc322e90a07f31e6ba59d59cf43d` (repo == plugin dir);
+qmlcache cleared, `omarchy-restart-shell`, new log
+`/run/user/1000/quickshell/by-id/hbxiqt5dqt/log.qslog` — 0 TypeError/ReferenceError/
+RangeError, no "Cannot assign", no widget failures, omasysinfo loads clean.
+
+### #10 — spin timer ran while the dashboard was closed
+`fanSpin` Timer `running` now also requires `diagram.host.opened`. Previously it gated
+only on `mainTab === 2`, and mainTab stays 2 after the popup closes, so a 50 ms timer
+kept advancing fan angles and repainting a hidden canvas indefinitely.
+
+### #12 — CPU/GPU/RAM case temps ignored target rebinding
+Added `boundVal(target, fallback)` next to `aqVal` (returns the bound sensor's value via
+aqSensor/boundKey/sensorByKey, falling back to the raw sampler field when the bound key
+has no catalog entry). R.cpuT/gpuT/ramTemp now route through it, so rebinding cpu-temp
+etc. moves the CASE-diagram number together with its colour/scale instead of leaving the
+number on the old sensor. Default bindings point at real catalog keys (cpu_temp/gpu_temp
+vars, "ram.temp" when present) and are the same source the panel readouts use, so the
+default appearance is unchanged.
+
+### #14 — swatch / gradual-off inert without a manual range
+`rangeStyle()` no longer returns early when `rangeOf(key)` is null. Manual range still
+overrides the thermometer scale (lo/hi); swatch (rangeColor) and gradual-off now apply
+regardless, and with no manual range the fade runs across the element's own default
+window (`rng || { min: out.lo, max: out.hi }`), matching Panel's statColor. Doc comment
+updated to match. NOTE: with no range and no swatch, elements now use the panel's fade
+curve (base→hot across the default window) instead of their own dieColor/coolantColor
+gradient — same colour family, slightly different curve; that is the intended
+statColor-consistency fix.
+
+### NOT done in this batch
+- ProcTable extraction / big refactor — still deferred to "right at the end" (user).
+- #29 sub-items b-g — still open.
+- #14 default-colour curve change needs the user's visual confirmation (CASE diagram
+  elements without a manual range now fade via the panel's fadeColor curve).
+
+## CODE-REVIEW Tier 5 (2026-12-20)
+
+Nine items fixed and deployed (shell restarted clean, log `a5njjo6dqt`, quickshell
+PID 916462, zero TypeError/ReferenceError/RangeError/"Cannot assign"). #26 was also
+resolved by the #19 sort fix.
+
+Deployed md5s (repo == `~/.config/omarchy/plugins/omasysinfo/`):
+- `Panel.qml` `4b598ae4b179aeccd42c1d9656412c0d`
+- `SettingsPopup.qml` `519a75d1a3216620023903f8fceee05a`
+- `FlatDropdown.qml` `3ae3cd9279d1fe7656226444f6f2ac7d`
+- `bin/omasysinfo` `8e94d2f4327371553f37fcbd008dd8d3` (py_compile OK; live run exit 0,
+  sensors 124 / disks 6, stderr empty — RSMI banner gone)
+
+### #22 — killProc failure message never clears
+`onExited` now restarts `procStatusTimer` unconditionally, so the error banner
+("Could not signal the process") clears after 3000 ms too.
+
+### #23 — Window tab "System" section toggle/rename inert
+Header gated on `windowSectionEnabled("System")` AND either sys-* target visible;
+title from `sectionTitle("System")` (was hardcoded "Arch Linux").
+
+### #21 — Bar-tab reorder operated on hidden sensors
+`moveBarSensor` swaps with the next/previous VISIBLE sensor (`activeBarSensors`),
+mapping back to raw `barSensors` positions; disabled entries keep their saved slots.
+Dead `rowIndex` on the Bar-row delegate removed; delegate now exposes its visible index.
+
+### #27 — wifi() peaks not reset on interface reset
+Peaks reset when the counters re-baseline (iface change / ifdown-ifup).
+
+### #29b–g — backend robustness (a was Tier 1)
+- b: `gpu_pct` clamped to ≥0; `procs()` dt staleness guard (`0 < gap <= STALE_AFTER_S`,
+  consistent with `delta_rate`).
+- c: `sys.exit(main())` so the bad-settings-save exit code propagates.
+- d: boot cleanup (`btime` change) also clears the ai rate state.
+- e: net state keyed by interface; reset when the iface changes.
+- f: absolute `/usr/bin/sudo` (rapl + dmidecode paths).
+- g: fd-level stderr suppression around the `librocm_smi64` load — RSMI deprecation
+  banner no longer printed per sample.
+
+### #18 — persistSettings could drop a backup save
+`saveSettingsBackup` queues via `backupPending` when `settingsProc` is busy; a
+level-triggered retry Timer flushes it once the pipeline is idle. In-flight
+`settingsOp` untouched.
+
+### #11 — temperature alerts used raw values + auto-range max
+Alert value now from the bound sensor (raw field fallback); threshold from the
+explicit saved range max only — auto-range session peaks no longer act as alarm
+limits (no repeat alerts on new session highs). No explicit max → threshold 0 →
+never alerts. Hysteresis latch unchanged.
+
+### #19 (+ #26) — dropdown/sort bindings destroyed
+- `FlatDropdown.selectCurrent` no longer assigns `root.value`; `changed(v)` lets the
+  host update the source and the binding re-evaluates.
+- `procHeaderClick` persists first; the `setting(...)` bindings re-evaluate (#26 too).
+- AI-agent Dropdown (upstream `qs.Ui.Dropdown`, same internal assignment) gets a
+  `Connections { onAiAgentChanged }` re-sync so import/reset still lands. Upstream
+  file NOT patched (blast radius: all Omarchy Dropdown users).
+
+### #15 — process table squeezed on narrow windows
+Sticky header row and shared list floor at `Math.max(root.procTableWidth, parent.width)`;
+outer horizontal flicker provides scrolling; Command column can no longer go negative.
+
+### Not done / for the user
+- ProcTable extraction / big refactor — still deferred to "right at the end".
+- Tier 6 remains: #30 (manifest schema), #31 (minor backend labels), #32 (MAP.md anchors).
+- Visual checks: #21 reorder with disabled sensors interleaved; #15 narrow-window
+  horizontal scroll; #19 dropdown label after import/reset; #22 error banner clears;
+  #23 System section toggle/rename.
+
+
+## CODE-REVIEW Tier 6 (2026-12-20) — review complete
+
+Final tier: #30 (manifest schema), #31 (backend label fixes), #32 (MAP.md +
+stale tests). With these, all 32 review items are resolved: 29 ✅ fixed,
+#3/#24 ⛔ N/A (import/export feature removed pre-review), #25 ◐ partial N/A.
+Shell restarted clean on log `ty6kuh7dqt` (PID 942149), zero
+TypeError/ReferenceError/RangeError/"Cannot assign" in the new log.
+
+Deployed (repo == `~/.config/omarchy/plugins/omasysinfo/`, md5 match):
+- `bin/omasysinfo` `06e8a2f46a50be16bfa071af46e198c3`
+- `manifest.json` `eed89d164b733454baa09ee991ef4b17`
+- `SettingsPopup.qml` `7ecac7b68400b02f111c8805c4c2a74d` (comment-only change)
+
+**#30 manifest schema** — added the 6 missing `barWidget.schema` entries:
+preferCloudAI (bool, default false), alertDiskPct (int, 90), alertRamPct
+(int, 95), infoNames (object), gradualColorOff (string[]), autoRanges
+(string[]), with labels/descriptions matching the settings UI and the tab
+each key is edited from. Defaults block gained the three scalar keys.
+`barSensor` stays out deliberately (legacy key). Also corrected two stale
+descriptions that said "Other settings tab" (that tab merged into Window).
+
+**#31 backend labels** — all five sub-items in `bin/omasysinfo`:
+(a) disk rate bar label treated MB/s as KiB via netShort(); now scales to
+G at ≥1024 MB/s ("1.5G"), plain "NM" below; (b) aquaero fan4 category
+"GPU" → "Extra Sensors" (verified live: fan4 now groups with fan1-3);
+(c) `discover_disks` docstring corrected to the 3-tuple
+(label, mount, fstype); (d) `ram_spec`: a literal "Unknown" configured
+speed no longer hides the real `Speed:` MT/s line (`cfg if cfg and
+cfg != "Unknown" else speed`); (e) `cpu_usage` total now sums
+`vals[:8]` — guest/guest_nice are already inside user/nice (no change on
+this bare-metal box, correct on VMs).
+
+**#32 docs + stale tests** — `docs/MAP.md` regenerated against current
+files: Panel.qml index rebuilt (~5,570 lines; every anchor re-verified
+with `rg -n '// ----'`), SettingsPopup index rewritten for the 4-tab
+layout (Sensors/Window/Bar/Ranges), CaseDiagram entry now the `var L`
+layout block inside onPaint (~250) instead of the removed LAYOUT block,
+and all references to the removed import/export + import-confirm dialog
+deleted. Fixed the leftover "Tab 5" comment in SettingsPopup.qml (it's
+Tab 4). Removed the 3 stale tests for the `settings-export`/`settings-
+import` CLI subcommands — those were deleted from the sampler on
+2026-12-20 per the "Tab redesign" follow-up note above; the review
+checklist's "expect 6/6" predates that removal. Suite now 3/3
+(sample_shape, sample_second_tick, settings_backup_roundtrip).
+
+**Verification** — py_compile OK; tests 3/3; qmllint SettingsPopup 0
+errors; manifest parses (31 schema keys); live sampler exit 0, 124
+sensors / 6 disks (baseline unchanged), stderr empty; deployed-sampler
+run identical.
+
+**Not done / for the user**
+- ProcTable extraction still deferred until "right at the end" — the last
+  remaining deferred item.
+- Everything from the 2026-12-20 feature batch + Tiers 1-6 is UNCOMMITTED
+  (git HEAD `79f4783`). Worth a commit (or a few) before any shell/plugin
+  reset.
+- Visual checks for the user: disk rate labels on the Disks tab (format
+  only changes ≥1024 MB/s, hard to trigger on demand), Fan 4 now under
+  Extra Sensors in the sensors list, RAM spec line still shows
+  "DDR5-6000 MT/s - 2×16G".
+
+## CODE-REVIEW R2 Tier A (2026-12-20) — settings/key handling + range persistence
+
+Round-2 fixes, tier A of A–D (order agreed 2026-12-20). Five items, all
+checked off in docs/CODE-REVIEW.md.
+
+**R2-1 (critical) — Settings key catcher permanently blocked.**
+`blocked: settingsContentScope.activeFocusItem !== null` — FocusScope
+declares no `activeFocusItem` (proved via plugins.qmltypes), so the
+binding was `undefined !== null` = permanently true since the Tier-2
+deploy: Escape and the catcher shortcuts were dead in Settings. Fixed to
+`blocked: settingsContentScope.activeFocus` (the upstream pattern). Plus
+an Escape fallback — `Keys.onEscapePressed: host.closeSettings()` on
+settingsColumn — because while an editor holds focus the catcher stays
+blocked (by design, so keys reach the field) and a TextField ignores
+Escape; unhandled keys propagate up to the column, so Escape now always
+closes Settings. Open dropdowns still close themselves first (closer in
+the propagation chain).
+
+**R2-3 — renamed section title self-deletes on unchanged blur.**
+`setSectionName` compared the cleaned text against `sectionTitle(name)`,
+which returns the STORED override — so blurring a renamed field unchanged
+matched and deleted the rename. New `defaultSectionTitle(name)` holds the
+built-in default (AI tracks agent mode: LOCAL AI / AI AGENTS);
+`sectionTitle` is now `sectionNames[name] || defaultSectionTitle(name)`
+and `setSectionName` compares against the default. Blur-unchanged keeps
+the override; typing the default clears it.
+
+**R2-4 — Reset ranges left autoRanges behind.** `resetSensorRanges()`
+persisted `{ sensorRanges: {} }` only — Auto ticks stayed on and the
+tracker kept ratcheting maxima after Reset. Now also clears `autoRanges`.
+
+**R2-5 — range fields stale after Reset / re-save old range.** The Min/Max
+fields' one-way `text:` bindings are destroyed by typing and the Repeater
+never rebuilds, so after Reset the fields kept stale values and a blur
+re-saved them. Each range row now has a `Connections` on the host's
+`paintRevisionChanged` that rewrites both field texts from the saved
+range (empty → placeholders show defaults).
+
+**R2-6 — explicit Max == default max silently not saved.** The save guards
+compared against the DEFAULT (`v !== curMax`), so typing Max == default
+max was dropped — exactly the range that arms the alert at the default
+max (per #11). Guards now suppress only when a SAVED range already holds
+that value (`!(cur !== null && v === cur.max)`; same for Min).
+
+**Deployed** — Panel.qml md5 `dd0648dbd4f3973a47a1bd5945de0bde`,
+SettingsPopup.qml md5 `65e26bc50e772881accccf509c524fa7` (repo ==
+plugin dir, md5-verified). qmlcache cleared, shell restarted: log
+`1h6lxj9dqt`, PID 988165, 0 errors. qmllint 0 errors (both files);
+brace/paren balance 0; tests 3/3; py_compile OK.
+
+**Not done / for the user**
+- Visual checks for the user: Escape closes Settings (also while a field
+  is focused); rename a section then blur unchanged → name kept; Reset
+  ranges → Auto ticks clear AND fields empty, blur doesn't re-save;
+  typing Max == default max saves (alert then arms at default max).
+- Tiers B–D pending: B = R2-2 (+R2-17 harmonisation, awaiting user
+  approval), R2-18; C = R2-7/8/9/10; D = R2-11 (awaiting user pick a/b/c),
+  R2-12/13/15/16/19.
+- Still UNCOMMITTED (git HEAD `79f4783`).
+
+## CODE-REVIEW R2 Tier B (2026-12-20) — CASE colours + docs (+ R2-11 decision)
+
+Tier B of A–D plus the user's R2-11 pick. Four items checked off in
+docs/CODE-REVIEW.md.
+
+**R2-2 — CASE fans/pumps permanently red without a manual range.**
+`rangeStyle()` fell back to a `{0, 1}` window for the six fan/pump call
+sites that pass no `defLo/defHi`, so any RPM ≥ 1 hit fade fraction 1 →
+full `palGraphHot` red. Now: saved range → fade across it; else default
+window (`defLo/defHi`) → fade across it; else (fans/pumps) → the
+element's identity colour (`hexColor(base)`, swatch still applies).
+Matches the code's own comments ("identity blue while no range is set",
+"fan green fade when their channel has a range"). Temp elements and
+manual-range fades unchanged.
+
+**R2-17 — thermometer windows harmonised (user approved).** CPU/GPU
+thermometers 0–90 → 30–90 (their block's die window); TOP RAD margin
+0–50 → 30–40 (GPU loop band); BOT RAD margin 0–50 → 20–40 (CPU loop
+band). Block and its thermometer now read the same colour at the same
+temperature, and fill levels scale with the same window. Only the
+no-saved-range defaults change — Ranges-tab ranges still win everywhere.
+CASE (0–50, neutral) and RAM (30–70) thermometers untouched (no
+belonging block/loop).
+
+**R2-18 — MAP.md stale canvas size.** "760×600" → "760×616" (matches
+`logicalWidth`/`logicalHeight`). The `var L` note was already correct
+after Tier 6. Repo-only.
+
+**R2-11 — saved max vs Auto (user picked option b).** `setAutoRange(on)`
+now clears the sensor's saved range when Auto is ticked — fields and
+tracker agree. A max-less range can't be stored, so the whole range
+resets to defaults (both fields blank). Unticking still commits the
+session peak as the saved max, which then arms the alert (#11
+"explicit saved max only" behaviour preserved).
+
+**Deployed** — Panel.qml md5 `272edd0a4db5518858ded3e4e5368e22`,
+CaseDiagram.qml md5 `d62f97f62fc3e64401a5bfa41ac5388c` (repo ==
+plugin dir, md5-verified). qmlcache cleared, shell restarted: log
+`v4hlg2adqt`, PID 1001983, 0 errors. qmllint 0 errors; brace/paren
+balance 0; tests 3/3.
+
+**Not done / for the user**
+- Visual checks: CASE tab fans/pumps in identity colours (not red) with
+  no manual range; set one → fade works; CPU/GPU thermometers match
+  their blocks' colour at the same temp; margin thermometers track their
+  loop bands; ticking Auto clears a saved range (fields blank), unticking
+  commits the peak.
+- Remaining: Tier C = R2-7/8/9/10; Tier D = R2-12/13/15/16/19 (R2-14 ⛔
+  N/A, R2-20 no-action, R2-11 done here).
+- Still UNCOMMITTED (git HEAD `79f4783`).
+
+## Ad-hoc: brighter inactive tab labels (2026-12-20, user request)
+
+Inactive tab text on BOTH tab rows (main window SYSTEM/PROCESSES/CASE
+and the Settings tabs) was `Commons.Color.muted` (#707880) — hard to
+read on the grey band. Now a 50% `blendColor(muted, foreground, 0.5)`
+(theme-adaptive; ≈ #9da2a6 on the default palette). Active tabs
+unchanged (foreground, bold). Panel.qml md5
+`1595211ab45a4d83571c4d7bf34a0001`, SettingsPopup.qml md5
+`34f0318833b1ca0e451b33301625b215`; restarted clean (log
+`ptmlj7adqt`, PID 1009357, 0 errors). Not a review item.
+
+## CODE-REVIEW R2 Tier C (2026-12-20) — binding-aware readouts
+
+Tier C of A–D. Four items checked off in docs/CODE-REVIEW.md. All in
+Panel.qml; md5 `a22d271dd69a3e7f7f6ce1bb88b590c3` (repo == plugin dir).
+
+**R2-7 — Ranges labels stale after rename.** `noteRangesGroups()`'s layout
+signature now includes each sensor's rendered `short` (renames are applied
+upstream by `noteRangesSensors`), so a Window-tab rename rebuilds the
+Ranges rows once. Previously only rebinds/section moves invalidated the
+cache.
+
+**R2-8 — RAM temp/PSI presence bound-aware.** `ramTempPresent()`/
+`ramPsiPresent()` check the bound target's sensor value first and fall
+back to the raw `ram_temp_c`/`psi_some` fields only when nothing is
+bound — a rebound target shows its column on machines without the raw
+DIMM reading, and the Settings `ramSidePsi` toggle (gated on both)
+follows. New `ramSecondColVisible()` drives the used-column width from
+the actually-visible second column (PSI via `showRamPsi()`, else temp
+column), fixing the empty-half when both are hidden.
+
+**R2-9 — RAM/VRAM used readouts follow the bound target.** Percent via
+`targetFrac`, used/total via `targetText` of the bound sensor. The
+native ram.used/vram.used sensors' text is already "usedG/totalG", so
+the native look is unchanged apart from a G on both figures; a rebound
+target no longer pairs its percent with raw DIMM GiB numbers. VRAM's
+percent previously came from raw fields while its colour came from the
+bound sensor — now consistent.
+
+**R2-10 — fracOf() for non-percent sensors.** New `fracOf(s)`: sampler
+frac when set (memory/disk-used), else value/100 for percent-kind
+sensors, else value/max, clamped 0..1, null when no usable value.
+`sensorFrac` uses it — a rebound ram-used/disk target reads its real
+level instead of a flat 0% — and `statColor`'s pct branch uses it too,
+so the colour fade works for rebound percent/temp sensors. The item's
+"100% red" half never reproduced (null frac → base colour); no change
+needed there.
+
+**Verified** — qmllint 0 errors; brace/paren balance 0; tests 3/3;
+restarted clean (log `33tlpbadqt`, PID 1017471, 0 errors).
+
+**Not done / for the user**
+- Visual checks: RAM/VRAM readouts unchanged natively; rebind ram-used
+  to cpu.usage → readout/graph/colour all agree, UsageBar fills; hide
+  ram-psi+ram-temp → used readout full width; rename a Ranges-listed
+  sensor → Ranges row updates.
+- Remaining: Tier D = R2-12/13/15/16/19 (R2-14 ⛔ N/A, R2-20 no-action).
+- Still UNCOMMITTED (git HEAD `79f4783`).
+
+## CODE-REVIEW R2 Tier D (2026-12-20) — final tier
+
+Tier D of A–D; Round 2 is now complete. Five items checked off in
+docs/CODE-REVIEW.md (R2-12/13/15/16/19). R2-14 (⛔ N/A — guards landed
+with #18) and R2-20 (no-action — by design) are closed by triage
+verdict, not by code. Panel.qml md5 `e10a2ab3614b57bd2ec4affe1086cae2`,
+manifest.json `b18c98ce08a1e7bb60e1c6e63bd108e6` (repo == plugin dir).
+
+**R2-12 — alert queue.** `sendAlert()` appends to `alertQueue`;
+`flushAlerts()` runs one notify-send at a time and drains the rest on
+`alertProc.onExited`. Two sources crossing threshold in one sample no
+longer overwrite each other's command (the second notification was
+silently dropped).
+
+**R2-13 — disk temp null guard.** The disk card's temp text/colour
+bindings check `live` before dereferencing `temp_c` (visible: alone
+doesn't stop other bindings evaluating). An unplugged disk no longer
+throws a TypeError per disk per sample.
+
+**R2-15 — arrayFrom normalisation.** `gradualColorOff` and `autoRanges`
+settings properties now wrap `setting(...)` in `arrayFrom(...)`, so
+container-backed shell.json values become real JS arrays for the
+setters' indexOf/slice paths — same pattern as the #13 fix.
+
+**R2-16 — manifest.** Three stale "Edit via the Other settings tab."
+descriptions → "Edit via the Window tab."; `procSortKey` description
+gains `io_bps` (a clickable sort header the sampler provides).
+
+**R2-19 — comments + dead code.** Header ring-buffer note corrected
+(canvas-width sized, up to 400 points, not "fixed 60"); all three
+alert-threshold comments now state the #11 rule (saved max only, auto
+peaks excluded); selection-band note says Style.space(16)/space(4)
+instead of "16px rows at 6px pitch". Removed the never-read `fixedScale`
+property on four canvases and unused `coreFrac()`.
+
+**Verified** — qmllint 0 errors; brace/paren balance 0; tests 3/3;
+manifest JSON-valid; restarted clean (log `8zxlgfadqt`, PID 1023812,
+0 real errors — the "Got intercept" lines are benign file-load logs).
+
+**Not done / for the user**
+- Round-2 checklist manual exercises (docs/CODE-REVIEW.md "Round-2
+  checklist"): Escape closes Settings; CASE fans/pumps not red without
+  ranges; rename section blur; Reset ranges clears Auto + fields; Max ==
+  default saves; Ranges labels update after rename; RAM temp/PSI
+  binding-aware; unbind/rebind ram-used/vram-used; multi-alert same
+  sample; unplugged disk no TypeError; inactive tab readability.
+- Round 1 + Round 2 code work all UNCOMMITTED (git HEAD `79f4783`);
+  upstream PR #23862 still open/mergeable.
+
+
+
+## CODE-REVIEW R3 (2026-12-21) — Round 3, all 8 items
+
+Round 3 was added to docs/CODE-REVIEW.md by the external reviewer after
+the R2-14 "N/A" verdict was corrected (the backup-restore overwrite bug
+is real — it returned as R3-1). All 8 triaged REAL, fixed, deployed.
+
+**Fixes**
+- **R3-1** (Panel.qml, onSettingsCmd): the settings-restore path copied
+  the ENTIRE backup doc whenever any key was missing, rolling every
+  diverged live setting back. Now copies only keys absent from the live
+  entry; a fully-missing entry still recovers in full.
+- **R3-2** (Panel.qml): rebound usage readouts no longer show a flat
+  invented 0%. New `usedReadout()`/`usedChip()` helpers: when the bound
+  sensor has a usage fraction → used percent (+ sensor text) as before;
+  otherwise → the sensor's own text (e.g. "55°C"). `statColor` falls
+  back to the raw value's position in the effective range for
+  temp/fan/power/clock bindings (fades toward red like the graph).
+  RAM/VRAM readouts and the disk usage chip all routed through them.
+- **R3-3** (Panel.qml): `flushAlerts()` gates on a synchronous
+  `alertBusy` flag (set before the command assignment, cleared in
+  `alertProc.onExited`) instead of reading `alertProc.running` back, so
+  a deferred process start can't let a second same-sample alert
+  overwrite the first.
+- **R3-4** (Panel.qml): user decision — unticking Auto before any peak
+  is recorded leaves the range cleared (no remember-and-restore).
+  Documented in the `setAutoRange` comment.
+- **R3-5** (SettingsPopup.qml): Min/Max field suppress checks compare
+  against the SAVED range (`host.sensorRanges`), not the effective one —
+  retyping the displayed Auto peak now saves and pins instead of being
+  suppressed.
+- **R3-6** (SettingsPopup.qml): the paintRevision field refresh skips
+  the rewrite while a range field has focus (defensive clobber guard).
+- **R3-7** (CaseDiagram.qml): `Connections` on the host's
+  `paintRevision` request a canvas repaint, so Ranges-tab changes
+  update the diagram while the CASE tab is visible.
+- **R3-8** (SettingsPopup.qml): root `KeyboardPanel` braces dedented to
+  column 0 (review said "14 spaces"; actual stray indent was 2).
+
+**Deployed** — Panel.qml md5 `2a6dd5e1074f597ef455fcb13cb36860`,
+SettingsPopup.qml `e0085c00ce3d458e9064f35d1f48dc1b`, CaseDiagram.qml
+`3c49d040150748ab5506cd4a3554a7e9`; repo == plugin dir (md5-verified).
+
+**Verified** — qmllint 0 errors on all three files; brace/paren balance
+0; tests 3/3; restarted clean (log `atmmy2cdqt`, quickshell PID
+1055998, sampler PID 1057413, 0 real errors after the "Got intercept"
+filter).
+
+**Not done / for the user**
+- Round-3 manual checks: rebind ram-used/vram-used to a temp sensor →
+  readout shows the real reading (no 0%), colour still reacts; Ranges
+  tab → CASE diagram colours update live; type a saved peak as the new
+  Min/Max → range pins and Auto switches off; two alerts in one sample
+  → both notifications arrive.
+- All work still UNCOMMITTED (git HEAD `79f4783`); upstream PR #23862
+  open/mergeable.
+- Parked per user: the big ProcTable refactor — last task of all.
+
+## 2026-12-21 (late) — ProcTable extraction (the parked refactor) DONE
+
+The PROCESSES block (old Panel.qml l.3598–4480, 883 lines) is now `ProcTable.qml`
+(909 lines). Panel.qml: 5,676 → 4,794 lines; the block is a 4-line instance at
+l.3592–3598: `ProcTable { id: procTableSec; host: root }`.
+
+**Pattern** (same as CaseDiagram/SettingsPopup): `property var host: null`; every
+`root.*` ref inside became `host.*`; inner ids stay private. Chrome heights are
+plumbed as Panel readonly props (`cardFlicker`, `cardHeaderRow`, `cardTabBar`,
+`cardErrorMeasure`) so the component's implicitHeight calc stays live. Panel-facing
+refs rewired: `procSec.implicitHeight` → `procTableSec.implicitHeight` (l.1383),
+`procFilterInput` → `property alias filterInput: procFilterInput` (l.1412 clear fn,
+l.2248 keyCatcher blocked), `procSec.visible` → `procTableSec.visible` (l.2257–2263).
+The `procMenu` (Terminate/Kill) moved INSIDE ProcTable.qml — its only consumer was
+the in-block `procMenu.popup(...)`; menu items call `host.procKillRow(...)`.
+
+**Deployed** (md5 both sides match): Panel.qml `bebfdb7d573d56f2a14becef09b0c663`,
+ProcTable.qml `f332754d9c64b26bbd27300944847784`. qmlcache cleared, shell restarted
+(log `yqdnb0ddqt`, quickshell PID 1090906, sampler PID 1092596).
+
+**Verified live** (ydotool-driven, screenshots in
+`~/.hermes/cache/scratch/`): table renders with all columns + rows; header click
+re-sorts (arrow moves); right-click row → kill menu pops with Terminate/Kill and
+row highlights, Escape closes it; `/` opens the filter field, typing filters to
+matching rows, Escape clears + hides it; panel closes via bar toggle; no QML
+errors in the log after all interactions. Tests 3/3.
+
+**Log notes (not regressions):** two "Parameter ... is not declared" deprecation
+warnings (ProcTable.qml:71 `event`, :864 `mouse`) — pre-existing handler style
+copied verbatim from Panel.qml, fires only when those handlers run; one transient
+"possible QQuickItem::polish() loop" at ProcTable.qml[40:3] (procTitleRow) during
+the filter show/hide — once, not looping, rendering/behaviour verified fine.
+The "Process crashed: quickshell" notification on screen is from the restart
+itself (old instance killed), not a new crash.
+
+**Not done / for the user**
+- Final visual pass over the panel (you do this yourself).
+- All work still UNCOMMITTED (git HEAD `79f4783`); PR #23862 open/mergeable.
+- Pre-split backup: `/home/ecob/Projects/omasysinfo-backup-2026-12-21` (verified,
+  392 files). ydotoold (started for the UI tests) has been stopped again.
+
+## 2026-12-21 (morning) — hidden-sample-rate feature + Icon/Value recording parity
+
+User-requested feature (todo `hidden-refresh-rate-setting` +
+`icon-mode-record-while-hidden`, both now done):
+
+- **New setting `hiddenSampleRate`** (int 0–600 s, default 5, 0 = pause sampling
+  entirely while hidden). Replaces the hardcoded `idleSampleRate = max(5,
+  refreshRate)` floor. Panel.qml: property + `hiddenRateClamped()` + settings-doc
+  comment; both timers now use `opened ? refreshRate : hiddenSampleRate` and run
+  on `opened || hiddenSampleRate > 0`.
+- **Bar-mode parity**: the `barMode === "Value"` gate is gone from both timers —
+  Icon and Value mode now sample/record identically while hidden (user hard
+  requirement; R4-G guardrail respected by default). barMode only affects display.
+- **Settings UI**: "Hidden sample rate (seconds)" row (+ hint "0 pauses sampling
+  while the dashboard is hidden") in the Other tab, below Refresh rate/Graph
+  range — added as a new Row, existing side-by-side layout untouched.
+- Behaviour note: hidden sampling is now the fixed hiddenSampleRate (default 5)
+  regardless of refreshRate; previously it was max(5, refreshRate), so users with
+  refreshRate > 5 sample slightly faster while hidden by default. Documented in
+  the settings comment.
+
+Deployed + verified: Panel.qml `7cc965c5f6b18b529d36a1eb48ba8ec5`, SettingsPopup.qml
+`b12d30cffff8d8570c5aefc9803acc80` (md5 both sides). qmllint 0 errors, braces 0,
+tests 3/3, shell restarted clean (log `vzyp5c0eqt`). User visually confirmed all
+checks incl. persistence and Icon-mode hidden recording. Backup first:
+`omasysinfo-backup-2026-12-21-pre-features` (430 files, verified). Still
+UNCOMMITTED on HEAD `79f4783`. Remaining: Round 4 (C1/C2/C3 + O1/O2/O4, then
+O3(a)/O6/O7) — O2 doubles as todo `pause-procs-while-closed`.
+
+## CODE-REVIEW Round 4 (2026-12-21) — C1–C3, O1/O2/O3a/O4/O6/O7 + column spacing
+
+Round 4 applied, deployed, user-verified. All UNCOMMITTED on HEAD `79f4783`;
+backup `omasysinfo-backup-2026-12-21-pre-round4` (430 files, verified) first.
+
+**ProcTable.qml** (deployed md5 `8745bebf659ade09c6836aed813bb140`):
+- R4-C1: all 7 implicit-handler sites explicit (`function(event)`/`function(mouse)`);
+  zero "is not declared" warnings in the log after the user exercised
+  filter/Escape/Tab/sort/right-click.
+- R4-C2: `procTitleRow` explicit `height: Math.max(...)` — no polish-loop warning.
+- R4-C3: stale menu-parenting comment corrected.
+- Column spacing (two user requests, both confirmed): PID column 36→46 (+10px
+  gap before PID); Program 175→155.5 and Command constant 611→601.5 so Program
+  is exactly 5px narrower than Command while both keep their combined 316px.
+  Command = `parent.width - 601.5 - 18` in header + body (601.5 = eight fixed
+  columns totalling 505.5 + eight 12px gaps; −18 = scrollbar reserve).
+
+**Panel.qml** (deployed md5 `6153000f4d79a5f4bf2a49e01d1046e1`):
+- R4-O1: `pushGraphPoints` shares refs for untouched history keys; the
+  `onPaintRevisionChanged` copy keeps slicing deliberately (identity change
+  forces the repaint — CODE-REVIEW #17).
+- R4-O2: `refreshProcRows()` gated on `root.opened` (R4-G: graphs/history/
+  alerts/peaks keep running while hidden; `onOpenedChanged` sampleNow() refills).
+- R4-O3(a): `procRows` reassigned only when a rendered signature (pid order +
+  displayed values) changes — no ~800-delegate rebuild on unchanged ticks.
+- R4-O4: `sensorMap` key→sensor built in `noteCatalog()`; `sensorByKey` O(1).
+
+**bin/omasysinfo** (deployed md5 `4012e2151a3a0c4165b7be2dd62c14e7`):
+- R4-O6: boot-statics (RAM spec, GPU model, CPU topology, core map) cached in
+  state.json `statics`/`statics_btime`; recomputed only on btime change;
+  topology getters also invalidate on an online-thread-count mismatch (hotplug).
+- R4-O7: rapl direct-read-first with `sudo -n cat` fallback (this machine's
+  counter is root-only, so the fallback path stays exercised); `procs()` gates
+  cmdline+io reads on `rss_kb > 0`; `_proc_gpu` readlink-filters `/dev/dri/*`
+  fds — the review's suggested fdinfo size filter is impossible (procfs reports
+  `st_size` 0 for fdinfo files; the first attempt regressed 12 GPU pids to
+  (0,0), caught by an old-vs-new comparison across all pids); `disk_stats()`
+  memoized per run (7 parses → 1).
+- Verified: py_compile + tests 3/3; old-vs-new output identical (124 sensors,
+  6 disks, same spec/model/topology, identical keys); `_proc_gpu` 0 diffs
+  across 469 pids (12 GPU processes identical); state.json statics present and
+  btime-keyed; sampler output parity after deploy.
+
+NOT done: O5 (skipped — repaint-cadence risk), O8 (deferred — own task),
+O9a (skipped — low value), O9 (⛔ forbidden by R4-G). CODE-REVIEW.md Round 4
+sections annotated ✅/⏭️/⏸️/⏹️ accordingly.
+
+User visual pass confirmed: bars, proc table, sort, filter, right-click menu,
+Escape/Tab, scrollbar drag, close+reopen — "looks good".
+
+
+---
+
+## Threshold alarms: independent temp alarm + inverted fan low-speed alarm (2026-12-21)
+
+User request: "add a threshold alarm control for temperature and one for fan/pump
+speed... The fan speed alarm needs to be inverted so it goes off if the fan goes
+below a certain RPM". Clarify answers: (1) independent one-number temperature
+threshold, separate from the Ranges-tab graph maxes; (2) single global fan lower
+bound applied to all fans.
+
+### Design decisions
+
+- **Temperature (`alertTempPct`, default 80 = % of range):** REVISED per user —
+  "the temp alarm should be a percentage and driven by the range values. so if it
+  goes above 80% of the range set then the alarm goes off". Per-source threshold =
+  alertTempPct% × that source's explicit Ranges-tab max (bound-sensor-aware, so
+  rebinding moves the alarm). Per-source latches (alertTempPctLatches), same 3°C
+  hysteresis via alertLevel(). Acts as an early warning BELOW the existing 100%-of-
+  max range alerts, which stay untouched. No explicit max or 0% → never alerts.
+  Notification: "<label> temperature above <pct>% of range / <label> at <v>°C
+  (limit <threshold>°C)". (The first implementation was an absolute °C threshold,
+  alertTempC — replaced.)
+- **Fan (`alertFanRpm`, default 0 = off):** inverted — alarm when RPM falls BELOW
+  the bound; per-fan latches (one stalled fan doesn't mask another's clear); wider
+  50 RPM hysteresis (alertFanHysteresis) because PWM-regulated fans hunt a few RPM
+  around target and 3 RPM would chatter. alertLevelLow() is the inverted twin of
+  alertLevel().
+- **Never-spun exemption (the false-alarm fix):** the user has 14 fan sensors and
+  10 read 0 RPM by design (unused it8689/it8792 headers, aquaero fan5/6, GPU
+  zero-RPM idle). A naive global bound would fire constantly on those. Rule: a fan
+  is only checked once it has been observed turning (reading > 0 at least once
+  since the panel started) — `fanSpun` map, session-scoped. A stalled fan was
+  spinning before, so it IS caught; a dead header never was, so it stays silent.
+  "Spun" uses v > 0 (not v > bound) so a fan running BELOW the bound is still
+  caught (it's genuinely under-speed); a fan that never reaches the bound but
+  turns is subject to the alarm, which is the correct semantics.
+- **Known edge case:** the GPU fan (hwmon.amdgpu.fan1) has a zero-RPM idle mode.
+  Once it has spun (GPU hot), its return to 0 at idle will trip the alarm until
+  the GPU cools and the fan re-spins above bound+50. Unavoidable with a single
+  global bound; user can exclude it later if it's noisy (per-fan opt-out wasn't
+  chosen).
+- Fan labels in notifications: fanLabel() turns "hwmon.aquaero.fan1" into
+  "Aquaero fan1" (catalog `name` fields are ambiguous — three controllers each
+  have a "Fan 1 RPM").
+
+### Files changed (all deployed, md5-verified, shell restarted, log clean)
+
+- **Panel.qml** (md5 c8a9beb725b6676c7550d7d646f4a447): alertTempPct/alertFanRpm
+  settings properties; alertTempPctLatches/alertFanLatches/fanSpun state;
+  alertTempPctActive/alertFan derived + alertAny extended (bar urgent badge
+  covers both new alarms); alertFanHysteresis 50; alertLevelLow() + fanLabel();
+  checkAlerts(): per-source %-of-range temp alarm inside the range loop, fan
+  alarm block after the RAM check (iterates root.sensorMap, kind === "fan").
+- **SettingsPopup.qml** (md5 faf19c06ae7e4dbd5860193aca7fa060): "Temp alarm
+  (% of range)" (clamped 0-100) + "Fan alarm (RPM, low)" fields added to the
+  EXISTING THRESHOLD ALERTS Row (one row of four: Disk % / RAM % / Temp / Fan —
+  user asked for them beside the others, not on a second row), same
+  persistSettings pattern; description text under them.
+- **manifest.json** (md5 bf9aaa556addc19ba23244ddd4970265): defaults alertTempPct:
+  80, alertFanRpm: 0 + schema entries (int, Ranges-tab descriptions).
+
+### Verification
+
+- qmllint: no errors (only known false-positive categories); bracecheck depth 0
+  both files; manifest JSON valid.
+- Deployed + qmlcache cleared + shell restarted (log nbrr4v2eqt): no errors,
+  sampler alive, state age 0s.
+- Suggested user test: Ranges tab → THRESHOLD ALERTS → Temp alarm is % of range
+  (default 80): set a source's range max (e.g. CPU 60), 80% → alarm at 48°C
+  (CPU ~49°C → should fire "<source> temperature above 80% of range"). Fan alarm
+  900: aquaero fan1 ~878 + fan3 ~864 are below 900 and spinning → two fan alarms;
+  fan2/fan4 ~1820 silent; dead headers + GPU fan silent. Set back to 0 to clear.
+
+---
+
+## R4-O8: long-lived `--loop` sampler (2026-12-21, DONE)
+
+User decision: implement after Round 4 + alarms; backup taken first
+(`/home/ecob/Projects/omasysinfo-backup-2026-12-21-pre-o8`, 35M). Cadence
+defaults unchanged — `refreshRate` (2s) and `hiddenSampleRate` (5s) stay as-is
+and remain user-adjustable (user: "keep the defaults the same as long as the
+user can change it if they need to"). Settles the R2-20 cadence question.
+
+### bin/omasysinfo (md5 `3493c2c1e797f325fe9621b04662412e`, incl. cache fix below)
+
+- Per-tick computation extracted into `run_tick(state)` -> `(doc, new_state)`.
+  One-shot path behaviour-verified identical to the pre-refactor backup
+  (122 sensors, all keys, parity checked).
+- New `--loop [rate]` mode (default 2.0s, clamped 0.2-60s): one long-lived
+  process, state in memory (NO state.json load/save in loop mode), one NDJSON
+  line per tick, `flush=True`. Deadline-based schedule; if a tick runs long
+  (cold statics), missed slots are skipped, not burst-caught-up.
+- Orphan guard: every tick checks `os.getppid()`; exits when the parent
+  (Quickshell) dies — verified (kill wrapper -> sampler gone within a tick).
+- `now` command on stdin: daemon reader thread sets a `threading.Event`; the
+  main loop `wait()`s on the event instead of sleeping -> immediate
+  state-preserving tick (verified: "now" at 2.5s of a rate-5 loop ticked at
+  2.54s, not 5s+). EOF/closed stdin just leaves the loop on its deadline.
+
+### Panel.qml (md5 `540e08b74be5e99d709babceb52981ed`)
+
+- Old per-tick `sampleProc` + `StdioCollector` + `sampleNow()` REMOVED.
+  Replaced by persistent `samplerProc` (`--loop <rate>`) whose stdout is a
+  `SplitParser("\n")`; each line -> `root.applySample(line)`.
+- Lifecycle: `samplerWanted` = (panel open OR hiddenSampleRate > 0) drives
+  start/stop via `samplerSync()`; cadence changes (open/close, settings)
+  restart the loop at the new rate after a 60ms gap
+  (`samplerRestartTimer`); crashes restart with exponential backoff
+  (1s -> 30s cap; backoff resets after a run alive > 60s).
+- `hiddenSampleRate` 0 while hidden STILL PAUSES (loop stopped) — R4-G
+  requirement preserved; hidden floor is 1s (`Math.max(1, hiddenSampleRate)`).
+- Right-click on the bar icon / value-mode segment ("refresh now") ->
+  `samplerRequestTick()` -> writes `now` to the loop's stdin (state-
+  preserving immediate tick; respects pause-while-hidden).
+- Signal handler uses formal parameters (`onRead: function(data)`) — bare
+  parameter injection is deprecated (Qt warned; fixed before final deploy).
+
+### Verification (all passed)
+
+- `py_compile`; `tests/test_sampler.py` 3/3; one-shot output parity vs the
+  pre-O8 backup.
+- Loop smoke: rate-1 -> 1 line/s, all valid JSON; `now` test above; orphan
+  guard test above.
+- Live deploy: shell restarted clean (log `9kmsft3eqt`), no QML errors, no
+  deprecation warnings; loop process running (`--loop 1` per the user's
+  saved rates), state R, RSS 38MB, 3.3% of one core at 1s cadence — CPU
+  climbing proves ticks flow AND the pipe is drained (QML reads each line;
+  an unread 64KB pipe would block the writer after ~2 lines).
+
+### What was NOT done / consequences
+
+- Loop mode never writes state.json — per-pid GPU%/VRAM accumulators and
+  rate baselines live in the loop process only. After a loop restart (crash
+  or shell restart) they reset: first tick shows None/0 for GPU% and rates,
+  settling over the next couple of ticks. Statics (dmidecode etc.) also
+  recompute once per loop start (~1-2s cold first tick).
+- state.json on disk is now written only by one-shot mode (tests, manual runs).
+- R4-O9 (graph timer while closed) remains ⛔ DO NOT APPLY.
+- The user's visual check (graphs updating at 1s, right-click refresh,
+  open/close cadence switch) was pending at handoff time.
+
+### Bug found in user testing: frozen sysfs values (fixed same day)
+
+User reported CPU temp, GPU temp/power/load and all aquaero sensors frozen
+while most other readings updated. Reproduced from the CLI: loop output was
+identical across ticks (k10temp 46.1 x6, aquaero fan1 805, gpu.busy 0) while
+one-shot mode moved fine in BOTH the old (pre-O8) and new builds — so the
+regression was loop-specific, not the run_tick extraction.
+
+**Cause:** the sampler's read caches were designed for one-shot mode ("the
+process lives one sample") and lived for the whole process lifetime:
+
+- `_READ_CACHE` (read_int/read_str): every hwmon/GPU sysfs value returned the
+  first tick's reading forever — this froze temps, fans, voltages, GPU stats.
+- `_HWMON_DIR_CACHE` (hwmon_dir chip probes): static mapping, cleared anyway.
+- `_nv_cache` (whole nvidia-smi row): would freeze the entire GPU row on
+  NVIDIA cards.
+- `_DISKSTATS_CACHE` (/proc/diskstats memo): disk read/write rates would decay
+  to 0 forever (baseline frozen at tick 1).
+
+**Fix:** `run_tick()` clears all four at the start of every tick. Dedupe within
+a tick is preserved (that was their purpose); delta counters live in `state`,
+not these caches, so rates are unaffected.
+
+**Verification:** sentinel-injection unit check (all four caches cleared and
+re-read fresh after run_tick); loop repro now shows cpu temp, gpu
+temp/power/clock, vram temp, aquaero temps+fans and ram usage moving across
+ticks — the remaining identical values are legitimately stable (0-RPM fans,
+idle temps, voltage rails; same set as healthy one-shot runs). Tests 3/3;
+one-shot doc unchanged (15 keys, 122 sensors). Deployed to both sides
+(md5 `3493c2c1...`), shell restarted clean (log `pw0t9f4eqt`), live loop
+ticking at the user's 1s cadence.

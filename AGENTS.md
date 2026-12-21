@@ -1,5 +1,30 @@
 # omasysinfo — project notes
 
+## AI context-efficient workflow (added 2026-12-19)
+
+Project files have grown large (`Panel.qml` ~4,900 lines). Do not read whole files
+or long logs into context. Start with `AGENTS.md` and `docs/MAP.md`, then:
+
+```sh
+scripts/outline.sh Panel.qml          # headings/sections/properties/functions + line numbers
+rg -n 'procSec|paintBoard|Tab 2' FILE # locate the anchor
+sed -n '120,240p' FILE                # read only the relevant range (or read_file offset/limit)
+```
+
+- Read only the section needed for the task (~≤200–300 lines per read).
+- Do not read all of `Panel.qml`, `CaseDiagram.qml`, `SettingsPopup.qml`, or `HANDOFF.md`
+  (`HANDOFF.md` is long history — read its top ~60 lines or `rg -n '^## ' HANDOFF.md`).
+- When adding a file, renaming one, or moving a major section anchor, update `docs/MAP.md`
+  in the same change. Keep `HANDOFF.md` concise at the top; no huge logs.
+- If a section becomes self-contained or grows large, split it into its own QML component
+  as a focused change (don't refactor all of `Panel.qml` at once). Wire it up, verify with
+  `qmllint` + shell log, and update `docs/MAP.md`.
+- Use subagents for broad exploration and ask them to return only paths/findings.
+- Prefer `rg -n`, `scripts/outline.sh`, `git diff --stat`, `qmllint` and short test runs
+  over dumping full output.
+- Agents: review `docs/MAP.md` before working; it lists every file and the `Panel.qml` /
+  `SettingsPopup.qml` section anchors.
+
 ## System-file patch: KeyboardPanel focus in stay-open mode
 
 `/usr/share/omarchy/shell/Ui/KeyboardPanel.qml` is patched (root-owned, applied
@@ -21,6 +46,10 @@ it up when the user clicks another window.
 
 ## Deploy
 
-Deploy = `cp Panel.qml manifest.json ~/.config/omarchy/plugins/omasysinfo/`
-then `rm -rf ~/.cache/quickshell/qmlcache && omarchy-restart-shell`.
-Never kill quickshell by hand.
+Deploy = copy every changed QML file + `manifest.json` into
+`~/.config/omarchy/plugins/omasysinfo/` (the plugin dir also contains `bin/` and
+`qmldir` — don't delete them), verify matching md5s, then:
+`rm -rf ~/.cache/quickshell/qmlcache && omarchy-restart-shell`.
+Never kill quickshell by hand. Check the newest
+`/run/user/1000/quickshell/by-id/<instance>/log.qslog` with `grep -a` for
+`qrc:`/errors (zero = clean load).

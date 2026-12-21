@@ -1,0 +1,1571 @@
+# omasysinfo — code review findings (2026-12-20)
+
+Read-only review of the project at `/home/ecob/Projects/omasysinfo` (state reviewed:
+`Panel.qml` 5,483 lines, `SettingsPopup.qml` 1,280 lines, `CaseDiagram.qml` 728 lines,
+`bin/omasysinfo` 1,990 lines, `manifest.json` v1.4.0-alpha.3).
+
+Status at review time: `python3 -m py_compile bin/omasysinfo` OK,
+`python3 tests/test_sampler.py` 6/6 pass, `qmllint` reports no errors (only
+`block-scope-var-declaration` warnings). A live run of `bin/omasysinfo` on this
+machine took ~2.5–3.1 s and printed a ROCm-SMI deprecation warning to stderr.
+
+**Four rounds are recorded here.** Round 1 (items 1–32, ✅/⛔ annotated), Round 2
+(`R2-1…R2-20`, all fixed), Round 3 (`R3-1…R3-8`, all fixed). **Round 4**
+(`R4-C*`, `R4-O*`) is the post-ProcTable-split review + efficiency audit: the
+extraction is verified faithful; remaining items are Qt deprecation-handler
+fixes, two stale comments, and a ranked list of risk-free-to-moderate
+optimisations (start with R4-O1 and R4-O2). No feature changes required anywhere.
+
+How to use this document: items are ordered by seriousness (Section 1 first).
+Each item gives file/line anchors, the defect, why it matters, and a suggested
+direction. Line numbers are from the reviewed snapshot — re-verify with `rg -n`
+before editing. Per `AGENTS.md`, deploy changed QML/manifest to
+`~/.config/omarchy/plugins/omasysinfo/`, clear `~/.cache/quickshell/qmlcache`,
+restart the shell, and check the quickshell log.
+
+Legend: **S1** = crash / data loss / broken core interaction, **S2** = wrong
+numbers or clearly visible malfunction, **S3** = edge case / inconsistency,
+**S4** = minor polish / docs.
+
+---
+
+## S1 — Critical (crash, data loss, broken interaction)
+
+### 1. ✅ Sampler run time exceeds the default refresh interval (graphs & bar drift)
+
+> ✅ **DONE 2026-12-20** — Memoized the redundant sysfs reads (`read_int`/`read_str`/`hwmon_dir`) in `bin/omasysinfo`; sampler ~3 s → typically ~1 s. The residual bimodal Aquaero I2C cold-read latency is hardware, not code. The graph-cadence follow-up (size history from measured cadence) was raised and declined by the user. See HANDOFF.md "CODE-REVIEW #1".
+
+- **Where:** `bin/omasysinfo` `hwmon_sensors()` (l.1237), `aquaero_fan_max()` (l.154),
+  `aquaero()` (l.1040), `gpu_model_name()` (l.899); `Panel.qml` refresh timer
+  (l.1958–1970), `sampleNow()` (l.1500–1505), `fullSamples` (l.1199),
+  `pushGraphPoints()` (l.1610–1647), graph timer (l.1972–1980).
+- **What:** A full sample takes ~2.5–3.1 s on this machine (profiled: ~2.0 s in
+  `hwmon_sensors()` / `aquaero_fan_max()`, each Aquaero sysfs read ~0.2 s, plus
+  `lspci` ~0.2 s). `refreshRate` defaults to 2 s. `sampleNow()` returns early while
+  `sampleProc.running`, so every other timer tick is dropped. The graph timer fires
+  independently every `refreshRate` seconds but `pushGraphPoints()` skips when
+  `sampleSeq === lastGraphSeq`, so points actually arrive every ~4 s while
+  `fullSamples = graphRange * 60 / refreshRate` assumes 2 s spacing.
+- **Why it matters:** The graph x-axis covers roughly 2× the selected time range,
+  and bar values lag. This is systematic on the author's own machine because the
+  Aquaero hwmon reads are slow.
+- **Suggested direction:** Reduce redundant Aquaero/hwmon reads (cache
+  `hwmon_dir("aquaero")` and per-channel reads within one sample run; read each
+  channel once and derive fan max/text from the same read; avoid re-globbing in
+  `aquaero_fan_max`). Consider timing the sample and either adapting the graph
+  point spacing to measured cadence, or lowering hwmon cost so a sample fits well
+  inside 1 s. Do not simply skip graph ticks silently.
+- **Verify:** `time python3 bin/omasysinfo >/dev/null` under 1 s, and graph range
+  matches the selected minutes when `refreshRate` is 1–2 s.
+
+### 2. ✅ Unhandled `KeyError` can kill the whole sampler in `ai()`
+
+> ✅ **DONE 2026-12-20** — pr_mean now hoists `pr_tok = metrics.get(...)` and guards both operands (mirrors gen_mean), so a missing tokens counter no longer KeyErrors. See HANDOFF.md "CODE-REVIEW #2 / #28 / #29a".
+
+- **Where:** `bin/omasysinfo` l.1622–1626.
+- **What:**
+  ```python
+  pr_mean = (metrics["llamacpp:prompt_tokens_total"] / metrics["llamacpp:prompt_seconds_total"]
+             if metrics.get("llamacpp:prompt_seconds_total") else None)
+  ```
+  If `llamacpp:prompt_seconds_total` is present but
+  `llamacpp:prompt_tokens_total` is absent, this raises `KeyError`, which is not
+  caught by the surrounding `except (OSError, ValueError)` (l.1699). The process
+  exits with a traceback and no JSON is printed.
+- **Why it matters:** The panel shows "Sampler failed (exit …)" for the entire
+  dashboard because of one missing Prometheus metric. `gen_mean` right above
+  (l.1622–1624) already guards both operands with `.get()`.
+- **Suggested direction:** Mirror the `gen_mean` pattern: read both values with
+  `.get()` and fall back to `None`.
+- **Verify:** Unit-test `ai()` or add a test that a `/metrics` body containing
+  only `llamacpp:prompt_seconds_total` does not raise.
+
+### 3. ⛔ N/A — Import confirmation applies the import on Enter even though Cancel is pre-selected
+
+> ⛔ **N/A (2026-12-20):** The import/export feature this targets was removed from the plugin before this review was written — there is no import-confirm dialog and no `importSettings()` path (verified: no `importSettings`/`exportSettings`/`importConfirm`/`omasysinfo-settings` anywhere in Panel.qml/SettingsPopup.qml). No action needed.
+
+- **Where:** `SettingsPopup.qml` l.40–53 (`settingsKeyCatcher.onReturnRequested`),
+  l.1263–1279 (`ConfirmDialog`), comment l.1264–1266.
+- **What:** `ConfirmDialog` is declared with `selectedIndex: 0` (Cancel) and has a
+  `handleKey()` method, but nothing calls it. `PanelKeyCatcher.onReturnRequested`
+  unconditionally does:
+  ```qml
+  if (settingsPanel.importConfirmOpen) {
+    settingsPanel.importConfirmOpen = false
+    host.importSettings()
+  }
+  ```
+  Arrow/Tab/move keys never change the dialog selection either
+  (`PanelKeyCatcher` emits `moveRequested`, which SettingsPopup ignores).
+- **Why it matters:** Contradicts the explicit safety gate ("Cancel is the
+  pre-selected button… a stray Enter can never apply an import", stale-file
+  incident 2026-12-17). A stray Enter overwrites settings from
+  `~/omasysinfo-settings.json`.
+- **Suggested direction:** Forward key events to `importConfirm.handleKey(...)`
+  when `importConfirmOpen`, and apply the import only from `onConfirmed`.
+- **Verify:** Open import confirm, press Enter → nothing imported; select Import
+  (arrow/mouse) then Enter → imported; Escape cancels only the dialog.
+
+### 4. ✅ Settings key catcher is never blocked while editing TextFields or dropdowns
+
+> ✅ **DONE 2026-12-20** — Added a FocusScope seam (`settingsContentScope`) around the settings column; the catcher now uses `blocked: settingsContentScope.activeFocusItem !== null`, so it yields whenever any TextField or dropdown trigger holds focus. Covers all 13 fields + both dropdown types in one binding (no per-field ids, Repeater-safe). Deployed; shell restarted clean (0 Type/Reference/RangeErrors). See HANDOFF.md "CODE-REVIEW #4 / #8 / #9".
+
+> **TRIAGE 2026-12-20 — REAL — S1:** SettingsPopup's PanelKeyCatcher (l.35) has no `blocked` binding; keys stolen from its 13 TextFields. (Review's 'Enter toggles stay-open' detail is stale; core defect live.)
+
+- **Where:** `SettingsPopup.qml` l.40 (`PanelKeyCatcher`), vs the contract in
+  `/usr/share/omarchy/shell/Ui/PanelKeyCatcher.qml` l.25–36.
+- **What:** `PanelKeyCatcher` has no `blocked:` binding. Its `Keys.onPressed`
+  consumes `j/k/h/l/x/Space/Tab/arrows/Return/Escape` with `Keys.BeforeItem`, so
+  while a settings `TextField` has focus, typing those keys or pressing
+  Escape/Return triggers panel-level actions (close settings, accept import,
+  toggle rows) instead of field editing/navigation. Same for
+  `FlatDropdown`/`Dropdown` popups.
+- **Why it matters:** Core settings editing is unreliable; Escape closes the whole
+  settings panel from inside a field.
+- **Suggested direction:** Bind `blocked` to "any settings field has active focus
+  or a dropdown popup is open" (check `activeFocus` on TextFields/NumberFields,
+  and the dropdown `popupOpen`/`expanded` properties). Follow the pattern used by
+  other Omarchy panels.
+- **Verify:** Focus each settings TextField/NumberField and type `j`, `k`, `x`,
+  space, Backspace, Escape, Return → normal text editing; arrow keys in an open
+  dropdown move the selection without closing settings.
+
+### 5. ✅ Ranges-tab rows are rebuilt on every sample tick (wipes in-progress edits)
+
+> ✅ **DONE 2026-12-20** — `rangesGroups` converted from a live binding to a signature-cached `noteRangesGroups()` (same pattern as `rangesSensors`); it no longer rebuilds every sample, so Ranges-tab min/max edits survive. See HANDOFF.md "CODE-REVIEW #5".
+
+- **Where:** `Panel.qml` `rangesGroups` (l.255–~295), `defaultBindings` (l.189),
+  `defaultKeyFor()` (l.400–403), `applySample()` (l.1512); `SettingsPopup.qml`
+  l.1079–1081.
+- **What:** `rangesGroups` calls `root.defaultKeyFor(t.id)` → reads
+  `root.defaultBindings` → reads `root.metrics`, which is reassigned every sample.
+  Therefore `rangesGroups` returns a new array each tick, and the Ranges Repeater
+  bound to `host.rangesGroups` destroys/recreates all delegates and their
+  TextFields every refresh. `rangesSensors` was explicitly cached by signature to
+  prevent this (`Panel.qml` l.247–251), but `rangesGroups` is not cached.
+- **Why it matters:** Typing a min/max value in the Ranges tab gets thrown away
+  every couple of seconds.
+- **Suggested direction:** Cache `rangesGroups` by a signature covering
+  `rangesSensorsSig`, `windowBindings`, section/target structure and disk list
+  (same pattern as `rangesSensors`/`sensorCatalog`), or stop depending on live
+  `metrics.defaults` for grouping (resolve default keys from the cached catalog).
+- **Verify:** Open Ranges tab, focus a Min field, wait 10 s while typing → field
+  keeps focus and text.
+
+### 6. ✅ Editing only the Min range field silently discards the range
+
+> ✅ **DONE 2026-12-20** — `rangeMinF`/`rangeMaxF` handlers now fall back to the current/default opposite bound when the other field is blank, so a Min-only or Max-only edit saves instead of being lost (or silently reset to 0). See HANDOFF.md "CODE-REVIEW #6".
+
+- **Where:** `SettingsPopup.qml` `rangeMinF.onEditingFinished` l.1155–1172;
+  `Panel.qml` `setSensorRange()` l.1026–1035.
+- **What:** With no saved range, `rangeMaxF.text` is `""` (only a placeholder is
+  shown). Editing Min calls
+  `host.setSensorRange(modelData.key, v, parseFloat(rangeMaxF.text))` → max =
+  `NaN`. `setSensorRange` sees `!(hi > lo)` and deletes the saved range (also
+  stripping the Auto tick), so the edit is lost.
+- **Why it matters:** A common operation (setting a Min threshold first) does
+  nothing and can remove an existing Auto flag.
+- **Suggested direction:** Fall back to `cur ? cur.max : host.defaultRangeOf(key).max`
+  when the Max field is blank, mirroring the Max-field handler's fallback. The
+  Max-field handler's `parseFloat(rangeMinF.text) || 0` should similarly fall
+  back to current/default min.
+- **Verify:** On a sensor with no saved range, set only Min → range saved with the
+  default max; set only Max → range saved with default min.
+
+### 7. ✅ Process-row click/right-click hit testing is misaligned with the rows
+
+> ✅ **DONE 2026-12-20** — Hit test now uses the rows' actual geometry (`Style.space(16)+space(4)` pitch, `5+space(4)` top offset), matching the `procSelHi` band, so clicks/right-clicks select the row you actually clicked. See HANDOFF.md "CODE-REVIEW #7".
+
+- **Where:** `Panel.qml` `procMouse.onPressed` l.4280–4287 vs selection band
+  l.4253–4260.
+- **What:** Hit testing uses `pitch = Style.space(16) + Style.space(6)` and no
+  top offset. Rows start after a 5px spacer + 4px spacing and repeat at
+  `Style.space(16) + Style.space(4)` (as `procSelHi` correctly computes:
+  `y: procTable.y + 5 + Style.space(4) + selected * (16 + 4)`).
+- **Why it matters:** Clicks and the kill menu select the wrong process
+  progressively further down the list; the top blank strip hits row 0. Killing
+  the wrong process via the right-click menu is a real hazard.
+- **Suggested direction:** Share the row geometry (top offset + pitch) between
+  `procMouse` and `procSelHi`, and compute
+  `i = Math.floor((mouse.y - topOffset) / pitch)` with a bounds check.
+- **Verify:** Click row k (top and bottom of list) → `procSelected === k`; click
+  the top strip → no selection; right-click row k → menu targets row k's PID.
+
+### 8. ✅ Stay-open mode: clicking the bar icon closes then immediately reopens
+
+> ✅ **DONE 2026-12-20** — `iconButton.onPressed` now mirrors the value-mode segment / Escape path: sets `closingIntentionally = true`, calls `root.toggle()`, clears the flag on `Qt.callLater`. A bar click is now an intentional close that stay-open mode won't undo. Deployed; shell clean. See HANDOFF.md "CODE-REVIEW #4 / #8 / #9".
+
+> **TRIAGE 2026-12-20 — REAL — S1:** iconButton.onPressed (Panel.qml:1987) toggles without closingIntentionally, so stay-open reopens; other close paths set the flag.
+
+- **Where:** `Panel.qml` `iconButton.onPressed` l.2017–2020 vs Value-mode segment
+  l.2048–2055, Escape l.2134, `onOpenedChanged` l.1982–1996.
+- **What:** The icon calls `root.toggle()` without setting
+  `closingIntentionally = true` (the value-mode segment and Escape do). In
+  stay-open mode, `onOpenedChanged` sees `opened === false` with `stayOpen` true
+  and an intentional-close flag false, and reopens on `Qt.callLater`.
+- **Why it matters:** The main way to close the dashboard in stay-open mode
+  appears not to work.
+- **Suggested direction:** Use the same intentional-close guard as the value-mode
+  segment (set flag, toggle, clear on `Qt.callLater`). Audit every other
+  `root.toggle()`/close path for the same omission (e.g. bar-segment clicks).
+- **Verify:** With stay-open on, click icon to close → dashboard stays closed;
+  Escape still closes; Value-mode segment still closes.
+
+### 9. ✅ RAM temperature / memory-pressure columns have wrong visibility and ignore target binding
+
+> ✅ **DONE 2026-12-20** — (a) `showRamPsi()` now honours `windowTargetVisible` so hiding one target no longer blanks both. (b) ram-temp/ram-psi text use `targetText()` and their graphs use `boundKey()` (hist + paintGraph), matching the cpu-temp bound-aware pattern — they now follow the user's target binding. Display-identical at defaults. Deployed; shell clean. See HANDOFF.md "CODE-REVIEW #4 / #8 / #9".
+
+> **TRIAGE 2026-12-20 — REAL — S1:** ram-temp/ram-psi hardcode ram_temp_c/psi_some + hist keys (3047-3083) while visibility/colour follow boundKey; showRamPsi() ignores target visibility.
+
+- **Where:** `Panel.qml` `ramTempPresent()`/`ramPsiPresent()`/`showRamPsi()`
+  l.1234–1246, RAM section l.3045–3098; also RAM/VRAM "used" text l.3025, 3372.
+- **What:**
+  - Temp column is `visible: ramTempPresent() && !showRamPsi() && windowTargetVisible("ram-temp")`.
+    With `ramSidePsi` on and `ram-psi` hidden, the temp graph disappears even
+    though `ram-temp` is visible. With `ramSidePsi` off and `ram-temp` hidden,
+    the PSI column stays hidden even if `ram-psi` is available.
+  - Values and history keys are hardcoded (`metrics.ram.ram_temp_c`,
+    `hist["ram.temp"]`, `paintGraph(..., "ram.temp")`, `hist["ram.psi"]`,
+    `paintGraph(..., "ram.psi")`, `metrics.ram.used_gib`) instead of following
+    `root.boundKey("ram-temp")` / `boundKey("ram-psi")` / `boundKey("ram-used")`.
+    If the user rebinds those targets, the graph/readout shows the hardware
+    metric while colour/range/tooltip use the bound sensor.
+  - RAM/VRAM used text (l.3025, 3372) likewise reads raw sampler fields while the
+    graph follows `boundKey()`.
+- **Why it matters:** Settings for `ramSidePsi`, hidden targets, and rebinding
+  produce wrong/missing columns.
+- **Suggested direction:** Derive each column's visibility and value from the
+  bound sensor key and `windowTargetVisible(target)`; use the bound key for
+  history/paint lookups. Keep the "RAM temp vs PSI" side-by-side choice
+  independent of whether a target is hidden.
+- **Verify:** Toggle `ramSidePsi`/hide targets/rebind `ram-temp` → column
+  visibility and values match the bound sensors.
+
+---
+
+## S2 — High (wrong results / clearly visible malfunction)
+
+### 10. ✅ CaseDiagram spin timer runs while the dashboard is closed
+
+> ✅ **DONE 2026-12-20** — Timer `running` now also requires `diagram.host.opened`, so fan spin stops when the dashboard is closed (mainTab alone stayed true after closing). Deployed; shell restarted clean. See HANDOFF.md "CODE-REVIEW #10 / #12 / #14".
+
+> **TRIAGE 2026-12-20 — REAL — S2:** Timer gates only on mainTab===2, never on opened/visible (CaseDiagram.qml:174-177); runs while closed on CASE tab.
+
+- **Where:** `CaseDiagram.qml` l.174–177.
+- **What:** `Timer { interval: 50; running: diagram.host && diagram.host.mainTab === 2 }`.
+  `mainTab` stays 2 after the popup closes, so the 50 ms timer keeps updating
+  angles and calling `requestPaint()` on a hidden canvas indefinitely.
+- **Why it matters:** Wasted CPU (20 fps timer + canvas repaint bookkeeping) for
+  as long as the dashboard is closed with the CASE tab selected.
+- **Suggested direction:** Require `diagram.host.opened` as well (and optionally
+  `host.showCaseDiagram`). The comment at l.171–173 notes child `visible` stays
+  true when a parent tab is hidden — so also check the real open state.
+- **Verify:** Select CASE tab, close dashboard, watch idle CPU / add a temporary
+  log in `onTriggered`.
+
+### ✅ 11. Temperature alerts compare raw hardware values against the bound sensor's range (and auto-range causes repeat alerts)
+
+> ✅ **DONE 2026-12-20** — Alert value now comes from the bound sensor (raw sampler field as fallback), and the threshold from the user's explicit saved range max only — an auto-range session peak is no longer used as an alarm limit, so repeat alerts on new session highs are gone. Unbound / no-explicit-max targets don't alert. Hysteresis latch unchanged. Deployed; shell restarted clean. See HANDOFF.md "CODE-REVIEW Tier 5".
+
+> **TRIAGE 2026-12-20 — REAL — S2:** tsrc uses raw temps but threshold from rangeOf(boundKey(target)) (1594-1597); Auto range = session peak so each new high re-fires.
+
+- **Where:** `Panel.qml` `checkAlerts()` l.1563–1583, `rangeOf()` l.899–910,
+  `alertLevel()`/`ALERT_HYSTERESIS` nearby.
+- **What:**
+  - `tsrc` values are raw fields (`m.cpu.temp_c`, `m.gpu.temp_c`,
+    `m.ram.ram_temp_c`, `m.aquaero.temps[a]`), while the threshold comes from
+    `root.rangeOf(root.boundKey(target))`. If `cpu-temp`/`gpu-temp`/`ram-temp`/
+    `aq-temp-N` is rebound to another sensor, the alert compares sensor A's value
+    to sensor B's max.
+  - With Auto range on, `rangeOf()` returns the session peak as `max`. The
+    threshold therefore rises with the peak: any new session high satisfies
+    `value >= threshold`, and the hysteresis latch clears relative to a peak that
+    never decreases → repeated notifications on successive new highs rather than
+    one alert at a fixed configured threshold.
+- **Why it matters:** Wrong/misfiring critical desktop notifications. The Case
+  diagram has the same raw-value problem (item 14).
+- **Suggested direction:** Read the value from the sensor bound to the target
+  (`sensorByKey(boundKey(target)).value`), or drop the alert for targets that
+  aren't bound to a temperature sensor. For alerts, use the user's explicit
+  saved range max (not the auto session-peak max); an auto-ranging threshold
+  should not be treated as an alarm limit unless that is the documented intent.
+- **Verify:** Rebind `cpu-temp` to a different sensor → alert uses that sensor;
+  enable Auto, slowly heat CPU past threshold → exactly one notification with a
+  stable threshold.
+
+### 12. ✅ CaseDiagram CPU/GPU/RAM temperatures ignore target rebinding
+
+> ✅ **DONE 2026-12-20** — cpuT/gpuT/ramTemp now resolve through a new `boundVal()` (bound sensor's value, raw sampler field as fallback), so a rebound target moves its number together with its colour/scale. Defaults point at real catalog keys, so default behaviour is unchanged. Deployed; shell restarted clean. See HANDOFF.md "CODE-REVIEW #10 / #12 / #14".
+
+> **TRIAGE 2026-12-20 — REAL — S2:** cpuT/gpuT/ramTemp read raw d.cpu/gpu/ram fields (CaseDiagram:360-368) while rangeStyle/aqVal use boundKey.
+
+- **Where:** `CaseDiagram.qml` l.360–367 (`R.cpuT`, `R.gpuT`, `R.ramTemp`).
+- **What:** Values come from `d.cpu.temp_c`, `d.gpu.temp_c`,
+  `d.ram.ram_temp_c`, while `rangeStyle("cpu-temp"/"gpu-temp"/"ram-temp", …)`
+  resolves colours/scales through `host.boundKey(target)`. The Aquaero temps
+  already use the bound-sensor helper `aqVal()`; CPU/GPU/RAM don't.
+- **Why it matters:** After rebinding a Window target, the diagram shows the old
+  sensor's number coloured/scaled against the new sensor.
+- **Suggested direction:** Resolve these values through the same helper used by
+  `aqVal()` (bound key → `sensorByKey(key).value`), falling back to the raw field
+  when the default target has no binding override.
+- **Verify:** Rebind `cpu-temp` to e.g. an aquaero sensor → diagram number and
+  colour both follow the new sensor.
+
+### 13. ✅ Manual range `min` is ignored when plotting positive graph series
+
+> ✅ **DONE 2026-12-20** — series() gained a `lo` floor param: one-way graphs with a manual min≠0 now plot `(v-lo)/(max-lo)` (clamped 0..1) so the trace height matches the [min,max] the range colour/thermometer use, instead of scaling from zero. Two-way graphs and zero-baseline (no range / min==0) are unchanged. Applied to the main series and both overlays (each from its own key's range). Deployed; shell restarted clean. See HANDOFF.md "CODE-REVIEW #13".
+
+> **TRIAGE 2026-12-20 — REAL — S2:** posMax=rng.max and f=arr[k]/max scale from 0 (paintGraph ~1764-1796); only negative side uses min; disagrees with fadeColor.
+
+- **Where:** `Panel.qml` `paintGraph()` l.1735–1810 (`posMax` and `series()`).
+- **What:** `posMax = rng.max` and inside `series()` the fraction is
+  `f = max > 0 ? Math.min(1, arr[k] / max) : 0`, i.e. scaled from 0, not from
+  `rng.min`. Only the negative side uses `rng.min` (`negMax`). The comment at
+  l.1738–1740 says a manual `{min,max}` range is plotted exactly.
+- **Why it matters:** A range such as `{min: 20, max: 100}` draws a 30 °C reading
+  at 30% of graph height instead of 12.5% ((30-20)/80), while `fadeColor` and
+  thermometer widgets use `[min, max]`. The trace position and the colour don't
+  agree.
+- **Suggested direction:** For a positive series with a manual range, map
+  `(arr[k] - lo) / (hi - lo)` and clamp to `[0, 1]`; keep the zero-baseline
+  behaviour when no manual range exists (or when `lo == 0`). Update `posMax`
+  logic accordingly and check the overlay series and `fadeColor` stay consistent.
+- **Verify:** Set 20–100 range on CPU temp, compare trace height against the
+  readout and against the colour fade; check graphs without manual ranges are
+  unchanged.
+
+### 14. ✅ CaseDiagram ignores colour swatches and gradual-off without a manual range
+
+> ✅ **DONE 2026-12-20** — rangeStyle() no longer bails when no manual range exists: picked swatch / gradual-off apply always, and the fade runs across the element's default window, matching statColor. Thermometer scales still use the manual range when one exists. Deployed; shell restarted clean. See HANDOFF.md "CODE-REVIEW #10 / #12 / #14".
+
+> **TRIAGE 2026-12-20 — REAL — S2:** `if (!rng) return out` (CaseDiagram:119) precedes rangeColor/gradualOff; swatch/gradual-off inert without a range (no-range no-op partly intentional, but diverges from statColor).
+
+- **Where:** `CaseDiagram.qml` `rangeStyle()` l.108–129.
+- **What:** `if (!rng) return out` at l.119 returns before consulting
+  `rangeColor(key)` and `gradualOff(key)`. In Panel's `statColor()`
+  (l.1072–1086), a picked swatch or gradual-off toggle always applies (manual
+  range or default scale).
+- **Why it matters:** Clicking a colour swatch or unticking gradual colour in
+  Ranges has no visible effect on the CASE diagram unless the user also enters a
+  manual min/max.
+- **Suggested direction:** Compute the default lo/hi first, determine the colour
+  from `rangeColor`/`baseColor`, and apply the gradual-off branch regardless of
+  whether a manual range exists; only use `rng.min`/`rng.max` for the fade scale
+  when `rng` is present.
+- **Verify:** With no manual range, pick a colour / toggle gradual off → CASE
+  elements update.
+
+### ✅ 15. Process table width is constrained to viewport on narrow windows
+
+> ✅ **DONE 2026-12-20** — Sticky header row and the shared list both floor at the designed width via Math.max(procTableWidth, parent.width); the outer horizontal flicker provides scrolling on narrow windows and the Command column can no longer be squeezed. Deployed; shell restarted clean. See HANDOFF.md "CODE-REVIEW Tier 5".
+
+> **TRIAGE 2026-12-20 — REAL — S2:** 780 only on outer contentWidth; inner procScroll/procTable are parent.width, Command col `parent.width - 611 - 18` can go negative (review's '629' now 611).
+
+- **Where:** `Panel.qml` `procTableWidth: 780` l.1394, `column`/`procTable`/
+  `procScroll` around l.2221 and l.3679–3692, header widths `parent.width - 629`
+  l.3719.
+- **What:** 780 is applied only to the outer `flicker.contentWidth`;
+  `column.width` is `parent.width` (viewport), `procScroll.width` and
+  `procTable.width` derive from it. On windows narrower than 780px the table
+  shrinks with the viewport instead of keeping 780px and scrolling the outer
+  flicker as the comment claims; `parent.width - 629` can go negative.
+- **Why it matters:** Columns collapse/overlap on narrower-than-designed
+  windows; horizontal scrolling never happens.
+- **Suggested direction:** Give the inner table/column a fixed `procTableWidth`
+  (or `Math.max(procTableWidth, parent.width)`) and let the outer flicker
+  provide horizontal scrolling; guard header column widths with
+  `Math.max(minWidth, …)`.
+- **Verify:** Resize/force a window narrower than 780px → table keeps column
+  widths and scrolls horizontally.
+
+### 16. ✅ Disk I/O and WiFi graphs use the wrong key when the read/download target is hidden
+
+> ✅ **DONE 2026-12-20** — pts/negPts/lineColor/overlay metadata now derive from one active key (`readVisible ? readKey : writeKey`, `downVisible ? downKey : upKey`) shared with paintGraph's key argument, so hiding the read/download target no longer applies its range/colour/overlay to the visible series. Deployed; shell restarted clean. See HANDOFF.md "CODE-REVIEW #16".
+
+> **TRIAGE 2026-12-20 — REAL — S2:** pts falls back to write/upload history but paintGraph still gets the read/download key (4861/5008), so hidden target's range/colour applied.
+
+- **Where:** `Panel.qml` l.4842–4852 (`gDiskIo`), l.4989–4999 (`gWifiIo`).
+- **What:** `pts` switches to the write/upload history when the read/download
+  target is hidden, but `paintGraph()` is still called with
+  `root.boundKey(readTarget)` / `root.boundKey("wifi-down")` as the primary key.
+  The visible series is drawn with the hidden target's range, line colour, and
+  overlay metadata while the actual history key's width/stride metadata is never
+  registered.
+- **Why it matters:** Hiding the Read/Download target gives the Write/Upload
+  graph the wrong colour/scale; graph width measurement is also wrong.
+- **Suggested direction:** Pick the active key first (`readVisible ? readKey :
+  writeKey`, `downVisible ? downKey : upKey`) and use that key for both `pts`
+  lookup and the `paintGraph` key argument (including overlay keys if any).
+- **Verify:** Hide Read for a disk (and Download for WiFi) → remaining graph
+  uses the right key's colour/range.
+
+### 17. ✅ Settings changes do not repaint graphs while idle
+
+> ✅ **DONE 2026-12-20** — Added a `paintRevision` counter bumped by persistSettings() (the central chokepoint every range/colour/redline/rebinding/visibility change routes through). A root-level onPaintRevisionChanged handler reassigns `hist` to a fresh object, re-evaluating every `pts: root.hist[...]` binding so onPtsChanged fires and each canvas calls requestPaint() — the same repaint path a new sample takes. Graphs now update immediately on a settings change instead of waiting for the next tick. (First attempt used per-canvas onPaintRevisionChanged handlers — invalid, that shorthand only exists on the property's owner; replaced with the root handler.) Deployed; shell restarted clean. See HANDOFF.md "CODE-REVIEW #17".
+
+> **TRIAGE 2026-12-20 — REAL — S2:** canvases repaint only on pts/negPts/doc/angle change; no revision/setting-change trigger for range/colour/redline/rebinding.
+
+- **Where:** `Panel.qml` graph canvases e.g. l.2503–2512 and all others; they
+  only call `requestPaint()` in `onPtsChanged` (and some overlay change
+  handlers).
+- **What:** `paintGraph()` also depends on `maxValue`, `lineColor`,
+  `rangeOf(key)`/`rangeColor(key)`, `graphRedline` and `boundKey()`. Changing a
+  range/colour/redline/rebinding in Settings leaves the canvas showing the old
+  scale/colour until the next history update; if sampling is idle (panel
+  hidden—though canvases aren't visible then) there is no repaint at all.
+- **Why it matters:** Editing ranges/colours in the open settings popup shows no
+  immediate effect (can be delayed ~3–4 s per item 1, longer if paused).
+- **Suggested direction:** Add `on<SettingChanged>`/Connections or a repaint
+  trigger property (e.g. a revision counter bumped by persistSettings/setSensorRange/
+  clearSensorRange, or bind `lineColor`/`rangeOf` to properties and call
+  `requestPaint()` in their change handlers) for all graph canvases.
+- **Verify:** With the dashboard and settings open, change a range/colour → the
+  graph updates immediately without waiting for the next sample.
+
+### ✅ 18. `persistSettings` can permanently drop a backup save
+
+> ✅ **DONE 2026-12-20** — saveSettingsBackup now queues via backupPending when settingsProc is busy, and a level-triggered retry Timer flushes it once the pipeline is idle — no save is dropped; the in-flight op's settingsOp is untouched. Deployed; shell restarted clean. See HANDOFF.md "CODE-REVIEW Tier 5".
+
+> **TRIAGE 2026-12-20 — REAL (edge) — S2:** saveSettingsBackup early-returns when settingsProc.running with no queue (~1892); busy-time save dropped, self-heals on next persist.
+
+- **Where:** `Panel.qml` `persistSettings()` l.1183–1189 and
+  `saveSettingsBackup()` l.1901–1908.
+- **What:** `persistSettings` calls `saveSettingsBackup()`, which returns
+  immediately if `settingsProc.running` (single shared `Process` for
+  save/load/export/import). A change made while any settings command is in flight
+  is never queued for the state-dir backup, so
+  `$XDG_STATE_HOME/omasysinfo/state.json`→`settings.json` can lag behind the live
+  entry.
+- **Why it matters:** The backup exists specifically to survive a shell update
+  wiping inline settings; the latest change can be lost on restore.
+- **Suggested direction:** Queue a pending backup save (e.g. a `backupDirty` flag
+  plus a single-shot timer, or save-on-idle) and run it when `settingsProc`
+  finishes rather than dropping it. Be careful not to change `settingsOp` of an
+  in-flight export/import/load.
+- **Verify:** Trigger a settings change while another settings command runs
+  (slow it with a stub) → after it finishes, `settings.json` contains the latest
+  value.
+
+### ✅ 19. `FlatDropdown` breaks its caller's `value` binding
+
+> ✅ **DONE 2026-12-20** — FlatDropdown no longer assigns root.value on select (changed() → host updates the source → the value binding re-evaluates); procHeaderClick persists first and lets the setting(...) bindings re-evaluate; the AI-agent Dropdown (upstream, same pattern) gets a Connections re-sync so import/reset still lands. Deployed; shell restarted clean. See HANDOFF.md "CODE-REVIEW Tier 5".
+
+> **TRIAGE 2026-12-20 — REAL — S2:** FlatDropdown selectCurrent does `root.value = v` (~l.182), destroying caller's `value: host.boundKey(...)` binding.
+
+- **Where:** `FlatDropdown.qml` l.179–184 (`root.value = v` in the delegate
+  handler), caller `SettingsPopup.qml` l.605
+  (`value: host.boundKey(modelData.id)`); same pattern with the upstream
+  `Dropdown` at `SettingsPopup.qml` l.846–851.
+- **What:** Imperatively assigning `root.value` destroys the declarative binding
+  from the caller. Afterwards, external changes (settings import/reset, default
+  binding change, rebind from elsewhere) no longer update the displayed value.
+- **Why it matters:** Dropdown can show a stale name after import/reset; and the
+  same class of bug exists in `procSortKey`/`procSortDesc` in `Panel.qml`
+  l.1295–1296, 1325–1328 (bound to `setting(...)` then imperatively reassigned in
+  `procHeaderClick`, so import/restore no longer updates the table sort).
+- **Suggested direction:** Let the dropdown emit `changed(v)` and have the host
+  update state; keep `value` as a property the host owns, or update the stored
+  setting rather than assigning the bound property. For sort keys, read from
+  `root.settings` after user action or re-establish bindings on import.
+- **Verify:** Select a dropdown option, then import settings/reset defaults →
+  displayed label matches new state. Sort processes, import settings → sort
+  follows imported `procSortKey`.
+
+---
+
+## S3 — Medium (edge cases, inconsistencies, resource issues)
+
+### 20. ✅ `ram.temp` history is pushed twice per tick
+
+> ✅ **DONE 2026-12-20** — Removed the duplicate push block. The sampler emits ram.temp as a catalog sensor and the latestSensors loop already pushes it with graphStride applied, so the separate metrics.ram push (whose "not a catalog sensor" comment was stale) was double-adding the key every tick. Deployed; shell restarted clean. See HANDOFF.md "CODE-REVIEW #20".
+
+> **TRIAGE 2026-12-20 — REAL — S3:** latestSensors loop already pushes ram.temp (sampler emits it), then a second metrics.ram block pushes the same key again (~1636-1666).
+
+- **Where:** `Panel.qml` `pushGraphPoints()` l.1615–1626 and l.1640–1645.
+- **What:** The sampler emits a `ram.temp` sensor (`build_sensors` l.1337), so
+  the `latestSensors` loop already calls `pushHist(h, "ram.temp", value)`. The
+  extra `metrics.ram.ram_temp_c` block pushes the same key a second time.
+- **Why it matters:** `ram.temp` fills its history buffer twice as fast and its
+  effective graph time span is halved; stride logic sees a higher rate for it.
+- **Suggested direction:** Remove the duplicate block (unless the sampler ever
+  drops `ram.temp` from the catalog, in which case guard on key presence rather
+  than pushing unconditionally).
+- **Verify:** One sample tick adds one `ram.temp` point (check `hist["ram.temp"].length`).
+
+### ✅ 21. Bar-tab sensor reordering operates on hidden sensors
+
+> ✅ **DONE 2026-12-20** — Reorder now swaps with the next/previous VISIBLE sensor (activeBarSensors) and maps back to raw list positions — disabled entries keep their saved slots; the dead rowIndex on the Bar-row delegate was removed. Deployed; shell restarted clean. See HANDOFF.md "CODE-REVIEW Tier 5".
+
+> **TRIAGE 2026-12-20 — REAL — S3:** rowIndex/arrows use barSensors.indexOf while the list renders category groups; moveBarSensor swaps in barSensors order, so up/down can target a sensor not visually adjacent.
+
+- **Where:** `SettingsPopup.qml` l.712–718, 764–765, 786–788; `Panel.qml`
+  `moveBarSensor` etc. l.854–863.
+- **What:** The Bar tab renders `enabledSensorGroups` (disabled sensors filtered
+  out), but `rowIndex`/arrow enablement and `moveBarSensor` operate on the raw
+  `barSensors` list including disabled keys. Arrow "down" can swap with an
+  invisible disabled sensor, and "down" may not move to the next visible row.
+- **Why it matters:** Reordering feels broken whenever disabled entries sit in
+  `barSensors`.
+- **Suggested direction:** Operate on the visible (enabled) sequence, mapping
+  visible positions back to `barSensors` indices, or keep disabled entries
+  adjacent to their visible neighbours when swapping. Disable arrows when no
+  visible neighbour exists in that direction.
+- **Verify:** Add a disabled sensor between two enabled bar sensors, reorder →
+  visible order changes as expected.
+
+### ✅ 22. `killProc` failure message never clears
+
+> ✅ **DONE 2026-12-20** — killProc's onExited now restarts procStatusTimer unconditionally, so the "Could not signal the process" banner clears after 3000 ms too (previously only the success path did). Deployed; shell restarted clean. See HANDOFF.md "CODE-REVIEW Tier 5".
+
+> **TRIAGE 2026-12-20 — REAL (minor) — S3:** onExited sets 'Could not signal the process' on code!==0 but only restarts procStatusTimer on success (Panel.qml:2052-2053); error banner stays.
+
+- **Where:** `Panel.qml` l.2081–2086.
+- **What:** On nonzero exit, `procStatus` is set to "Could not signal the
+  process" but `procStatusTimer.restart()` is not called (the success path does
+  restart it).
+- **Why it matters:** Error banner stays on screen indefinitely.
+- **Suggested direction:** Restart the timer in both branches (or one common
+  handler).
+- **Verify:** Fail a kill (e.g. signal a root-owned process) → message disappears
+  after the timer interval.
+
+### ✅ 23. Window tab's "System" section toggle and rename do nothing
+
+> ✅ **DONE 2026-12-20** — The header is now gated by the section toggle and hides when both sys-* targets are off, and the title comes from sectionTitle("System") so it can be renamed — previously hardcoded "Arch Linux" and ignored the toggle. Deployed; shell restarted clean. See HANDOFF.md "CODE-REVIEW Tier 5".
+
+> **TRIAGE 2026-12-20 — REAL — S3:** System header checks only windowTargetVisible('sys-kernel'/'sys-uptime') and hardcodes 'Arch Linux' (2258-2260); never windowSectionEnabled('System')/sectionTitle('System').
+
+- **Where:** `Panel.qml` `windowTargets` l.656–659 (section `"System"`), System
+  header l.2293–2300; `SettingsPopup.qml` l.356–395 renders section controls.
+- **What:** Settings shows a section checkbox and renamed-title field for
+  `"System"`, but the header only checks `windowTargetVisible("sys-kernel")` /
+  `windowTargetVisible("sys-uptime")` and hardcodes `"Arch Linux"`. It never
+  checks `windowSectionEnabled("System")` or uses `sectionTitle("System")`.
+- **Why it matters:** Two visible controls in Settings have no effect.
+- **Suggested direction:** Gate the header on `windowSectionEnabled("System")` and
+  use `sectionTitle("System")` (with the existing default when unset), matching
+  how other sections work. Check `sys-*` individual toggles still work.
+- **Verify:** Uncheck/rename System in Window tab → header hides/renames.
+
+### 24. ⛔ N/A — Import confirm state survives closing the settings panel
+
+> ⛔ **N/A (2026-12-20):** Same as #3 — the import-confirm dialog (`importConfirmOpen`) was removed along with the import/export feature, so there is no stale confirm state to survive. No action needed.
+
+- **Where:** `SettingsPopup.qml` l.38, 1270–1278; closures in `Panel.qml`
+  l.1450 (`closeSettings()`), l.1985.
+- **What:** `importConfirmOpen` is only cleared by confirm/cancel/Escape in the
+  settings key catcher. If settings closes externally while the dialog is open,
+  the flag stays true and the stale dialog reappears next time settings opens.
+- **Why it matters:** Confusing modal state; combined with item 3 a stray Enter
+  could import unexpectedly on reopen.
+- **Suggested direction:** Reset `importConfirmOpen = false` when the settings
+  popup closes (or in `onOpenedChanged`/`Component.onCompleted` of settings).
+- **Verify:** Open import confirm, close settings via dashboard close → reopen
+  settings → no dialog.
+
+### 25. ◐ PARTIAL N/A — Settings TextFields show stale text after import/reset
+
+> ◐ **PARTIAL N/A (2026-12-20):** The "import" trigger is gone (import/export removed), but the "reset" trigger is STILL LIVE — the "Reset ranges"/"Reset colours" buttons (SettingsPopup.qml l.985–992 → `resetSensorRanges`/`resetSensorColors`) can leave an already-edited field showing stale text, because a one-way `text:` binding is removed once the user edits it. Not fully moot; the reset half may warrant a fix. Left open pending user decision.
+
+- **Where:** `SettingsPopup.qml` e.g. l.391, 433, 613, 808, 1156, 1179 (and
+  similar one-way `text:` bindings).
+- **What:** A QML one-way `text` binding is removed when the user edits the
+  field, so later host changes (import settings, Reset ranges/colours) update
+  state but not the field contents.
+- **Why it matters:** Users see old values and may re-save them by accident.
+- **Suggested direction:** Refresh field text from host state on import/reset
+  (e.g. bump a `revision` property on the popup and set text in a
+  `Connections`/handler, or use `Binding` elements that can be restored).
+- **Verify:** Edit a name/range field, reset defaults/import → field shows the
+  new state.
+
+### 26. ✅ Process sort bindings destroyed by manual sort clicks
+
+> ✅ **DONE 2026-12-20** — Fixed by the CODE-REVIEW #19 sort fix: procHeaderClick now persists first and lets the setting(...) bindings re-evaluate, so manual sort clicks no longer destroy the bindings (import/backup-restore paths included). Deployed; shell restarted clean. See HANDOFF.md "CODE-REVIEW Tier 5".
+
+> **TRIAGE 2026-12-20 — CHANGED/mostly moot — S3:** imperative reassignment breaks setting() binding, but import removal kills the main trigger; only narrow backup-restore path remains. SUPERSEDED 2026-12-20: fixed alongside #19 (procHeaderClick persists first; bindings re-evaluate).
+
+- **Where:** `Panel.qml` l.1295–1296, 1325–1328.
+- **What:** `procSortKey`/`procSortDesc` are bound to `setting(...)` but
+  reassigned imperatively in `procHeaderClick`.
+- **Why it matters:** After a manual sort, import/backup restore no longer
+  changes the sort order (same class as item 19).
+- **Suggested direction:** Read the initial value into state once (or keep a
+  separate reactive source), update `settings` via `persistSettings`, and re-sync
+  from settings when settings change/import.
+- **Verify:** Change sort, import settings with different `procSortKey` → table
+  re-sorts.
+
+### ✅ 27. `wifi()` peak rates are not reset when the interface resets
+
+> ✅ **DONE 2026-12-20** — Peaks are reset when the interface counters re-baseline (iface change / ifdown-ifup) instead of ratcheting forever. Deployed; shell restarted clean. See HANDOFF.md "CODE-REVIEW Tier 5".
+
+> **TRIAGE 2026-12-20 — REAL — S3:** peak only ratchets via max() and is persisted (bin/omasysinfo:1179-1180); never reset on counter reset/iface change while base is.
+
+- **Where:** `bin/omasysinfo` `wifi()` l.1146–1169.
+- **What:** `base` is re-baselined when counters decrease, but `peak` from
+  state is only ever `max(peak, current)`, so a pre-reset spike stays as the
+  peak forever (and after ifdown/ifup with zeroed counters).
+- **Why it matters:** "peak_down"/"peak_up" can display an old maximum forever.
+- **Suggested direction:** Reset peaks when re-baselining the baseline, or store
+  peaks per interface/run.
+- **Verify:** Reset counter (or simulate with state file) → peaks clear.
+
+### 28. ✅ `disks()` can crash on a disappearing mount
+
+> ✅ **DONE 2026-12-20** — mount_device + statvfs wrapped in try/except OSError: continue, so a vanished removable mount is skipped instead of aborting the sampler. See HANDOFF.md "CODE-REVIEW #2 / #28 / #29a".
+
+- **Where:** `bin/omasysinfo` `disks()` l.1007–1013.
+- **What:** `os.statvfs(mount)` is unguarded; a mount that disappears between
+  `os.path.ismount(mount)` and `statvfs` raises `OSError`, aborting the whole
+  sampler (no JSON).
+- **Why it matters:** Unplugging a USB drive at the wrong moment blanks the
+  dashboard.
+- **Suggested direction:** Wrap per-disk collection in `try/except OSError:
+  continue` (or skip that disk), and keep the remaining rows.
+- **Verify:** Unit-test with a mount removed between discovery and stat
+  (monkeypatch), or unplug a removable drive while sampling.
+
+### 29. ✅ Other backend robustness / correctness items
+
+> ✅ **DONE 2026-12-20** — All seven sub-items fixed: (a) _ram_temp_c ValueError (Tier 1); (b) gpu_pct negative clamp + procs() dt staleness guard; (c) sys.exit(main()); (d) boot cleanup clears ai rate state; (e) net state keyed by iface; (f) absolute /usr/bin/sudo; (g) rsmi deprecation banner suppressed at fd level. Deployed; shell restarted clean. See HANDOFF.md "CODE-REVIEW Tier 5".
+
+> **TRIAGE 2026-12-20 — REAL — S3:** (a) ✅ FIXED 2026-12-20 (_ram_temp_c catches ValueError); (b)–(g) ✅ FIXED 2026-12-20 — see DONE note above.
+
+- **`_ram_temp_c()` l.395–405:** catches only `OSError`; an empty/unparseable
+  `temp1_input` raises `ValueError` and kills the sampler. Use
+  `with open(...)` and catch `(OSError, ValueError)`; skip bad readings.
+- **`procs()` negative GPU% / stale `prev_ts`:** on AMD `gpu_pct = min((engines -
+  pprev[0]) / (...) * 100, 100.0)` is not clamped below 0; a PID reuse/reset can
+  yield a negative percentage. Clamp with `max(0.0, …)`. Also CPU% uses raw
+  `dt = now - prev_ts` even when `prev_ts` is older than `STALE_AFTER_S` (e.g.
+  first run after reboot: boot cleanup clears `proc_ticks` but `prev_ts` is the
+  old timestamp; first-run deltas average over unbounded time). Clear `ts`/or
+  ignore deltas when stale, consistent with `delta_rate`.
+- **`main()` exit code:** `if __name__ == "__main__": main()` discards the int
+  returned by `main()`; `settings-save` with bad JSON returns 1 internally but
+  the process exits 0. Use `sys.exit(main())` if callers rely on the code.
+- **Reboot cleanup l.1907:** pops per-pid maps but leaves the `ai` rate state
+  (`busy_since`, `pr_first`, `pr_last`, `pr_peak`, `gen_tok`, `gen_tps`,
+  `pr_tps`). Stale timestamps can distort the first request's rates after boot
+  (mostly guarded by `0 < dt <= 300`, but `pr_first`/`pr_last` and held `pr_tps`
+  survive). Clear `ai` on boot change too (or drop timestamp-dependent fields).
+- **`net` state not keyed by interface:** if the active WiFi iface changes
+  between samples, `state["net"]` counters from the old interface are diffed
+  against the new one (negative/huge rate). Store the iface alongside `net`
+  and reset when it changes.
+- **`rapl_energy_uj()` l.376:** invokes bare `"sudo"` while the other privileged
+  helpers use `/usr/bin/sudo`. Use the absolute path for consistency/PATH
+  safety.
+- **`_rsmi_market_names()` l.863:** loading `librocm_smi64` prints a ROCm-SMI
+  deprecation warning to stderr on every sample on this machine. Harmless to the
+  JSON stdout contract but noisy; consider suppressing/caching or reading the
+  name once and caching it in state.
+
+---
+
+## S4 — Low / documentation / polish
+
+### 30. ✅ Manifest schema is missing 6 settings that the plugin reads and persists
+
+> ✅ **DONE 2026-12-20** — Added all 6 schema entries (preferCloudAI/alertDiskPct/alertRamPct/infoNames/gradualColorOff/autoRanges) with labels + descriptions matching the settings UI, plus defaults for the three scalar keys; barSensor stays out (legacy, deliberately). Also corrected two stale "Other settings tab" descriptions (that tab merged into Window). Deployed; shell restarted clean. See HANDOFF.md "CODE-REVIEW Tier 6".
+
+> **TRIAGE 2026-12-20 — REAL — S4:** preferCloudAI/alertDiskPct/alertRamPct/infoNames/gradualColorOff/autoRanges all absent from manifest.json (verified).
+
+- **Where:** `manifest.json` schema l.178–197; readers `Panel.qml` l.68
+  (`preferCloudAI`), l.90 (`alertDiskPct`), l.91 (`alertRamPct`), l.613
+  (`infoNames`), l.893 (`gradualColorOff`), l.954 (`autoRanges`); writers
+  `SettingsPopup.qml` l.453, 961, 970, 1135 and `Panel.qml` l.634, 941–946,
+  969–978, 1038.
+- **What:** None of these keys exist in `barWidget.schema` or `defaults`, contrary
+  to `docs/MAP.md` ("Adding a setting needs a schema/default entry here and a
+  matching setting() read in Panel.qml"). `barSensor` is a deliberate legacy key
+  and is excluded from export.
+- **Why it matters:** Schema-based tooling/settings UI cannot see these keys;
+  they are undocumented and may be dropped by shell-side sanitization/reset.
+- **Suggested direction:** Add schema entries (and defaults where sensible) for
+  the six keys, with labels/descriptions matching how SettingsPopup exposes
+  them. Keep `barSensor` out as legacy.
+- **Verify:** Manifest parses; SettingsPopup still edits each value; shell
+  preserves them after restart.
+
+### 31. ✅ Minor backend display/label issues
+
+> ✅ **DONE 2026-12-20** — All five sub-items fixed: (a) disk rate bar label now scales MB/s to G at ≥1024 instead of treating it as KiB; (b) aquaero fan4 category GPU → Extra Sensors; (c) discover_disks docstring corrected to the 3-tuple (label, mount, fstype); (d) ram_spec no longer lets a literal "Unknown" configured speed hide the real Speed: line; (e) cpu_usage total excludes guest/guest_nice (already inside user/nice). Deployed; shell restarted clean. See HANDOFF.md "CODE-REVIEW Tier 6".
+
+> **TRIAGE 2026-12-20 — REAL (all 5 sub-items) — S4:** a disk rate label off by 1024; b fan4 category 'GPU' typo; c discover_disks docstring; d ram_spec 'Unknown' speed; e guest double-count (negligible).
+
+- **Disk rate bar label off by 1024 at ≥1024 MB/s** — `bin/omasysinfo`
+  `build_sensors()` l.1412–1417: `compact = netShort(value) + "M"` treats a value
+  already in MB/s as KiB (`netShort(1500)` → `"1.5"` → `"1.5M"`). Use a direct
+  format for MB/s (e.g. `f"{value:.0f}M"` or `f"{value/1024:.1f}G"`), keeping
+  `netShort` for KiB inputs.
+- **Aquaero fan4 category typo** — `HWMON_OVERRIDES` l.1233:
+  `("aquaero", "fan4"): (…, "GPU")` while fan1–fan3 are `"Extra Sensors"`.
+  Likely should be `"Extra Sensors"` (affects Sensors-tab grouping).
+- **`discover_disks()` docstring** (l.100) says `(label, mount)` but returns
+  `(label, mount, fstype)`.
+- **`ram_spec()` "Configured Memory Speed: Unknown"** (l.444–447, 452): treats
+  `"Unknown"` as a truthy speed and prefers it over the real `Speed:` line,
+  losing the MT/s figure when dmidecode reports Unknown configured speed. Only
+  accept `cfg` if it matches `\d+` (or isn't "Unknown").
+- **`cpu_usage()` guest double-count** (l.295–314): `sum(vals)` includes guest
+  time fields (already part of user/nice on Linux) — negligible on this machine
+  but slightly under-reports usage on busy VMs; ignore unless precision matters.
+
+### 32. ✅ `docs/MAP.md` line anchors are stale
+
+> ✅ **DONE 2026-12-20** — MAP.md regenerated against the current files: Panel.qml section index rebuilt (~5,570 lines, all anchors re-verified against `rg -n '// ----'`), SettingsPopup index rewritten for the 4-tab layout, CaseDiagram entry points at the `var L` layout block (~250) instead of the old LAYOUT block, and all references to the removed import/export + import-confirm dialog deleted. Also fixed the leftover "Tab 5" comment in SettingsPopup.qml and removed the 3 stale tests for the settings-export/import CLI subcommands (deleted 2026-12-20 per HANDOFF; suite now 3/3 — the review checklist's "6/6" predates that removal). Deployed; shell restarted clean. See HANDOFF.md "CODE-REVIEW Tier 6".
+
+> **TRIAGE 2026-12-20 — REAL — S4:** MAP.md anchors off by 100-580 lines (e.g. PROCESSES 2860 vs actual 3435, AI 4487 vs 5091), "~4,900 lines" vs 5,492, and still references removed import/export + import-confirm dialog.
+
+- **Where:** `docs/MAP.md` lines 32–56 vs current files.
+- **What:** MAP.md says `Panel.qml` is ~4,900 lines and lists Extra Sensors
+  3783–4032, Disks 4033–4285, WiFi 4286–4486, AI 4487–4880. Current file is
+  5,483 lines: Extra Sensors starts 4357, Disks 4607, WiFi 4867, AI 5082, CASE
+  4306, PROCESSES 3434. `SettingsPopup.qml` is 1,280 lines (Ranges tab ~1079,
+  import dialog ~1263). Many anchors are off by 500–800 lines.
+- **Why it matters:** `AGENTS.md` tells AI sessions to rely on MAP.md anchors;
+  stale numbers send readers to the wrong sections.
+- **Suggested direction:** Regenerate section anchors (e.g.
+  `scripts/outline.sh Panel.qml`) and update the table after fixes land.
+
+---
+
+---
+
+# Round 2 — re-review after the fixes (2026-12-20, same day)
+
+Snapshot reviewed: `Panel.qml` 5,567 lines, `SettingsPopup.qml` 1,316 lines,
+`CaseDiagram.qml` 740 lines, `FlatDropdown.qml` 230 lines, `bin/omasysinfo` 2,009
+lines, `manifest.json` (31 schema keys). `py_compile` OK, sampler tests 3/3
+(`settings-export`/`settings-import` tests removed with that feature),
+`qmllint` 0 errors, sampler stderr empty, sampler runtime measured 0.98–1.99 s
+across 5 runs (bimodal, Aquaero I2C reads).
+
+Round 1 items marked ✅ above were spot-checked and are mostly in place. The
+items below are **regressions introduced by the fixes, incomplete Round-1 fixes,
+or newly found issues**. Ordered by seriousness; verify line numbers with
+`rg -n` before editing.
+
+## R2-S1 — Critical (broken interaction)
+
+### R2-1. ✅ Settings key catcher is permanently blocked — Escape cannot close Settings
+> ✅ **DONE 2026-12-20** — `blocked:` now reads `settingsContentScope.activeFocus` (FocusScope has no `activeFocusItem`, so the old binding was permanently true). Plus an Escape fallback (`Keys.onEscapePressed` on settingsColumn) so Escape closes Settings even while an editor holds focus. Deployed; shell restarted clean (log 1h6lxj9dqt, PID 988165, 0 errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R2 Tier A".
+> **TRIAGE 2026-12-20 — REAL — S1 (critical):** Confirmed — `FocusScope` declares no properties of its own in the QtQuick qmltypes (`activeFocusItem` exists only on Window/popup types), so `settingsContentScope.activeFocusItem` is `undefined`, `undefined !== null` is always true, and `blocked` has been permanently true since the Tier-2 deploy — Escape and the catcher shortcuts are dead in Settings. Only one `activeFocusItem` use in the plugin. Fix: `blocked: settingsContentScope.activeFocus` (true while any editor inside the scope holds focus, matching the upstream `procFilterInput.activeFocus` pattern) plus focus-clearing on background/tab clicks so the catcher can never stay stuck blocked.
+
+- **Where:** `SettingsPopup.qml:42` (`blocked: settingsContentScope.activeFocusItem !== null`).
+- **What:** `FocusScope` has no `activeFocusItem` property (that property is on
+  `Window`/`Popup`, not on `Item`/`FocusScope`). Reading it yields `undefined`,
+  so `undefined !== null` is always `true`, and there is no dependency to
+  re-evaluate the binding. `PanelKeyCatcher.blocked` is therefore permanently
+  `true`: `onCloseRequested` never fires, Escape is dead in Settings, and every
+  catcher shortcut is disabled. Confirmed with a PyQt6/QML probe under offscreen:
+  `scope.activeFocusItem === undefined`, `scope.activeFocus === false`,
+  `blockedProbe === true`.
+- **Why it matters:** Regression of Round-1 item #4; Escape/close and panel keys
+  are completely inert in the settings popup.
+- **Suggested direction:** Use `settingsContentScope.activeFocus` (true while a
+  descendant in the scope has focus, false otherwise). Be aware: (a) a focused
+  TextField keeps `activeFocus` true until focus moves elsewhere, and the
+  tab/checkbox MouseAreas do not take focus, so after editing a field the catcher
+  can stay blocked until another focusable item is clicked or the tab is hidden
+  — consider clearing focus (`forceActiveFocus()` on the catcher / panel) when a
+  field's `onEditingFinished`/`activeFocusChanged` loses editing, or when switching
+  tabs; (b) dropdown popups (`optionList` in the overlay) are outside the scope
+  and have their own `Keys.onPressed` handlers. Alternative: check
+  `Window.activeFocusItem` against a helper that walks up the item tree to see
+  whether it is a descendant of `settingsContentScope`.
+- **Verify (minimum):** Open Settings → press Escape → settings closes. Focus a
+  TextField → type `j`, `k`, space, Backspace → text edits normally, then click
+  a non-editor area/close button → Escape works again. Switch tabs while a field
+  is focused → keys still work.
+
+## R2-S2 — High (visible malfunction)
+
+### R2-2. ✅ CASE fans/pumps are permanently red without a manual range
+> ✅ **DONE 2026-12-20** — `rangeStyle()` no longer falls back to a `{0,1}` window: with no saved range AND no `defLo/defHi` (the six fan/pump sites) it returns the element's identity colour (`hexColor(base)`); temp elements keep their default-window fade and manual ranges fade as before. Fan blades/captions and pump-RPM readouts stay green/blade/label until a Ranges-tab range is set. Deployed with Tier B; shell restarted clean (log v4hlg2adqt, PID 1001983, 0 errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R2 Tier B".
+> **TRIAGE 2026-12-20 — REAL — S2:** Confirmed — `rangeStyle()` (CaseDiagram l.119–142) falls back to a `{0, 1}` window for the six fan/pump call sites that pass no `defLo/defHi`, so any RPM ≥ 1 fades fully to `palGraphHot` (red) with no manual range. Introduced by the Ranges-tab integration (rangeStyle is new in the working tree), not by #14 itself. Fix: when there is no manual range AND no default window, return the element's fallback (identity) colour; temp elements keep their default-window fade; manual ranges still fade as now.
+
+- **Where:** `CaseDiagram.qml:568, 573–574, 585, 716–718`; `rangeStyle()` at
+  `CaseDiagram.qml:119–142`.
+- **What:** After the #14 fix, `rangeStyle()` no longer returns early when
+  `rangeOf(key)` is null; callers that omit `defLo`/`defHi` fall back to
+  `out = { lo: 0, hi: 1 }`. `fadeColor(base, value, {min:0,max:1})` maps any fan
+  or pump RPM > 1 to fraction 1 → `palGraphHot` (red). Fan captions, fan blades
+  and pump-RPM readouts are therefore always red whenever the bound sensor
+  exists and no manual range is set, discarding the intended `fanGreen` /
+  `fanBlade` / `label` colours (and contradicting the blade comment at l.571–572).
+- **Suggested direction:** Pass the same fallback windows `rangeSpin()` already
+  uses: `0, 2500` for `aq-fan-1`/`aq-fan-3` (rad fans, blade colours, captions),
+  `1800, 4000` for `aq-fan-2`/`aq-fan-4` (pump RPM text).
+- **Verify:** With no manual range set, CASE tab shows fans/pumps in their
+  identity colours (green/blade/label colours), not red. Set a manual range →
+  fade works as before.
+
+### R2-3. ✅ A renamed section title deletes itself when the field loses focus unchanged
+> ✅ **DONE 2026-12-20** — new `defaultSectionTitle(name)` (built-in default, AI tracks agent mode); `setSectionName` compares against it instead of `sectionTitle()` (which returned the stored override). Blurring an unchanged renamed field no longer deletes the rename; typing the default still clears it. Deployed; shell restarted clean (log 1h6lxj9dqt, PID 988165, 0 errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R2 Tier A".
+> **TRIAGE 2026-12-20 — REAL — S2:** Confirmed — `setSectionName` compares against `sectionTitle()`, which returns the saved override, so blurring an unchanged renamed field deletes the override and reverts to the default title. Fix: compare against the built-in default title (including the AI dynamic default); no-op when the text equals the saved override.
+
+- **Where:** `Panel.qml:623–629` (`setSectionName`), with `sectionTitle()` at
+  `Panel.qml:618–622`; caller `SettingsPopup.qml` section-name field
+  `onEditingFinished`.
+- **What:** `if (!clean || clean === root.sectionTitle(name)) delete m[name]`.
+  `sectionTitle(name)` returns the stored override when one exists. Clicking into
+  an already-renamed section's field and clicking out re-submits the same custom
+  text, it matches the override, and the override is deleted — the title reverts
+  to the default.
+- **Suggested direction:** Compare against the built-in default title instead of
+  the resolved one, e.g. `defaultSectionTitles[name] || name`, plus the dynamic
+  AI default (`aiMode() === "local" ? "LOCAL AI" : "AI AGENTS"` for `"AI"`). Or
+  short-circuit when `clean === root.sectionNames[name]`. `setName()` and
+  `setBarName()` already compare against their default-name helpers and are fine.
+- **Verify:** Rename a section → click in the field, click out without typing →
+  name stays. Type the default name → override removed.
+
+### R2-4. ✅ "Reset ranges" does not clear `autoRanges`
+> ✅ **DONE 2026-12-20** — `resetSensorRanges()` now persists `{ sensorRanges: {}, autoRanges: [] }` — Reset clears the Auto ticks and stops the tracker from ratcheting maxima afterwards. Deployed; shell restarted clean (log 1h6lxj9dqt, PID 988165, 0 errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R2 Tier A".
+> **TRIAGE 2026-12-20 — REAL — S2:** Confirmed — `resetSensorRanges` persists only `{sensorRanges: {}}`; `autoRanges` survives, so the Auto ticks stay on and the tracker keeps ratcheting maxima after Reset. Fix: clear `autoRanges` to `[]` in the same persist.
+
+- **Where:** `Panel.qml:1075` (`resetSensorRanges()`), button
+  `SettingsPopup.qml:1008–1012`.
+- **What:** `resetSensorRanges()` persists only `{ sensorRanges: {} }`. Sensors
+  with the Auto tick keep their `autoRanges` entry, so `rangeOf()` keeps
+  returning the session peak and the Ranges fields/graphs do not go back to the
+  default scale; the tick stays on. `clearSensorRange()` (Panel.qml:987–997)
+  removes the key from `autoRanges`, but reset does not.
+- **Suggested direction:** Persist `{ sensorRanges: {}, autoRanges: [] }` (or
+  whichever reset semantics are intended — at minimum clear Auto so the button
+  matches its "reset to default" tooltip). Keep `resetSensorColors()` as is.
+- **Verify:** Tick Auto on a sensor, note the peak max, click Reset ranges →
+  field clears, Auto tick off, `autoRanges` empty.
+
+### R2-5. ✅ Edited range fields stay stale after Reset and can re-save the old range
+> ✅ **DONE 2026-12-20** — each range row has a `Connections` on the host's `paintRevisionChanged` that rewrites Min/Max text from the saved range (typing destroys the one-way `text:` bindings, and the Repeater never rebuilds). After Reset the fields show empty (placeholders show defaults) and a later blur cannot re-save the old range. Deployed; shell restarted clean (log 1h6lxj9dqt, PID 988165, 0 errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R2 Tier A".
+> **TRIAGE 2026-12-20 — REAL — S2:** Confirmed — range Min/Max fields are one-way `text:` bindings destroyed by typing; the Ranges Repeater is not rebuilt on Reset, so edited fields keep stale text and blurring re-saves it (the R2-6 guard change would make this worse). Fix: refresh field text on reset (revision-driven) and don't re-save stale text; pairs with R2-4/R2-6.
+
+- **Where:** `SettingsPopup.qml:1194` (`rangeMinF.text`), `1225`
+  (`rangeMaxF.text`), reset button `1008–1012`; Min/Max fallback parsing at
+  `1214` and `1242`.
+- **What:** The fields use one-way `text:` bindings destroyed as soon as the
+  user types. `resetSensorRanges()` changes host state, but the Ranges Repeater
+  is not rebuilt (rangesGroups signature depends only on keys), so an
+  already-edited field keeps its old text. On the next focus loss,
+  `onEditingFinished` treats that stale text as a real edit (`v !== curMin`) and
+  calls `setSensorRange()` again; if the sibling field was also edited, the
+  Min/Max fallback parses the stale sibling text and re-applies the old bound.
+  This is Round-1 item #25's reset case (marked partial).
+- **Suggested direction:** Refresh the field text from host state when settings
+  are reset or changed externally (e.g. a revision counter on the popup/settings
+  that the fields watch, or imperative `text = ...` in reset handlers), or avoid
+  destroying bindings (use `Binding`/explicit sync on host state changes). Same
+  class applies to other edited settings fields (refreshRate/graphRange/alert
+  fields) after external settings changes.
+- **Verify:** Edit Min/Max, click Reset ranges → fields show empty (placeholders
+  show defaults); clicking away does not re-save the old range.
+
+### R2-6. ✅ An explicit Max equal to the default max is silently not saved (blocks arming alerts at the default max)
+> ✅ **DONE 2026-12-20** — Min/Max save guards now suppress only when a SAVED range already holds that value (`!(cur !== null && v === cur.min/max)`), instead of comparing against the default. Typing Max == default max now saves an explicit range, which is what arms the alert at the default max (per #11). Deployed; shell restarted clean (log 1h6lxj9dqt, PID 988165, 0 errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R2 Tier A".
+> **TRIAGE 2026-12-20 — REAL — S2:** Confirmed — `rangeMaxF` guard `v !== curMax` (curMax = default max when nothing is saved) suppresses saving Max == default; after #11 (alerts arm only from an explicit saved max) this blocks arming an alert at the default max. Fix: suppress only when a saved range already holds that value; same treatment for the Min handler.
+
+- **Where:** `SettingsPopup.qml:1236–1237` (`rangeMaxF.onEditingFinished`);
+  alert threshold read at `Panel.qml:1618–1619`.
+- **What:** With no saved range (`cur === null`), `curMax` is taken from
+  `host.defaultRangeOf(key).max` (100 for temperature sensors) and the guard
+  `if (!isNaN(v) && v !== curMax)` suppresses the save. Typing `100` into a
+  CPU/GPU temp Max saves nothing. Since temperature alerts arm only from an
+  explicit `sensorRanges[key].max` (and never from defaults/auto peaks), the user
+  cannot arm an alert at the default/placeholder maximum.
+- **Suggested direction:** Only suppress when a *saved* range already has that
+  value: e.g. `if (!isNaN(v) && !(cur !== null && v === curMax))` — or just save
+  whenever the text differs from what the field currently displays and is a
+  valid number. Check the Min handler (`v !== curMin`) for the same issue if min
+  0 should create a saved range.
+- **Verify:** With no range on CPU temp, type `100` in Max → `sensorRanges[key]`
+  saved `{min: 0, max: 100}`, alert fires above 100 (with hysteresis).
+
+### R2-7. ✅ Ranges-tab row labels go stale after a rename
+> ✅ **DONE 2026-12-20** — `noteRangesGroups()` signature now includes each sensor's rendered `short` (renames applied by `noteRangesSensors`), so a Window-tab rename rebuilds the Ranges rows once instead of leaving stale labels. Rebinds/section moves already worked; renames now too. Deployed; shell restarted clean (log 33tlpbadqt, PID 1017471, 0 errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R2 Tier C".
+> **TRIAGE 2026-12-20 — REAL — S2:** Confirmed — `noteRangesGroups`' signature uses section names + sensor keys but not the per-sensor `windowNames` overrides that `noteRangesSensors` tracks via `nameSig`, so Ranges-tab rows/headers go stale after a rename until the next structural change. Fix: include the rename signature in the groups cache key.
+
+- **Where:** `Panel.qml:290–299` (`noteRangesGroups` signature) vs
+  `Panel.qml:311–339` (`noteRangesSensors` with `nameSig`); rendered at
+  `SettingsPopup.qml:1180` (`modelData.short || modelData.name`).
+- **What:** The `noteRangesGroups()` signature contains only section names and
+  sensor keys. `noteRangesSensors()` rebuilds `rangesSensors` when
+  `windowNames`/catalog names change (new `short`), but `noteRangesGroups()` then
+  computes the same key/section signature and returns early, keeping the old
+  sensor objects in `rangesGroups`. The Ranges row keeps the pre-rename label
+  until a key/section change happens. Contradicts the comment at l.289 ("a real
+  rebinding / section move / rename changes it").
+- **Suggested direction:** Include each sensor's rendered `short`/`name` (and
+  anything else displayed in the row, e.g. default max if shown in placeholder)
+  in the signature, or update the existing group objects' sensor entries when
+  `rangesSensors` changes. Alternatively, render the row label from a host lookup
+  (`host.rangesLabel(modelData.key)`) instead of the cached object.
+- **Verify:** Rename a Ranges-listed target in the Window tab, close/reopen
+  Settings after one sample → Ranges row shows the new name.
+
+### R2-8. ✅ RAM temp/PSI availability and column width still keyed to raw sampler fields
+> ✅ **DONE 2026-12-20** — `ramTempPresent()`/`ramPsiPresent()` are bound-aware: they check the bound target's sensor value first (falling back to the raw DIMM field when nothing is bound), so a rebound ram-temp/ram-psi shows its column on machines without the raw reading, and the Settings `ramSidePsi` toggle follows. New `ramSecondColVisible()` drives the used-column width from the actually-visible second column, so hiding both gives the used readout the full row instead of an empty half. Deployed; shell restarted clean (log 33tlpbadqt, PID 1017471, 0 errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R2 Tier C".
+> **TRIAGE 2026-12-20 — REAL — S2:** Confirmed — `ramTempPresent()`/`ramPsiPresent()` (l.1261–1268) read the raw `ram_temp_c`/`psi_some` fields regardless of bindings, and the shared column width (l.3076) + DIMM readout (l.3105) are gated on them; rebinding or hiding a target doesn't reclaim the column. Fix: bound-aware presence checks (same resolution the graphs use).
+
+- **Where:** `Panel.qml:1261–1276` (`ramTempPresent`, `ramPsiPresent`,
+  `showRamPsi`), used at `3076` (used-column width), `3105` (temp column visible),
+  `3134` (PSI column visible); `SettingsPopup.qml:277` (`ramSidePsi` toggle
+  visibility).
+- **What:** `ramTempPresent()` / `ramPsiPresent()` inspect
+  `metrics.ram.ram_temp_c` / `psi_some`. If `ram-temp`/`ram-psi` is rebound to a
+  real sensor on a machine without the raw DIMM-temp/PSI reading (or the raw
+  reading is null), the column stays hidden even though `boundKey()`/`targetText()`
+  would work, and the `ramSidePsi` toggle disappears. Also, when the temp/PSI
+  column is hidden by `windowTargetVisible`, the used column stays half-width
+  (`(ramTempPresent() || ramPsiPresent()) ? half : full`), leaving an empty half.
+- **Suggested direction:** Base presence on the bound target's sensor (e.g.
+  `boundKey("ram-temp")`/`sensorByKey` value non-null) or on
+  `windowTargetVisible(target)` alone, and compute the used-column width from the
+  *actually visible* second column (`showRamPsi() ? ... : tempVisible ? ... : full`).
+- **Verify:** Hide `ram-psi` with `ramSidePsi` on → temp column shows and used
+  column takes full width; rebind `ram-temp` to another sensor on a machine with
+  no raw reading → column appears.
+
+### R2-9. ✅ RAM/VRAM "used" readouts still read raw sampler fields (Round-1 #9 incomplete)
+> ✅ **DONE 2026-12-20** — both readouts follow the bound target: percent via `targetFrac`, used/total text via `targetText` of the bound sensor (the native ram.used/vram.used sensors' text is already "usedG/totalG", so native look is unchanged apart from the G on both figures). VRAM's percent no longer computed from raw fields that could disagree with the bound statColor/graph. Deployed; shell restarted clean (log 33tlpbadqt, PID 1017471, 0 errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R2 Tier C".
+> **TRIAGE 2026-12-20 — REAL — S2:** Confirmed — the RAM/VRAM used readouts (l.3084 and the VRAM card) mix a bound-aware `targetFrac` percentage with raw `used_gib`/`total_gib` figures, so a rebound target shows its percent over the wrong GiB numbers. Fix: readouts follow the bound target; GiB figures shown only for the native sensor.
+
+- **Where:** `Panel.qml:3083–3084` (RAM used text), `Panel.qml:3430–3431`
+  (VRAM used text).
+- **What:** The GiB part still uses `metrics.ram.used_gib/total_gib` and
+  `metrics.vram.used_gib/total_gib`; VRAM even computes its percentage from the
+  raw fields while `statColor` uses the bound sensor. Rebinding `ram-used` or
+  `vram-used` makes the readout disagree with the graph, colour and UsageBar.
+- **Suggested direction:** Read the bound sensor's value/text (`targetText` /
+  `sensorByKey(boundKey(...))`) for the whole readout, with the percent computed
+  from `targetFrac` (see R2-10) and the used/total GiB text from the bound
+  sensor's `text` (the sampler's `ram.used`/`vram.used` sensor text is
+  `used/totalG`). Fall back to the raw fields only when no bound sensor exists.
+- **Verify:** Rebind `ram-used` to another numeric sensor → RAM readout matches
+  that sensor's text/graph/colour.
+
+### R2-10. ✅ `targetFrac()` / `statColor(..., pct=true)` break for percent/temp sensors
+> ✅ **DONE 2026-12-20** — new `fracOf(s)`: sampler frac when set, else value/100 for percent-kind sensors, else value/max, clamped 0..1 (null when no usable value). `sensorFrac` uses it (rebound ram-used/disk targets no longer read a flat 0%), and `statColor`'s pct branch uses it too, so the colour fade works for rebound percent/temp sensors. The '100% red' half of the item did not reproduce (statColor returns base for null frac) — no change needed there. Deployed; shell restarted clean (log 33tlpbadqt, PID 1017471, 0 errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R2 Tier C".
+> **TRIAGE 2026-12-20 — PARTIAL REAL — S3:** The 0% part is real — `sensorFrac()` forces 0 for non-percent sensors, so a rebound non-percent target reads 0%. The '100% red' part does not reproduce: `statColor`'s pct branch yields `null` for a null frac and `fadeColor` returns the base colour (the RAM bar uses `levelColor(0)` = green). Fix: show the bound sensor's value for non-percent targets instead of forcing 0%.
+
+- **Where:** `Panel.qml:201` (`sensorFrac` returns 0 when `frac` is null),
+  `Panel.qml:1100–1111` (`statColor` pct branch returns null when `frac` null),
+  callers `3084`, `4802`, `4838`.
+- **What:** `sensorFrac()` only reads `s.frac`, which is set by the sampler for
+  memory sensors and disk-used sensors, not for percent/temp/rate/fan sensors
+  (their value is already the percent/reading). If the user rebinds `ram-used` or
+  a disk `:used` target to `cpu.usage`/`gpu.busy`/`ram.psi` (offered in the
+  binding dropdown), the graph plots real 0–100 values but the text shows `0%`,
+  the UsageBar is empty, and the colour fade is disabled. For a temp/rate sensor
+  used in a pct context, `frac` is also null.
+- **Suggested direction:** In `sensorFrac`/`targetFrac`/`statColor(pct)`, fall
+  back to `value / 100` (or `value / max`) when `frac` is null and the sensor
+  kind/value is numeric, clamped to 0..1. Decide what "used %" means for
+  non-memory sensors (probably `value` when kind is `percent`, else `value/max`).
+- **Verify:** Rebind `ram-used` to `cpu.usage` → readout shows the usage %,
+  UsageBar fills, colour fades, graph matches.
+
+## R2-S3 — Medium (edge cases, inconsistencies)
+
+### R2-11. ✅ Alert threshold disagrees with Auto range
+> ✅ **DONE 2026-12-20** — user picked option (b): `setAutoRange(on)` now clears the sensor's saved range when Auto is ticked, so the fields and the tracker agree (a saved range without a max can't be stored, so the whole range resets to defaults). Unticking Auto still commits the session peak as the saved max, which then arms the alert. Deployed with Tier B; shell restarted clean (log v4hlg2adqt, PID 1001983, 0 errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R2 Tier B".
+> **TRIAGE 2026-12-20 — REAL — S3, design decision:** Deliberate #11 behaviour (Auto-range maxima are excluded from alerts so a tracking max can't silently re-arm one), but the visible Max field that Auto chases implies the alarm limit. Options: (a) leave as-is and document, (b) clear the saved max when Auto is toggled on so the fields agree, (c) hint in the UI. User to pick.
+
+- **Where:** `Panel.qml:1618–1619` with `rangeOf()` `925–936` and
+  `setAutoRange()` `999–1018`.
+- **What:** `setAutoRange(true)` does not remove an existing `sensorRanges[key]`.
+  With Auto on, `rangeOf()` returns the session peak (used by the Ranges tab,
+  colour fade and graph scale) while `checkAlerts()` reads the old saved
+  `sensorRanges[key].max` as the alarm limit. Conversely, an auto-only row (no
+  saved max) shows a numeric session-peak max in the field but alerts with
+  threshold 0 (never). The comment says "explicit saved max only" (intentional
+  to avoid repeat alerts), but the visible Max field and the alarm limit can
+  disagree.
+- **Suggested direction:** Either display/communicate that Auto disables the
+  alarm threshold (e.g. placeholder/tooltip) and clear the saved max when
+  toggling Auto on, or keep the two consistent by using a separate persisted
+  alarm threshold. At minimum, avoid showing a numeric Max field that looks like
+  an alarm limit when Auto is on.
+- **Verify:** Enable Auto on CPU temp → Ranges field shows peak; alerts behave as
+  documented/tooltipped; toggling Auto off commits the peak and the alert uses it.
+
+### R2-12. ✅ `sendAlert()` reuses one `Process` with no busy guard
+> ✅ **DONE 2026-12-20** — alerts now queue: `sendAlert()` appends to `alertQueue` and `flushAlerts()` runs one notification at a time, draining the rest on `alertProc.onExited`. Two sources crossing threshold in one sample (e.g. temp + disk/RAM) can no longer overwrite each other's command. Deployed with Tier D; shell restarted clean (log 8zxlgfadqt, PID 1023812, 0 real errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R2 Tier D".
+> **TRIAGE 2026-12-20 — REAL — S3:** Confirmed — `sendAlert` reuses one `Process` (`running = true` with no busy guard) from three call sites (temp, disk, RAM); two alerts in one sample silently drop the second. Fix: busy guard (skip while running) or a small queue.
+
+- **Where:** `Panel.qml:1645–1648`; called in the temperature loop at `1624` and
+  again at `1634`/`1640`.
+- **What:** If two sources cross threshold in the same sample (e.g. temp + RAM,
+  two Aquaero channels, or both on the first sample), the second `sendAlert()`
+  overwrites `alertProc.command` and sets `running = true` while the first
+  `notify-send` is still running. **Confirmed** against the installed Quickshell
+  `quickshell-io.qmltypes`: `Process.command`/`running` are plain writable
+  properties with no queueing API, so the first command is replaced and its
+  notification is lost (not merely delayed).
+- **Suggested direction:** Queue alerts (array + flush on `onExited`, or a small
+  Timer/process pool), or skip while `alertProc.running` and keep the latch for
+  the skipped alert so it retries next tick.
+- **Verify:** Trigger two alert sources in the same sample (or stub
+  `notify-send` slow) → both notifications appear.
+
+### R2-13. ✅ `live.temp_c` dereferenced without null guard in disk cards
+> ✅ **DONE 2026-12-20** — the disk card's temp text and colour are guarded with `live &&`/`live ?` (visible: alone doesn't stop bindings evaluating). An unplugged disk no longer throws a TypeError per disk per sample. Deployed with Tier D; shell restarted clean (log 8zxlgfadqt, PID 1023812, 0 real errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R2 Tier D".
+> **TRIAGE 2026-12-20 — REAL — S3:** Confirmed — disk-card `text:`/`color:` bindings dereference `live.temp_c` unguarded; `visible:` is guarded but bindings still evaluate, so a disappearing disk sensor raises a TypeError. Fix: null-guard both bindings.
+
+- **Where:** `Panel.qml:4731` (`property var live: root.diskRowFor(...)`),
+  `4810–4814` (`text: " - " + live.temp_c + "°C"`,
+  `color: root.fadeColor(..., live.temp_c, ...)`).
+- **What:** `visible: live && live.temp_c !== null` only controls visibility; the
+  `text` and `color` bindings still evaluate `live.temp_c` unconditionally. When
+  a mount disappears (USB unplug), `metrics` is reassigned before
+  `refreshDiskRows()` removes the delegate, so `diskRowFor()` returns null and
+  the bindings throw `TypeError: Cannot read property 'temp_c' of null` (one per
+  vanished disk).
+- **Suggested direction:** Guard the bindings: `text: (live && live.temp_c !== null) ? ... : ""`,
+  `color: live ? root.fadeColor(..., live.temp_c, ...) : ...`, or make `live`
+  fall back to a safe object with `temp_c: null`.
+- **Verify:** Unplug/remove a monitored disk while the Disk section is visible →
+  no TypeError in the shell log, card disappears cleanly.
+
+### R2-14. Backup restore overwrites all live settings when one key is missing
+> **⚠️ ROUND-3 CORRECTION 2026-12-20 — the triage below was WRONG; the defect is live.** The
+> "N/A" verdict described the trigger guards, not the overwrite scope. The copy-all
+> `restore` loop is real (verified in the current code, see Round-3 item R3-1); fix is
+> still needed.
+
+- **Where:** `Panel.qml:1965–1971` (`onSettingsCmd` load path); comment at
+  `1904–1905`.
+- **What:** The guard checks whether *any* backup key is absent from
+  `root.settings`, then builds `restore` from the entire backup doc and calls
+  `persistSettings(restore)`, writing every key. A shell update that drops one key
+  rolls back every other setting changed since the last backup write, contrary to
+  the comment "if the live entry is missing keys the backup has, they are written
+  back".
+- **Suggested direction:** Copy only the keys not present in `cur`
+  (`for (var k in doc) if (!(k in cur)) restore[k] = doc[k]`), and only call
+  `persistSettings` if `restore` is non-empty.
+- **Verify:** Simulate a live settings object missing one key while another key
+  differs from backup → only the missing key is restored.
+
+## R2-S4 — Low / polish / docs
+
+### R2-15. ✅ `autoRanges` / `gradualColorOff` are not normalized with `arrayFrom()`
+> ✅ **DONE 2026-12-20** — both settings properties now wrap `setting(...)` in `arrayFrom(...)`, so container-backed shell.json values become real JS arrays and the setters' `indexOf`/`slice` paths work. Same pattern as the #13 fix. Deployed with Tier D; shell restarted clean (log 8zxlgfadqt, PID 1023812, 0 real errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R2 Tier D".
+> **TRIAGE 2026-12-20 — REAL — S4:** Confirmed — `autoRanges` (l.919) and `gradualColorOff` (l.980) read `setting()` directly while the other six array settings go through `arrayFrom()`; a container-backed array from a shell reload would break `indexOf`/`slice` in the toggles. Fix: wrap both in `arrayFrom()`.
+
+- **Where:** `Panel.qml:919` (`gradualColorOff`), `980` (`autoRanges`), and
+  users `967–973`, `999–1018`.
+- **What:** Other `string[]` settings use `arrayFrom()` because shell.json arrays
+  can arrive as container objects that fail `Array.isArray`/method checks (see
+  the comment at Panel.qml:145–146). `gradualOff()`/`autoOn()` rely on
+  `arr.indexOf`, and the setters call `.slice()`; after a shell reload the
+  toggles can silently evaluate false or throw on click.
+- **Suggested direction:** `readonly property var gradualColorOff: arrayFrom(setting("gradualColorOff", []))`
+  and same for `autoRanges` (and use `arrayFrom` inside setters before
+  `slice()`/`indexOf`).
+- **Verify:** Simulate a non-array-backed settings container after reload →
+  toggles still read/write without throwing.
+
+### R2-16. ✅ Manifest still stale in places
+> ✅ **DONE 2026-12-20** — the three stale "Edit via the Other settings tab." descriptions now say "Edit via the Window tab." (matching the #30 wording), and `procSortKey`'s description lists `io_bps` (a clickable sort header the sampler provides). Deployed with Tier D; shell restarted clean (log 8zxlgfadqt, PID 1023812, 0 real errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R2 Tier D".
+> **TRIAGE 2026-12-20 — REAL — S4:** Confirmed — three more stale 'Edit via the Other settings tab.' descriptions (l.138 procsInMain, l.145 aiAgent, l.185 graphRedline; the #30 pass fixed two and missed these), and `procSortKey`'s description omits `io_bps`, which is a clickable header (Panel l.3729). Fix: update all four descriptions.
+
+- **Where:** `manifest.json:138` (`procsInMain`), `145` (`aiAgent`), `185`
+  (`graphRedline`) still end with "Edit via the Other settings tab." (tab merged
+  into Window); `manifest.json:172` (`procSortKey` description) lists sortable
+  columns but omits `io_bps`, which is a clickable header at `Panel.qml:3729`.
+- **Suggested direction:** Update the three descriptions to the current tab
+  names, add `io_bps` to `procSortKey`'s description.
+- **Verify:** `python3 -c "import json; json.load(open('manifest.json'))"`; grep
+  for "Other settings tab" returns nothing.
+
+### R2-17. ✅ CaseDiagram uses different default fade windows for the same sensor
+> ✅ **DONE 2026-12-20** — user approved harmonisation: CPU/GPU thermometers 0–90 → 30–90 (their block's die window), TOP RAD margin 0–50 → 30–40 (GPU loop band), BOT RAD margin 0–50 → 20–40 (CPU loop band). Only the no-saved-range defaults change; Ranges-tab ranges still win everywhere, and thermometer fill levels now scale with the same window as their block/loop. Deployed with Tier B; shell restarted clean (log v4hlg2adqt, PID 1001983, 0 errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R2 Tier B".
+> **TRIAGE 2026-12-20 — REAL — S4, design decision:** Confirmed — same sensor fades over different windows in different elements (CPU block 30,90 vs thermometer 0,90; loops 20–40/30–40 vs margin thermometers 0–50). Per-element heat scales may be intentional, but the intra-sensor mismatch looks accidental. Proposed fix: harmonise each thermometer with its block's window and the margin thermometers with their loop bands; user to confirm.
+
+- **Where:** `CaseDiagram.qml:597` (CPU block outline `30, 90`) vs `685` (CPU
+  thermometer `0, 90`); GPU block vs thermometer likewise; loops vs margin
+  thermometers (`20–40`/`30–40` vs `0–50`).
+- **What:** Without a manual range, `rangeStyle()` fades over each call's
+  `defLo/defHi` window, so the block outline and the adjacent thermometer for the
+  same CPU/GPU reading render different colours at e.g. 70 °C, and neither
+  matches Panel's `statColor()` default window (`defaultRangeOf`, i.e. 0–100 for
+  temps). Could be partly intentional per-element heat scales, but the
+  intra-sensor mismatch looks accidental.
+- **Suggested direction:** Pick one default window per target/sensor and use it
+  in every `rangeStyle()` call for that target (or pass the panel's
+  `defaultRangeOf(key)` window when no manual range is set).
+- **Verify:** No manual ranges → CPU block outline and CPU thermometer show the
+  same colour at the same temperature; likewise loops/margin thermometers.
+
+### R2-18. ✅ `docs/MAP.md:14` CaseDiagram documentation stale
+> ✅ **DONE 2026-12-20** — "760×600" → "760×616" to match `logicalWidth`/`logicalHeight` (the `var L` location note was already corrected in Tier 6; `var L` is still inside `onPaint` at ~line 258). Repo-only doc, not deployed. Deployed with Tier B; shell restarted clean (log v4hlg2adqt, PID 1001983, 0 errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R2 Tier B".
+> **TRIAGE 2026-12-20 — REAL — S4:** Confirmed — MAP.md:14 still says '760×600 logical space' (actual `logicalWidth: 760`, `logicalHeight: 616`, CaseDiagram l.207–208) and 'change `LAYOUT`' (the block is now `var L` inside `onPaint`) — the #32 pass updated only half of that row. Fix: complete the row.
+
+- **What:** Says "760×600 logical space" and "change `LAYOUT`"; actual is
+  `logicalWidth: 760`, `logicalHeight: 616` (`CaseDiagram.qml:207–208`) and the
+  layout block is `var L` inside `onPaint` (l.250).
+- **Suggested direction:** Update the row to 760×616 and `var L` in `onPaint`.
+
+### R2-19. ✅ Stale comments / dead code in fixed areas
+> ✅ **DONE 2026-12-20** — comments corrected: the header's ring-buffer note (buffers are canvas-width sized, up to 400 points, not "fixed 60"), the alert-threshold comments now state the #11 rule (saved max only, auto peaks excluded, no explicit max → no alert) in all three places, and the selection-band note says Style.space(16)/Style.space(4) instead of "16px rows at 6px pitch". Dead code removed: the never-read `fixedScale` property on the four fixed-scale canvases and the unused `coreFrac()`. Deployed with Tier D; shell restarted clean (log 8zxlgfadqt, PID 1023812, 0 real errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R2 Tier D".
+> **TRIAGE 2026-12-20 — REAL — S4:** All five verified — selection-band comment says '16px rows at 6px pitch' but geometry is `Style.space(16)` rows at `Style.space(4)` pitch (l.4317–4321); 'fixed 60 points' comment vs `graphPoints()` sizing per canvas width up to 400 (l.1239–1243); alert comment omits #11's auto-range exclusion; `fixedScale` set on four canvases and never read; `coreFrac()` never called. Fix: comments + dead-code removal, no behaviour changes.
+
+- `Panel.qml:4307–4308` still documents the selection band as "16px rows at 6px
+  pitch" while hit-test and band now use `Style.space(4)` pitch.
+- `Panel.qml:16–18` still says each buffer holds a "fixed 60 points" although
+  buffers are sized per canvas width up to 400 (`graphPoints`, 1239–1243).
+- `Panel.qml:85–89` says alerts use "the max of its bound sensor's range" though
+  auto-range maxima are now excluded.
+- `fixedScale` is set on four canvases (`2581, 3127, 3350, 3478`) and never read
+  in `paintGraph`.
+- `coreFrac()` (`1697–1700`) is unused after switching per-core colours to
+  `coreStatColor()`.
+- **Suggested direction:** Fix the comments / remove dead properties when
+  touching those areas (don't make behavior changes here).
+
+### R2-20. Known residual (not new): sampler runtime still occasionally exceeds refresh
+> **TRIAGE 2026-12-20 — NO ACTION:** Known residual, already documented; the measured-cadence fix was declined by the user on 2026-12-20 and this item says leave as-is. No change.
+
+- Five consecutive live runs of `bin/omasysinfo`: 1.94 s, 0.98 s, 0.99 s,
+  1.99 s, 0.98 s (bimodal Aquaero I2C hardware latency). At the default 2 s
+  refresh an occasional tick is still dropped and the graph cadence can drift;
+  the measured-cadence fix for `fullSamples` was explicitly declined by the user
+  on 2026-12-20. Leave as-is unless asked; stderr is now clean (RSMI banner
+  suppressed) and output is valid JSON (124 sensors, 6 disks, 491 procs).
+
+---
+
+# Round 3 — re-review of the R2 fixes (2026-12-20)
+
+Snapshot: `Panel.qml` 5,641 lines, `SettingsPopup.qml` 1,343 lines,
+`CaseDiagram.qml` 754 lines. `py_compile` OK, sampler tests 3/3, `qmllint`
+0 errors on all five QML files, manifest valid (31 schema keys, no stale
+"Other settings tab" text), sampler runtime 0.98–1.99 s, stderr empty.
+
+**Verdict:** all R2 fixes (R2-1 through R2-19 as implemented) are present and
+correct — including the Escape fallback/double-close propagation analysis, the
+paintRevision field-refresh reachability, the alert queue, the CASE identity
+fallback and harmonised windows, and the brighter inactive tab labels. The
+items below are the leftovers: one wrong triage (now live), one incomplete fix,
+and several low-impact edges.
+
+## R3-1 (S2) ✅ — R2-14 is still live: backup restore overwrites all live settings when one key is missing
+> ✅ **DONE 2026-12-20** — Backup restore now copies ONLY the keys the live entry is missing (onSettingsCmd), so one dropped key no longer rolls every diverged setting back to the backup. Empty-restore case unchanged (whole entry missing = full recovery). Deployed; shell restarted clean (log atmmy2cdqt, PID 1055998, 0 real errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R3".
+> **TRIAGE 2026-12-20 — REAL — S2:** Confirmed against current code — `onSettingsCmd` (l.2033–2035) copies the ENTIRE backup doc into `restore` once any key is missing, then `persistSettings(restore)` writes every key. The R2-14 N/A verdict was wrong (guards stop pointless restores, not the overwrite scope); the correction note above stands. Fix: copy only keys absent from `cur`, skip the persist when nothing to restore.
+
+- **Where:** `Panel.qml:2026–2035` (`onSettingsCmd` load path).
+- **What:** When *any* backup key is absent from live settings, `restore` copies
+  the **entire** backup doc (`for (var k2 in doc) restore[k2] = doc[k2]`) and
+  `persistSettings(restore)` writes every key. A shell update that drops one key
+  still rolls back all other settings changed since the last backup write, which
+  contradicts the comment at `Panel.qml:1966–1967` ("if the live entry is missing
+  keys the backup has, they are written back"). The R2 triage of this item was
+  N/A for the wrong reason (it described the trigger guards, not the copy scope);
+  the triage note in this file has been corrected above.
+- **Suggested direction:** Copy only missing keys:
+  `for (var k2 in doc) if (!(k2 in cur)) restore[k2] = doc[k2]`, and skip
+  `persistSettings` when `restore` is empty.
+- **Verify:** With a backup containing a key absent from live settings and
+  another key deliberately different from the backup → only the missing key is
+  restored; the differing key survives.
+
+## R3-2 (S3) ✅ — `fracOf()` residual: non-percent sensors still read 0% (R2-10 incomplete)
+> ✅ **DONE 2026-12-20** — Readouts no longer invent a 0%: usedReadout/usedChip show the used percent (+ sensor text) when the bound sensor carries a usage fraction, else the sensor's own text; statColor fades temp/fan/power/clock bindings by their position in the effective range instead of staying flat. RAM, VRAM and disk chips all routed through the helpers. Deployed; shell restarted clean (log atmmy2cdqt, PID 1055998, 0 real errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R3".
+> **TRIAGE 2026-12-20 — REAL — S3 (display-only):** Confirmed — temp/fan/power/clock sensors carry `max: 0` and no sampler `frac`, so `fracOf` returns null and a pct-context target rebound to one reads a flat 0% (colour/graph still work via `rangeOf`/`defaultRangeOf`). Two candidate fixes — (a) show the bound sensor's `text` instead of a percent, (b) fall back to position-in-effective-range `(value-lo)/(hi-lo)` so the readout stays a percent and the UsageBar fills. NEEDS USER DECISION.
+
+- **Where:** `Panel.qml:205–213` (`fracOf`/`sensorFrac`), callers `3154`, `3502`,
+  `4873`.
+- **What:** Temp/fan/power/clock sensors have `max: 0` and no sampler `frac`
+  (only percent and memory/disk-used sensors carry one). Rebinding
+  `ram-used`/`vram-used`/a disk `:used` target to a temp/fan/power/clock sensor
+  still yields `null` → `sensorFrac` returns 0: the readout shows a flat "0%"
+  next to the sensor's real text and the UsageBar stays empty. Colour and graph
+  still work (`rangeOf`/`defaultRangeOf` provide a window), so it is
+  display-only, but the R2-10 triage itself said non-percent targets should show
+  the bound sensor's value.
+- **Suggested direction:** For a pct-context target bound to a sensor with no
+  `frac` and no usable `max`, either show the sensor's `text` (not a percent) or
+  fall back to `fadeColor`-style position using the effective range
+  (`(value - lo) / (hi - lo)` over `rangeOf(key) || defaultRangeOf(key)`).
+- **Verify:** Rebind `ram-used` to a temp or power sensor → readout shows the
+  sensor's value/level, not 0%, and the UsageBar fills.
+
+## R3-3 (S3) ✅ — Alert-queue same-tick ordering is unproven
+> ✅ **DONE 2026-12-20** — flushAlerts() gates on a synchronous alertBusy flag (set before the command assignment, cleared in alertProc.onExited) instead of reading alertProc.running back, so a deferred process start can't let a second same-sample alert overwrite the first. Deployed; shell restarted clean (log atmmy2cdqt, PID 1055998, 0 real errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R3".
+> **TRIAGE 2026-12-20 — REAL (risk) — S3:** `flushAlerts()` reads `alertProc.running` back synchronously after `running = true`; if Quickshell defers the start, a second same-sample `sendAlert` overwrites the command (the R2-12 bug partially returns). Cheap defensive fix removes the dependency: a synchronous `alertBusy` boolean set before the assignment, cleared in `onExited`. The manual multi-alert check still closes it empirically.
+
+- **Where:** `Panel.qml:1704–1714` (`sendAlert`/`flushAlerts`), `alertProc.onExited` drain at `:1981`.
+- **What:** `flushAlerts()` relies on `alertProc.running` reading back `true`
+  synchronously after `running = true` so that the second same-sample
+  `sendAlert` (checkAlerts can fire 3+ times synchronously) queues instead of
+  overwriting `command`. If Quickshell's `Process.running` reflects the
+  assignment only later (deferred start), the R2-12 bug partially returns. The
+  "multi-alert same sample" manual check is still pending — run it before
+  considering R2-12 closed.
+- **Suggested direction:** Keep a synchronous `alertBusy` boolean set in
+  `flushAlerts` before assignment and cleared in `onExited`, independent of the
+  `Process.running` property readback; or verify empirically and leave as is.
+- **Verify:** Trigger two alert sources in one sample (or stub `notify-send`
+  slow) → both notifications appear in order.
+
+## R3-4 (S3) ✅ — `setAutoRange` on→off with no peak silently drops a saved max
+> ✅ **DONE 2026-12-20** — Accepted per user decision 2026-12-20: unticking Auto before any sample arrives commits nothing and the range cleared on tick stays cleared. Documented in the setAutoRange comment; no restore logic added. Deployed; shell restarted clean (log atmmy2cdqt, PID 1055998, 0 real errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R3".
+> **TRIAGE 2026-12-20 — REAL — S3 (edge of the R2-11 decision):** Confirmed — ticking Auto deletes the saved range (l.1029–1039, user decision); unticking commits the session peak only if `peak > 0` (l.1040–1052), so untick-before-any-sample loses the saved range with nothing committed. Options: (a) remember the deleted range on Auto-on and restore it on untick when no peak exists; (b) accept and document (consistent with the R2-11 'clear it' decision). NEEDS USER DECISION.
+
+- **Where:** `Panel.qml:1029–1052`.
+- **What:** Ticking Auto deletes the saved range (R2-11 decision). Unticking
+  commits the session peak only if `peak > 0`; if the sensor never reported a
+  value while Auto was on (e.g. toggled twice quickly, or a null-valued sensor),
+  the previously saved range is gone with nothing committed.
+- **Suggested direction:** Either remember the deleted range on Auto-on (restore
+  it if no peak exists at untick), or accept and document the behaviour.
+- **Verify:** Save a range, tick Auto, immediately untick (no samples) → the
+  saved range is either restored or the loss is acknowledged in the UI.
+
+## R3-5 (S4) ✅ — On an Auto row, typing the displayed peak max is suppressed
+> ✅ **DONE 2026-12-20** — Min/Max field suppress checks now compare against the SAVED range (host.sensorRanges) instead of the effective one, so retyping the displayed Auto peak saves and pins the range (switching Auto off) instead of being suppressed. Deployed; shell restarted clean (log atmmy2cdqt, PID 1055998, 0 real errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R3".
+> **TRIAGE 2026-12-20 — REAL — S4:** Confirmed — the Min/Max guards (SettingsPopup l.1233/1264) compare against `host.rangeOf(key)`, the EFFECTIVE range; under Auto that's the live session peak, so retyping the displayed peak is suppressed and the range can't be pinned. Fix: compare against the SAVED range (`root.sensorRanges[key]`) instead — typing the peak then saves and unticks Auto.
+
+- **Where:** `SettingsPopup.qml:1233` (Min guard), `1264` (Max guard), with the
+  effective range from `Panel.qml:948–955` (`rangeOf` under Auto).
+- **What:** The R2-6 guard compares against `cur.max` where `cur` is the
+  Auto-derived peak range, so retyping the currently displayed peak value is
+  suppressed — the user cannot "pin" the range at the peak they see without
+  first typing a different value. Wording of the guard ("a SAVED range already
+  holds that value") doesn't quite match using the effective range.
+- **Suggested direction:** Compare against the *saved* range
+  (`root.sensorRanges[key]`) rather than the effective one, so typing the
+  displayed peak commits `setSensorRange` (which also switches Auto off).
+- **Verify:** On an Auto row, type the peak value shown in the field → the range
+  is saved and Auto unticks.
+
+## R3-6 (S4) ✅ — `paintRevision` field refresh can clobber uncommitted text (theoretical)
+> ✅ **DONE 2026-12-20** — The paintRevision field refresh skips the rewrite while rangeMinF/rangeMaxF has focus, so a persist can never clobber text mid-typing (defensive — the only mid-typing persist path was the one-shot startup restore). Deployed; shell restarted clean (log atmmy2cdqt, PID 1055998, 0 real errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R3".
+> **TRIAGE 2026-12-20 — REAL but unreachable — S4:** Confirmed the Connections (SettingsPopup l.1175–1182) rewrite both fields on every persist; the only mid-typing persist path is the one-shot startup backup restore, so it can't fire via normal interaction. Recommend the 1-line focus gate (`!rangeMinF.activeFocus && !rangeMaxF.activeFocus`) — skipping the rewrite while a field has focus preserves the user's text and the field re-syncs on the next persist/blur; otherwise leave and document.
+
+- **Where:** `SettingsPopup.qml:1175–1182` (per-row `Connections`).
+- **What:** Every `persistSettings()` rewrites both range fields. Normal
+  interaction commits on focus loss before a persist, so it is unreachable via
+  mouse/keyboard today; the only mid-typing persist path is the one-shot startup
+  backup restore (`onSettingsCmd` → `persistSettings`). No background persist
+  exists in steady state. Leave as-is or gate the rewrite on
+  `!rangeMinF.activeFocus && !rangeMaxF.activeFocus`.
+- **Verify:** n/a (documented trade-off).
+
+## R3-7 (S4) ✅ — CaseDiagram repaint doesn't watch `paintRevision`
+> ✅ **DONE 2026-12-20** — CaseDiagram adds a Connections on the host's paintRevision that requests a canvas repaint, so Ranges-tab range/colour changes update the diagram immediately while the CASE tab is visible instead of waiting for the next sampler doc. Deployed; shell restarted clean (log atmmy2cdqt, PID 1055998, 0 real errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R3".
+> **TRIAGE 2026-12-20 — REAL — S4 (cosmetic):** Confirmed — CaseDiagram's repaint drivers are `doc` changes and fan/pump angles only (l.25–50); a Ranges-tab range/colour change while the CASE tab is visible waits for the next sampler doc (≤ refreshRate), stale with idle fans. Fix: a `Connections { target: host; onPaintRevisionChanged → canvas.requestPaint() }` — valid here (Connections watching the host's property signal, not the per-canvas handler pattern that was invalid in Round 1).
+
+- **Where:** `CaseDiagram.qml:29–50` (repaint drivers are only `doc` changes and
+  fan/pump angle changes); `Panel.qml` root `onPaintRevisionChanged` reassigns
+  `hist`, which the CASE canvas doesn't bind to.
+- **What:** A Ranges-tab range/colour change while the CASE tab is visible
+  repaints only via the next sampler doc (≤ refreshRate) or the spin timer. With
+  idle fans (0 RPM → zero angle delta) a stale colour can persist until the next
+  sample. Cosmetic.
+- **Suggested direction:** Bump a `paintRevision`-derived property (e.g. watch
+  `host.paintRevision` in a Connections and `canvas.requestPaint()`).
+- **Verify:** With the CASE tab open and pumps/fans idle, change a range/colour
+  → elements update immediately.
+
+## R3-8 (S4) ✅ — Cosmetic
+> ✅ **DONE 2026-12-20** — Root KeyboardPanel opening/closing braces dedented to column 0 (the root element carried a stray 2-space indent; the review's '14-space' figure didn't reproduce — the oddity was the non-zero root indent). Deployed; shell restarted clean (log atmmy2cdqt, PID 1055998, 0 real errors); qmllint clean; tests 3/3. See HANDOFF.md "CODE-REVIEW R3".
+> **TRIAGE 2026-12-20 — REAL — S4 (cosmetic):** SettingsPopup.qml l.14 `KeyboardPanel {` carries odd leading indentation (14 spaces per the review snapshot); normalise to the file's 2-space style. No functional impact.
+
+- `SettingsPopup.qml:14` has odd 14-space indentation before `KeyboardPanel {`
+  (valid QML, inconsistent with the file style).
+
+---
+
+# Round 4 — post-ProcTable-split review + efficiency audit (2026-12-21)
+
+Snapshot: `Panel.qml` 4,794 lines, `ProcTable.qml` 909 (new), `SettingsPopup.qml`
+1,352, `CaseDiagram.qml` 761, `FlatDropdown.qml` 230, `UsageBar.qml` 49,
+`bin/omasysinfo` 2,009. `py_compile` OK, tests 3/3, `qmllint` 0 errors on all
+six QML files, deployed md5s match. Sampler emits ~130 KB JSON per tick
+(procs dominate: ~468 rows), state.json ~26 KB written per sample.
+
+**Extraction verdict:** ProcTable.qml was diffed against the pre-split block in
+`omasysinfo-backup-2026-12-21/Panel.qml` (l.3598–4480) with `root.` → `host.`
+normalisation — no behavioural drift. All `host.*` references resolve on
+Panel's root (21 properties + 6 functions + the 4 `card*` chrome props);
+visibility gating, implicitHeight plumbing, the `filterInput` alias, the
+keyCatcher rewiring, pid-pinned selection and the kill-menu move are all
+correct; `procMenu`/`procMouse` have no stale references elsewhere; exactly one
+sort/filter/array build happens per sample (no per-column sorts).
+
+## R4-C — Correctness nits from the split (all minor)
+
+### R4-C1. ✅ Deprecation warnings: implicit signal-handler parameters (fix in one pass)
+
+> ✅ **DONE 2026-12-21** — All 7 implicit-handler sites in `ProcTable.qml` made explicit: the three Keys handlers (`function(event)`), the row MouseArea `onPressed` and the three mini-scrollbar `onPressed`/`onPositionChanged` pairs (`function(mouse)`). Deployed; user exercised filter/Escape/Tab/sort/right-click; log shows zero "is not declared" warnings.
+
+- **Where:** `ProcTable.qml:71, 73, 76` (`Keys.onEscapePressed/onTabPressed/
+  onBacktabPressed` using implicit `event`), `ProcTable.qml:864`
+  (`onPressed` using implicit `mouse`), and the three mini-scrollbar
+  `onPressed`/`onPositionChanged` handlers (~l.428/440, 538/550, 645/657) using
+  implicit `mouse`.
+- **What:** Qt 6 deprecates parameter injection into signal handlers; the live
+  log warns each time one of these handlers actually runs
+  (`Parameter "event"/"mouse" is not declared...`).
+- **Fix:** `onPressed: function(mouse) { … }`,
+  `Keys.onEscapePressed: function(event) { … }` (arrow form equally valid).
+- **Verify:** Trigger filter, Escape, Tab, scrollbar drag, row click → no
+  deprecation warnings in the newest quickshell log.
+
+### R4-C2. ✅ `polish()` loop warning on the title row (one-shot)
+
+> ✅ **DONE 2026-12-21** — `procTitleRow` gets an explicit `height: Math.max(procTitleText.implicitHeight, procFilterInput.implicitHeight)`; children's implicit heights are stable during polish, so the Row stops re-polishing. Log clean of polish warnings after deploy.
+
+- **Where:** `ProcTable.qml:40` (`procTitleRow` Row); live log shows
+  `QML Row ...: possible QQuickItem::polish() loop` once during filter
+  show/hide.
+- **What:** The Row re-polishes while updating polish — likely triggered by the
+  TextField's `visible`/`focus` toggling during layout. One-shot, renders fine,
+  but it can escalate under stress.
+- **Fix direction:** Give `procTitleRow` an explicit `height` (or replace Row
+  with anchored Items), so the implicit-size update during polish doesn't
+  re-trigger layout.
+- **Verify:** Toggle `/` filter repeatedly → warning gone from the log.
+
+### R4-C3. ✅ Stale/misleading comments
+
+> ✅ **DONE 2026-12-21** — Fixed the ProcTable menu-parenting comment (menu parents to `procMouse` inside the card window) and the Panel `refreshProcRows` comment (it is true again as of R4-O3a: rows only rebuild when the rendered signature changes).
+
+- `ProcTable.qml:882–884` still justifies procMenu parenting as "declared at
+  root level, in the bar's window" — the menu now lives inside ProcTable (in
+  the card window). Update the comment; the code is right.
+- `Panel.qml:1439–1443` claims `procRows` delegates "are only rebuilt when the
+  data actually changes" — false: `refreshProcRows()` assigns a fresh array
+  every sample and all Repeaters in ProcTable model `host.procRows`, so
+  delegates are recreated every tick. See R4-O3 (the real fix) and correct the
+  comment with it.
+- Cosmetic, no action needed: `ProcTable.qml:2–4` imports `qs.Commons` twice;
+  `procMenu`'s `x: 0; y: 0` (l.898) is dead — `popup()` overrides it.
+
+## R4-O — Optimisation opportunities (ranked by benefit; no features lost)
+
+### R4-O1. ✅ (biggest single win, risk-free) — stop copying untouched history arrays every tick
+
+> ✅ **DONE 2026-12-21** — `pushGraphPoints` now shares refs for untouched keys (`h[k] = hist[k]`); `pushHist` slices before mutating, so shared refs stay immutable. The forced-repaint copy in `onPaintRevisionChanged` deliberately keeps slicing (identity change is the point there). User verified graphs scroll correctly.
+
+- **Where:** `Panel.qml:1758` (`pushGraphPoints`): `for (var k in hist) h[k] = hist[k].slice()`.
+- **What:** Every tick copies ~124 sensor keys + 16 core keys × up to 400 points
+  ≈ 50k+ element copies and ~140 array allocations — pure waste, because
+  `pushHist()` (l.1802–1810) already slices any array it mutates.
+- **Fix:** `h[k] = hist[k]` (share references for untouched keys). One line.
+- **Verify:** Graphs still scroll identically; a `console.log` of
+  `hist["cpu.usage"].length` increments once per stride tick.
+
+### R4-O2. ✅ (biggest idle win, risk-free) — don't rebuild the process table while the panel is closed
+
+> ✅ **DONE 2026-12-21** — `applySample` gates `refreshProcRows()` on `root.opened`; graphs/history/alerts/peaks/sampleSeq keep running while hidden (R4-G requirement). `onOpenedChanged`'s `sampleNow()` refills on open. User verified: close ~10 s, reopen → table fresh + graphs keep their history.
+
+- **Where:** `Panel.qml:1444` (`refreshProcRows`) called unconditionally from
+  `applySample` (l.1636); graph timer running when `!opened && barMode === "Value"`
+  (l.2050–2058, 2076–2081); `noteCatalog()` (l.1632) builds/sorts/joins a
+  124-entry signature string per tick; `trackSessionPeaks()` walks all sensors.
+- **What:** With the dashboard closed in Value bar mode, every 1–2 s still does:
+  a ~468-row sort, a fresh `procRows` array → the Repeaters in ProcTable.qml
+  (l.318, 359, 482, 589, 686) see a model-identity change and rebuild ~500
+  delegate items in the hidden window, plus the catalog signature work.
+- **Fix:** Gate `refreshProcRows()` (and optionally `noteCatalog`) on
+  `root.opened`, with the existing `onOpenedChanged → sampleNow()` guaranteeing
+  fresh data on open. Alerts and session peaks must keep running while closed.
+- **Verify:** Close the panel with barMode Value; profile `applySample` cost or
+  watch CPU — drops noticeably; open the panel → table is fresh.
+- **Behaviour note:** the proc list is transient data (live processes only), so
+  a stale-while-hidden table that refills on open loses nothing meaningful —
+  unlike graphs, there is no "5 minutes ago" proc view. Do not extend this
+  gating to `pushGraphPoints`/history/alerts/peaks (see R4-O9).
+
+### R4-O3. ✅ option (a) (fixes the churn at its root; medium effort) — stable identity for procRows delegates
+
+> ✅ **DONE 2026-12-21 (option a)** — `refreshProcRows` builds a rendered signature (pid order + pid/name/command/user/cpu/mem/gpu/vram/io of shown rows) and reassigns `procRows` only when it changes; unchanged ticks keep the same array identity so the Repeaters don't rebuild ~800 delegates. Options (b)/(c) not pursued. User verified values still tick and sorting works.
+
+- **Where:** `ProcTable.qml` Repeaters listed above; `Panel.qml:1428–1447`
+  (`procSort`/`refreshProcRows`, `rows.slice(0, 100)`).
+- **What:** A fresh `procRows` array per sample means every tick destroys and
+  recreates ~100 rows × 8 columns of `Text` items (~800) whenever the panel is
+  open — the single largest QML allocation in the hot path (independent of
+  R4-O2).
+- **Fix options (pick one):**
+  a. Keep the per-tick sort but only reassign `procRows` when the rendered
+     signature changes (pid order + displayed values) — mirrors the
+     `rangesGroups`/`sensorCatalog` cache pattern already in the codebase;
+  b. One Repeater per row with per-column layout instead of 8 Repeaters;
+  c. A `ListModel`/stable-object-array updated in place.
+  Option (a) is the least invasive and keeps text refresh via per-item bindings
+  (rows are plain objects; a signature that includes the displayed values keeps
+  updates flowing).
+- **Verify:** Panel open, ticking; delegate churn drops (log or `Component.onCompleted`
+  counter in a temporary test build); values still update each sample.
+
+### R4-O4. ✅ (risk-free, broad) — O(1) `sensorByKey`
+
+> ✅ **DONE 2026-12-21** — `noteCatalog()` builds a `key → sensor` map (`sensorMap`) on every sample (ungated — bar values read through it); `sensorByKey` reads it in O(1). User verified readouts and settings rows.
+
+- **Where:** `Panel.qml:192–195`; called from dozens of per-tick bindings
+  (`sensorText/Display/Frac`, `checkAlerts`, bar segments, settings rows).
+- **What:** Linear scan over ~124 sensors, thousands of comparisons per tick.
+- **Fix:** Build a `key → sensor` object in `noteCatalog()` (where fresh
+  `doc.sensors` arrives) and have `sensorByKey` read it.
+- **Verify:** Readouts still update per tick; settings rows unaffected.
+
+### R4-O5. ⏭️ SKIPPED — repaint only canvases whose data changed
+
+> ⏭️ **SKIPPED 2026-12-21** — Medium-risk repaint-cadence change, deferred. R4-O1 already removed the per-tick history copies; graphs repaint correctly as-is.
+
+- **Where:** `Panel.qml:1781` (`hist = h` reassigns identity every tick → all
+  ~60 canvas `pts` bindings re-evaluate and `onPtsChanged: requestPaint()`), so
+  every graph repaints each tick even when its array didn't change (CPU-core
+  canvases repaint because the shared object changed). `paintGraph` iterates up
+  to 400 points × series + `holdMax`/`scaleMax` scans.
+- **Fix (medium risk — only repaint cadence changes):** mutate only pushed
+  arrays in a shared `hist` object and drive repaints explicitly for touched
+  keys (a key→canvas registry, or extend the existing `paintRevision`
+  mechanism). At long graph ranges (stride > 1) most canvases skip a full
+  repaint per tick.
+- **Behaviour note:** no data is recorded less often — only *when* canvases
+  repaint changes. The R4-O9 requirement (record while hidden) is unaffected
+  because history is still pushed every tick.
+- **Verify:** Graphs still update on every sample; idle CPU with the panel open
+  drops; visual diff before/after over one minute.
+
+### R4-O6. ✅ (risk-free) — sampler: cache boot-static values in state.json (btime-keyed)
+
+> ✅ **DONE 2026-12-21** — Boot-statics (RAM spec via dmidecode, GPU model, CPU topology + per-core map) cached in `state.json` under `statics`/`statics_btime`; recomputed only when btime changes. Topology getters additionally invalidate on an online-thread-count mismatch (hotplug-safe). Verified: output identical old-vs-new (124 sensors, same spec/model/topology, identical keys); cached runs skip the dmidecode/lspci subprocesses.
+
+- **Where:** `bin/omasysinfo`: `ram_spec()` (l.442, `sudo -n dmidecode -t memory`
+  every sample — static across boot); `gpu_model_name()` → `lspci -mm`
+  (l.948, ~0.2 s/sample, static); `cpu_core_map()` (l.340) and
+  `cpu_topology()` re-read 2 topology files per thread per sample (static).
+- **Fix:** Persist the computed values in `state.json` keyed by `btime`
+  (same invalidation pattern as the proc maps, l.1907–1913). Benefits:
+  removes 1 privileged subprocess + 1 subprocess + ~64 sysreads per sample
+  (~0.25–0.35 s wall).
+- **Behaviour caveats:** (a) CPU topology/core-map can change mid-boot on
+  setups with CPU hotplug/offlining — invalidate the cached `cmap`/topology
+  when the online-thread count differs from the cached one, not only on
+  `btime`; (b) `ram_spec`/GPU model are safe to cache per boot (hardware swap
+  requires a reboot in practice).
+- **Verify:** Output JSON unchanged (124 sensors); runtime drops; state file
+  carries the cache keys.
+
+### R4-O7. ✅ (risk-free) — sampler: avoid needless subprocesses and opens
+
+> ✅ **DONE 2026-12-21** — (a) `rapl_energy_uj` tries a direct read first, falls back to `sudo -n cat` (this machine's counter is root-only, so the fallback path is preserved and exercised). (b) `procs()` gates cmdline+io reads on `rss_kb > 0` (kernel threads have neither). (c) `_proc_gpu` scans `/proc/<pid>/fd` and opens fdinfo only for `/dev/dri/*` targets — note: the review's suggested fdinfo size filter can't work (procfs reports `st_size` 0 for fdinfo files); the readlink filter is exact. Old-vs-new compared across all 469 pids: 0 diffs, all 12 GPU processes identical. (d) `disk_stats()` memoized per run (7 parses → 1). py_compile + 3/3 tests + output identical.
+
+- `rapl_energy_uj()` (l.399): try a direct `open(RAPL_PATH)` first, fall back to
+  `sudo -n cat` only when the direct read is denied — removes one fork per
+  sample wherever `energy_uj` is world-readable.
+- `procs()` (l.613): gate the `cmdline` and `io` reads on `rss_kb > 0`
+  (status/`VmRSS` is read before both; kernel threads have rss 0, do no disk
+  I/O, and their `io` read usually fails on permission anyway; cmdline falls
+  back to the stat name exactly as the OSError path does). Saves ~2 opens ×
+  ~200 kernel-thread pids per sample; row output unchanged.
+- `_proc_gpu()` (l.542): scan ticks open every `fdinfo/<fd>` of every rss>0
+  process. `os.scandir` + skip entries with `st_size` below ~200 bytes (drm
+  engine lines make fdinfo substantially larger) replaces hundreds of
+  open+read calls with stats. Small risk: a process that *just* started using
+  the GPU could be skipped for one scan tick.
+- `main()` (l.1954): `disk_stats()` is re-read for `save_state` although
+  `disks()` already read it this tick — pass the dict out of `disks()` or
+  memoize. One redundant parse per sample.
+- **Verify:** Output diff between before/after over several samples shows no
+  semantic change (kernel threads keep name/mem 0.0, GPU rows unchanged).
+
+### R4-O8. ✅ DONE (2026-12-21 — long-lived `--loop` sampler)
+
+> ✅ **Implemented 2026-12-21** — `--loop N` sampler mode + QML `SplitParser`
+> streaming reads. Cadence question (R2-20) settled: defaults unchanged
+> (`refreshRate` 2s / `hiddenSampleRate` 5s), both still user-adjustable
+> (user: "keep the defaults the same as long as the user can change it if they
+> need to"). Full details + md5s in HANDOFF.md ("R4-O8").
+
+- **Where:** the fresh-process-per-sample design itself: Python startup
+  (~30–50 ms), full `load_state()` JSON parse and `save_state()` serialise +
+  atomic write of ~26 KB (four per-pid maps over ~470 pids) every 1–2 s.
+- **Fix:** a long-lived sampler (`--loop N`: one process, state in memory, one
+  JSON line per tick). Eliminates the state round-trip and startup entirely and
+  makes R4-O6/O7 caches trivial. Touches the QML side (streaming reads instead
+  of one-shot `Process` + `StdioCollector`) — treat as its own task with the
+  cadence question (R2-20) settled at the same time.
+
+### R4-O9 (⛔ DO NOT APPLY — conflicts with a hard requirement) — graph timer while closed
+
+- **USER REQUIREMENT (2026-12-21): data must be recorded at all times, including
+  while the dashboard is hidden.** The user relies on graphs showing what
+  happened minutes ago while the window was closed. Gating the graph timer on
+  `opened` would pause history while hidden and destroy exactly that. Do not
+  gate the graph timer, the sampling timer, or `applySample`'s history path.
+  After R4-O1 the closed-timer cost is small anyway.
+- **Related facts to preserve (checked 2026-12-21):**
+  - Recording while hidden currently only happens in **Value** bar mode: both
+    timers gate on `running: root.opened || root.barMode === "Value"`
+    (`Panel.qml:2050–2058`, `:2076–2081`). In Icon mode nothing is recorded
+    while hidden. If always-recording is a hard requirement, the correct change
+    is to run both timers unconditionally — a user decision, not an efficiency
+    item.
+  - While hidden, sampling runs at `idleSampleRate = max(5, refreshRate)`
+    seconds (`Panel.qml:93–95`), so hidden history fills at 5 s granularity,
+    not the 2 s setting. The graph timeline stays honest (index-based x-axis
+    plus the `sampleSeq` skip), just coarser. If full-resolution hidden history
+    is needed, run the sampling timer at `refreshRate` while hidden too (more
+    sampler spawns — R4-O8's long-lived sampler would make that cheap).
+  - Do NOT clear `hist` on open either — that would erase exactly the
+    hidden-period data the user wants to inspect.
+- **R4-O2 does NOT conflict:** it only stops rebuilding the *process table*
+  while hidden; graphs/history/alerts/session peaks keep running, and the
+  table refills on open.
+
+### R4-O9a. ⏹️ NOT DONE (minor, optional) — procSort
+
+> ⏹️ **NOT DONE 2026-12-21** — `refreshProcRows` is already signature-gated (R4-O3a) and the sort only runs while the panel is open; low value, left as-is.
+
+- `procSort()` sorts all ~468 rows to keep the top 100 (l.1428–1447): a
+  pre-filtered array or partial selection saves a few ms; only touch when
+  editing `refreshProcRows` anyway.
+
+### R4-G — Behaviour guardrails for this optimisation round (read before applying)
+
+- **Recording while hidden is a hard requirement** (R4-O9 above): never gate
+  the sampling timer, graph timer, or history/alert/peak paths on `open`.
+  Per-tick cost savings must come from doing less *per* tick (R4-O1/O3/O4/O5,
+  R4-O6/O7), not from doing fewer ticks.
+- Items that change *when* something is drawn/repainted but not what data is
+  recorded: R4-O5 (repaint cadence), R4-O2 (hidden proc-table rebuild —
+  transient data only). Everything else in R4 is behaviour-preserving.
+- R4-O8 (long-lived sampler) was the only item that restructures behaviour
+  (streaming vs one-shot); it preserves all three guardrails: always-on
+  recording including hidden (the loop runs whenever `samplerWanted`, i.e.
+  open OR hiddenSampleRate > 0), the JSON contract (one identical doc per
+  line), and state.json's role shrinking without losing the reboot-
+  invalidation logic (btime checks live in `run_tick`, shared by both modes).
+
+---
+
+## Quick verification checklist for the fixing session
+
+1. `python3 -m py_compile bin/omasysinfo` and `python3 tests/test_sampler.py` (3/3
+   after the export/import tests were removed; don't expect 6/6).
+2. Add/extend tests for items 2, 27, 28, 29 where feasible (mock `/metrics`,
+   state, mounts).
+3. Run `qmllint` on changed QML files; confirm no new errors beyond the existing
+   `block-scope-var-declaration` warnings.
+4. Deploy changed files to `~/.config/omarchy/plugins/omasysinfo/`, verify md5s,
+   `rm -rf ~/.cache/quickshell/qmlcache && omarchy-restart-shell`, check the
+   newest quickshell log for errors.
+5. Manually exercise (Round 4): after R4-C1 trigger filter/Escape/Tab/scrollbar
+   drag/row click (no deprecation warnings); after R4-O2 close panel in Value
+   mode (CPU drops) and reopen (table fresh); after R4-O1/R4-O5 graphs still
+   scroll and repaint per tick; after R4-O6/O7 sampler output identical
+   (124 sensors, procs rows unchanged). Earlier rounds: multi-alert same
+   sample (R3-3/R2-12), backup restore scope (R3-1), rebind ram-used to a
+   temp sensor (R3-2), CASE diagram range changes live (R3-7), settings
+   Escape/keys, Reset ranges, Ranges renames, unplugged disk no TypeError.

@@ -1,0 +1,11 @@
+--- /usr/share/omarchy/shell/Ui/WidgetButton.qml
++++ /usr/share/omarchy/shell/Ui/WidgetButton.qml (patched)
+@@ -120,7 +120,7 @@
+ 
+   Text {
+     id: label
+-    textFormat: Text.PlainText
++    textFormat: Text.AutoText
+     visible: root.labelVisible && !root.iconLabel
+     anchors.centerIn: parent
+     // Centering the line box puts the figures above the bar's middle, since

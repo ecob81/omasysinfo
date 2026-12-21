@@ -1,0 +1,66 @@
+# omasysinfo — project map & AI guide
+
+Read this and `AGENTS.md` before exploring. Use `scripts/outline.sh <file>` + `rg -n`
+to locate a section, then read only the needed line range. Do not read whole large
+files. Line numbers below are approximate anchors as of 2026-12-21 — verify with
+`rg -n '// ----' Panel.qml` or `scripts/outline.sh`.
+
+## Files
+
+| Path | Responsibility |
+|---|---|
+| `Panel.qml` | Root bar widget + dashboard popup (~4,790 lines). Shell layout, tab routing, sensor readouts, settings state, sampler calls. Do not read whole; use the section index below. |
+| `ProcTable.qml` | PROCESSES section, extracted 2026-12-21 (~910 lines): process table, filter field, sort headers, right-click kill menu. Host-property pattern: `property var host: null`, instantiated as `ProcTable { id: procTableSec; host: root }` in Panel.qml; inner ids (`procSec`, `procTable`, `procMenu`…) stay private, panel-facing refs go through `procTableSec.*` (e.g. `filterInput` alias) or `host.*`. |
+| `SettingsPopup.qml` | Modal settings panel (4 tabs): Sensors (raw), Window (bindings/names + display/AI settings), Bar (bar sensors/names), Ranges (ranges/colours/alert thresholds). |
+| `CaseDiagram.qml` | CASE-tab schematic. Canvas drawing in 760×616 logical space; layout constants block `var L = {…}` inside `onPaint` (~line 250), helper functions, then one pure `paint*` function per section (cases, radiators, board, loops, pumps, thermometers). Geometry was verified pixel-identical after its refactor — change `LAYOUT`/the relevant paint function only, and re-verify geometry after edits. |
+| `FlatDropdown.qml` | Borderless sensor-selector dropdown used by settings rows. |
+| `UsageBar.qml` | Usage bar with full-track gradient clipped to fill. |
+| `bin/omasysinfo` | Python 3 stdlib-only sampler; reads `/sys`, `/proc`, hwmon and optional helpers, prints one JSON document. RAM spec line is detected via `sudo -n dmidecode -t memory` (`ram_spec()`), falling back to the `/proc/meminfo` total. Writes rate state under `$XDG_STATE_HOME/omasysinfo/state.json`. Missing sensor = `null`. |
+| `manifest.json` | Plugin manifest + settings schema. Adding a setting needs a schema/default entry here and a matching `setting("key", ...)` read in `Panel.qml`. |
+| `tests/test_sampler.py` | End-to-end sampler CLI tests. Run `python3 tests/test_sampler.py` or `pytest tests/`. |
+| `patches/KeyboardPanel-yield-focus.patch` | System patch for `/usr/share/omarchy/shell/Ui/KeyboardPanel.qml`; re-apply after Omarchy shell updates (details in `AGENTS.md`). |
+| `contrib/vram-temp/` | Optional NVIDIA GDDR6/GDDR6X VRAM-temperature helper + installer. Docs: `docs/nvidia-gddr6x-vram-temperature.md`. |
+| `docs/nvidia-gddr6x-vram-temperature.md` | Setup/security/troubleshooting for that helper; only relevant when touching `vram-temp`/VRAM memory temperature. |
+| `docs/CODE-REVIEW.md` | 2026-12-20 read-only code review findings, ordered S1 (critical) → S4 (docs); use as the fix worklist. |
+| `scripts/outline.sh` | Lists headings, QML sections/properties/functions, Python defs/classes and Markdown headings with line numbers. |
+| `README.md` / `CHANGELOG.md` | User-facing overview / release notes. |
+| `HANDOFF.md` | Long historical session log; do not read whole. Read the top ~60 lines and `rg -n '^## ' HANDOFF.md` for current state. |
+| `.tmp/` | Scratch/test output; never source of truth. |
+
+## Panel.qml section index
+
+Find exact lines with `rg -n '// ----' Panel.qml` or `scripts/outline.sh Panel.qml`.
+
+- **1–428** — paths, settings accessors, discovered sensors.
+- **429–877** — main-window bindings (sensor models, labels, section enable/disable, targets), info-line renames (`infoNames`/`infoName`/`infoPlaceholder`/`setInfoName` ~634–657, `infoForSection`/`infoSectionHas` ~661–672); `windowTargets` also carries info-tagged entries (`info: "<key>"`) for the System/RAM/WiFi rename rows.
+- **878–1281** — bar sensor selection (`moveBarSensor` etc.), per-sensor manual ranges & colours, gradual stat colouring.
+- **1282–1642** — data helpers, process list logic (sort/filter/selection/key handling, `procKillRow` ~1399, `procFilterClear` ~1410 via `procTableSec.filterInput`).
+- **1643–1826** — threshold alerts, formatting.
+- **1827–2123** — shared graph paint, sampling Timer, settings backup.
+- **2124–2222** — bar widgets, settings anchor.
+- **2223–2544** — popup panel root, key catcher (refs `procTableSec.*` ~2248–2266), legend, header row, stay toggle, main tabs, error/waiting state.
+- **2545–3311** — CPU + RAM side by side (`cpuSec`, `ramSec`; per-core graphs `gCore0..15`; RAM graphs/UsageBar).
+- **3312–3591** — GPU + VRAM side by side (`gpuSec`, `vramSec`).
+- **3592–3599** — PROCESSES: `ProcTable { id: procTableSec; host: root }` — the table itself lives in `ProcTable.qml` (extracted 2026-12-21).
+- **3600–3650** — CASE tab, hosts `CaseDiagram { host: root }`; gated by `root.showCaseDiagram`.
+- **3651–3900** — Extra Sensors (Aquaero/fans/motherboard temps).
+- **3901–4161** — Disks cards.
+- **4162–4776** — WiFi + AI side by side (local llama-server or omarchy.agents usage records).
+- **4777–end** — `SettingsPopup` mount.
+
+## SettingsPopup.qml section index
+
+Four tabs (model at l.28–31): Sensors, Window, Bar, Ranges.
+
+- **133** — Tab 1: raw sensors (enable/disable + values)
+- **260** — Tab 2: dashboard bindings and names, plus display/AI settings (memory-pressure toggle, case-diagram tab, process list in main window, refresh rate, graph range, Local/Cloud AI, AI agent)
+- **783** — Tab 3: bar sensors and names
+- **990** — Tab 4: sensor ranges & colours (per-stat manual ranges, alert colours) and the disk/RAM alert threshold fields (~1040/1065)
+
+## Working rules
+
+1. Read `AGENTS.md` + this file first. Use `scripts/outline.sh` and `rg -n` before touching a file.
+2. Read only the relevant range (roughly ≤200–300 lines per read). Never dump whole `Panel.qml`, `CaseDiagram.qml`, `SettingsPopup.qml`, `HANDOFF.md`, or large logs.
+3. Prefer surgical edits within one section. If a section grows large or self-contained, split it into a separate QML component under `components/` (or root) as its own focused task; wire it in, verify with `qmllint`, update this map + `AGENTS.md`, and deploy.
+4. After changing `Panel.qml`/`CaseDiagram.qml`/other QML or `manifest.json`, deploy *all changed files* to `~/.config/omarchy/plugins/omasysinfo/`, verify md5s, clear QML cache, `omarchy-restart-shell`, and check the new quickshell log for errors (see `AGENTS.md`).
+5. After adding/removing/renaming a file or moving a major section anchor, update this file (`docs/MAP.md`) in the same change. Keep `HANDOFF.md` top section current with a short note; don't paste large logs there.

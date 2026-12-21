@@ -20,6 +20,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 
@@ -97,7 +98,7 @@ def disk_temp_c(dev):
 
 
 def discover_disks():
-    """(label, mount) for each real filesystem worth monitoring, root first.
+    """(label, mount, fstype) for each real filesystem worth monitoring, root first.
 
     Only root and removable/mnt mounts are listed (btrfs subvolumes such as
     /home and /var share the root device, so they are collapsed to it).
@@ -163,27 +164,50 @@ RAPL_PATH = "/sys/class/powercap/intel-rapl:0/energy_uj"
 
 # ---------------------------------------------------------------- helpers
 
+# The sampler is a fresh process per sample, so these memos live for exactly one
+# sample: they collapse duplicate sysfs reads (aquaero() and hwmon_sensors() read
+# the same channels; hwmon_dir() is probed ~14x/sample) without any staleness
+# across samples — run_tick() clears them at the start of every tick, which
+# --loop mode (one long-lived process) requires. No delta counter is read twice
+# through these — CPU/disk/wifi/proc deltas keep the previous value in state.
+_READ_CACHE = {}
+_HWMON_DIR_CACHE = {}
+
+
 def read_int(path):
+    if path in _READ_CACHE:
+        return _READ_CACHE[path]
     try:
         with open(path) as f:
-            return int(f.read().strip())
+            val = int(f.read().strip())
     except (OSError, ValueError):
-        return None
+        val = None
+    _READ_CACHE[path] = val
+    return val
 
 
 def read_str(path):
+    if path in _READ_CACHE:
+        return _READ_CACHE[path]
     try:
         with open(path) as f:
-            return f.read().strip()
+            val = f.read().strip()
     except OSError:
-        return None
+        val = None
+    _READ_CACHE[path] = val
+    return val
 
 
 def hwmon_dir(name):
+    if name in _HWMON_DIR_CACHE:
+        return _HWMON_DIR_CACHE[name]
+    found = None
     for d in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
         if read_str(os.path.join(d, "name")) == name:
-            return d
-    return None
+            found = d
+            break
+    _HWMON_DIR_CACHE[name] = found
+    return found
 
 
 def delta_rate(prev_val, cur_val, prev_ts, now):
@@ -267,9 +291,14 @@ def cpu_name():
     return s
 
 
-def cpu_topology():
+def cpu_topology(cached=None):
     cpus = sorted(glob.glob("/sys/devices/system/cpu/cpu[0-9]*"))
     threads = len(cpus)
+    # Reuse the cached (threads, cores) only when the online thread count
+    # matches — CPU hotplug changes it (R4-O6).
+    if (isinstance(cached, list) and len(cached) == 2
+            and cached[0] == threads):
+        return threads, cached[1]
     cores = set()
     for c in cpus:
         phys = read_str(os.path.join(c, "topology/physical_package_id"))
@@ -300,7 +329,8 @@ def cpu_usage(prev):
                 parts = f.readline().split()[1:]
             vals = [int(p) for p in parts]
             idle = vals[3] + (vals[4] if len(vals) > 4 else 0)
-            return sum(vals), idle
+            # Fields 8/9 (guest, guest_nice) are already counted in user/nice.
+            return sum(vals[:8]), idle
         except (OSError, ValueError):
             return None
 
@@ -314,9 +344,14 @@ def cpu_usage(prev):
     return pct, cur
 
 
-def cpu_core_map():
+def cpu_core_map(cached=None):
     """Map each online thread to a physical-core index (topology files)."""
     threads = sorted(glob.glob("/sys/devices/system/cpu/cpu[0-9]*"))
+    # Reuse the cached map only when the online thread count matches
+    # (R4-O6, same invalidation as cpu_topology).
+    if (isinstance(cached, list) and len(cached) == len(threads)
+            and all(isinstance(x, int) for x in cached)):
+        return cached
     phys = []
     cmap = []
     for c in threads:
@@ -372,9 +407,17 @@ def cpu_core_usage(prev, cmap):
 
 
 def rapl_energy_uj():
+    # Direct read first: where the RAPL counter is user-readable this skips
+    # the sudo subprocess entirely (R4-O7); PermissionError falls through to
+    # the privileged cat as before.
+    try:
+        with open(RAPL_PATH) as f:
+            return int(f.read().strip())
+    except (OSError, ValueError):
+        pass
     try:
         out = subprocess.run(
-            ["sudo", "-n", "cat", RAPL_PATH],
+            ["/usr/bin/sudo", "-n", "cat", RAPL_PATH],
             capture_output=True, text=True, timeout=3,
         )
         if out.returncode == 0:
@@ -400,12 +443,78 @@ def _ram_temp_c():
             if open(d + "/name").read().strip() != "spd5118":
                 continue
             temps.append(int(open(d + "/temp1_input").read()) / 1000)
-        except OSError:
+        except (OSError, ValueError):
             continue
     return round(max(temps)) if temps else None
 
 
-def ram():
+def ram_spec(total_gib):
+    """RAM spec line: SMBIOS via `sudo -n dmidecode -t memory`, else meminfo.
+
+    Same privileged-read pattern as RAPL / nvidia-smi / vram-temp: runs with
+    `sudo -n` and is skipped (returns the /proc/meminfo total, e.g. "32G")
+    when passwordless sudo or dmidecode is unavailable. On success builds e.g.
+    "DDR5-6000 MT/s · 2×16G" from the populated DIMMs — stick count and size
+    when uniform, total capacity otherwise.
+    """
+    out = ""
+    try:
+        out = subprocess.run(["/usr/bin/sudo", "-n", "dmidecode", "-t", "memory"],
+                             capture_output=True, text=True, timeout=2).stdout
+    except (OSError, subprocess.SubprocessError):
+        out = ""
+    fallback = ("%dG" % round(total_gib)) if total_gib else "Unknown"
+    if not out:
+        return fallback
+
+    sizes, types, speeds = [], [], []
+    for block in out.split("Memory Device")[1:]:
+        size = typ = speed = cfg = None
+        for line in block.splitlines():
+            line = line.strip()
+            if line.startswith("Size:"):
+                m = re.match(r"([\d.]+)\s*(GiB|GB|MiB|MB|TiB|TB)\b",
+                             line.split(":", 1)[1].strip())
+                if m:                      # "No Module Installed" never matches
+                    n, unit = float(m.group(1)), m.group(2)
+                    if unit in ("MiB", "MB"):
+                        n /= 1024.0
+                    elif unit in ("TiB", "TB"):
+                        n *= 1024.0
+                    size = n
+            elif line.startswith("Type:"):
+                typ = line.split(":", 1)[1].strip()
+            elif line.startswith("Configured Memory Speed:"):
+                cfg = line.split(":", 1)[1].strip()
+            elif line.startswith("Speed:"):
+                speed = line.split(":", 1)[1].strip()
+        if size:                          # populated slot only
+            sizes.append(size)
+            if typ and typ != "Unknown":
+                types.append(typ)
+            # A literal "Unknown" configured speed must not hide a real Speed: line.
+            s = cfg if cfg and cfg != "Unknown" else speed
+            if s:
+                speeds.append(s)
+    if not sizes:
+        return fallback
+
+    typ = types[0] if types else ""
+    sp = ""
+    if speeds:
+        m = re.search(r"(\d+)", speeds[0])
+        if m:
+            sp = m.group(1)
+    head = typ + ("-" + sp if sp else "")
+    if sp:
+        head += " MT/s"
+    uniq = sorted(set(round(s) for s in sizes))
+    sticks = ("%d×%dG" % (len(sizes), uniq[0])) if len(uniq) == 1 \
+        else "%dG" % round(sum(sizes))
+    return (head + " - " + sticks) if head else sticks
+
+
+def ram(cached_spec=None):
     mi = {}
     for line in open("/proc/meminfo"):
         key, _, rest = line.partition(":")
@@ -437,10 +546,11 @@ def ram():
     except OSError:
         pass
     gib = 1024 ** 3
+    total_gib = round(total_b / gib, 1)
     return {
-        "spec": "DDR5-6000 MT/s · 2×16 GiB",
+        "spec": cached_spec if cached_spec else ram_spec(total_gib),
         "used_gib": round(used_b / gib, 1),
-        "total_gib": round(total_b / gib, 1),
+        "total_gib": total_gib,
         "swap_used_gib": round(swap_used_b / gib, 1),
         "swap_total_gib": round(swap_total_b / gib, 1),
         "ram_temp_c": _ram_temp_c(),
@@ -454,22 +564,32 @@ def _proc_gpu(pid):
     engines = 0
     vram_kb = {}
     try:
-        entries = os.listdir("/proc/%s/fdinfo" % pid)
+        it = os.scandir("/proc/%s/fd" % pid)
     except OSError:
         return 0, 0
-    for fd in entries:
-        client = None
-        try:
-            with open("/proc/%s/fdinfo/%s" % (pid, fd)) as f:
-                for line in f:
-                    if line.startswith(("drm-engine-gfx:", "drm-engine-compute:")):
-                        engines += int(line.split()[1])
-                    elif line.startswith("drm-client-id:"):
-                        client = line.split()[1]
-                    elif line.startswith("drm-memory-vram:") and client is not None:
-                        vram_kb[client] = max(vram_kb.get(client, 0), int(line.split()[1]))
-        except (OSError, ValueError):
-            continue
+    with it:
+        for entry in it:
+            # Only drm device fds can carry engine/VRAM counters, and the
+            # fd symlink target says so without opening anything (R4-O7).
+            # A size filter on fdinfo can't work: procfs reports st_size 0.
+            try:
+                target = os.readlink(entry.path)
+            except OSError:
+                continue
+            if not target.startswith("/dev/dri/"):
+                continue
+            client = None
+            try:
+                with open("/proc/%s/fdinfo/%s" % (pid, entry.name)) as f:
+                    for line in f:
+                        if line.startswith(("drm-engine-gfx:", "drm-engine-compute:")):
+                            engines += int(line.split()[1])
+                        elif line.startswith("drm-client-id:"):
+                            client = line.split()[1]
+                        elif line.startswith("drm-memory-vram:") and client is not None:
+                            vram_kb[client] = max(vram_kb.get(client, 0), int(line.split()[1]))
+            except (OSError, ValueError):
+                continue
     return engines, sum(vram_kb.values())
 
 
@@ -531,7 +651,13 @@ def procs(prev_ticks, prev_gpu_ns, prev_gpu_last, prev_io, prev_ts, now, tick):
     because each sample runs as a fresh process.
     """
     clk = os.sysconf("SC_CLK_TCK")
-    dt = max(now - prev_ts, 0.001) if prev_ts else None
+    # Ignore a stale previous timestamp (reboot / long suspend) instead of
+    # averaging deltas over an unbounded window (consistent with delta_rate).
+    dt = None
+    if prev_ts:
+        gap = now - prev_ts
+        if 0 < gap <= STALE_AFTER_S:
+            dt = max(gap, 0.001)
     scan_gpu = tick % 3 == 1
     nv = nvidia_smi()
     is_nvidia = nv is not None and hwmon_dir("amdgpu") is None
@@ -562,31 +688,35 @@ def procs(prev_ticks, prev_gpu_ns, prev_gpu_last, prev_io, prev_ts, now, tick):
         except OSError:
             pass
         command = name
-        try:
-            with open("/proc/%s/cmdline" % pid, "rb") as f:
-                parts = [p for p in f.read().split(b"\0") if p]
-            if parts:
-                args = [a.decode("utf-8", "replace") for a in parts[1:]
-                        if not a.startswith(b"/") and len(a) < 40][:3]
-                argv = [os.path.basename(parts[0].decode("utf-8", "replace"))] + args
-                command = " ".join(" ".join(argv).split())[:40]
-        except OSError:
-            pass
+        # Kernel threads (rss 0) have empty cmdline and no io counters;
+        # skipping both reads saves ~200 open+read pairs per sample (R4-O7).
+        if rss_kb > 0:
+            try:
+                with open("/proc/%s/cmdline" % pid, "rb") as f:
+                    parts = [p for p in f.read().split(b"\0") if p]
+                if parts:
+                    args = [a.decode("utf-8", "replace") for a in parts[1:]
+                            if not a.startswith(b"/") and len(a) < 40][:3]
+                    argv = [os.path.basename(parts[0].decode("utf-8", "replace"))] + args
+                    command = " ".join(" ".join(argv).split())[:40]
+            except OSError:
+                pass
         read_bps, write_bps = 0.0, 0.0
-        try:
-            io = {}
-            with open("/proc/%s/io" % pid) as f:
-                for line in f:
-                    k, _, v = line.partition(":")
-                    if k in ("read_bytes", "write_bytes"):
-                        io[k] = int(v)
-            pio = prev_io.get(pid)
-            if isinstance(pio, list) and len(pio) == 3 and dt:
-                read_bps = max(io.get("read_bytes", 0) - pio[0], 0) / dt
-                write_bps = max(io.get("write_bytes", 0) - pio[1], 0) / dt
-            io_now[pid] = [io.get("read_bytes", 0), io.get("write_bytes", 0), now]
-        except (OSError, ValueError):
-            pass
+        if rss_kb > 0:
+            try:
+                io = {}
+                with open("/proc/%s/io" % pid) as f:
+                    for line in f:
+                        k, _, v = line.partition(":")
+                        if k in ("read_bytes", "write_bytes"):
+                            io[k] = int(v)
+                pio = prev_io.get(pid)
+                if isinstance(pio, list) and len(pio) == 3 and dt:
+                    read_bps = max(io.get("read_bytes", 0) - pio[0], 0) / dt
+                    write_bps = max(io.get("write_bytes", 0) - pio[1], 0) / dt
+                io_now[pid] = [io.get("read_bytes", 0), io.get("write_bytes", 0), now]
+            except (OSError, ValueError):
+                pass
         prev = prev_ticks.get(pid)
         cpu = (utime + stime - prev) / clk / dt * 100 if prev is not None and dt else 0.0
         gpu_pct, vram_mib = 0.0, 0.0
@@ -607,8 +737,8 @@ def procs(prev_ticks, prev_gpu_ns, prev_gpu_last, prev_io, prev_ts, now, tick):
             pprev = prev_gpu_ns.get(pid)
             if isinstance(pprev, list) and len(pprev) == 2:
                 scan_dt = max(now - pprev[1], 0.001)
-                gpu_pct = min((engines - pprev[0]) / (scan_dt * 1e9) * 100,
-                              100.0)
+                gpu_pct = max(0.0, min((engines - pprev[0]) / (scan_dt * 1e9)
+                                       * 100, 100.0))
             gpu_ns_now[pid] = [engines, now]
             vram_mib = vram_kbs / 1024
         else:
@@ -745,7 +875,7 @@ def nvidia_fan_rpm():
 
 def nvidia_smi():
     """GPU stats via nvidia-smi for NVIDIA cards; None when unavailable.
-    Queried once per sampler run (the process lives one sample)."""
+    Queried once per tick (run_tick clears the cache each sample)."""
     if "row" not in _nv_cache:
         row = None
         try:
@@ -830,9 +960,22 @@ def _rsmi_market_names():
         return []
 
 
+def _rsmi_quiet(fn):
+    """Run fn with fd 2 silenced — librocm_smi64 prints a deprecation banner
+    straight to stderr at load time, spamming the sampler on every sample."""
+    saved = os.dup(2)
+    try:
+        with open(os.devnull, "w") as devnull:
+            os.dup2(devnull.fileno(), 2)
+        return fn()
+    finally:
+        os.dup2(saved, 2)
+        os.close(saved)
+
+
 def gpu_model_name():
     """GPU model name: ROCm market name (btop's source), else lspci."""
-    names = _rsmi_market_names()
+    names = _rsmi_quiet(_rsmi_market_names)
     if names:
         return names[0]
     try:
@@ -853,7 +996,7 @@ def gpu_model_name():
     return "GPU"
 
 
-def gpu():
+def gpu(cached_model=None):
     d = hwmon_dir("amdgpu")
     card = gpu_card()
     sclk_cur, sclk_max = dpm_states(os.path.join(card, "pp_dpm_sclk")) if card else (None, None)
@@ -863,7 +1006,7 @@ def gpu():
     if temp is None and d:
         temp = read_int(os.path.join(d, "temp1_input"))
     row = {
-        "model": gpu_model_name(),
+        "model": cached_model or gpu_model_name(),
         "sclk_mhz": sclk_cur,
         "max_sclk_mhz": sclk_max,
         "temp_c": temp // 1000 if temp is not None else None,
@@ -925,17 +1068,27 @@ def vram():
     }
 
 
+_DISKSTATS_CACHE = None
+
+
 def disk_stats():
-    """{device: (read_sectors, write_sectors)} from /proc/diskstats."""
-    out = {}
-    try:
-        for line in open("/proc/diskstats"):
-            parts = line.split()
-            if len(parts) >= 10:
-                out[parts[2]] = (int(parts[5]), int(parts[9]))
-    except OSError:
-        pass
-    return out
+    """{device: (read_sectors, write_sectors)} from /proc/diskstats.
+
+    Memoized per tick — run_tick() clears the cache each sample, so --loop
+    mode re-reads every tick; within a tick this turns the per-disk lookup in
+    disks() plus the save_state() re-read into one parse (R4-O7)."""
+    global _DISKSTATS_CACHE
+    if _DISKSTATS_CACHE is None:
+        out = {}
+        try:
+            for line in open("/proc/diskstats"):
+                parts = line.split()
+                if len(parts) >= 10:
+                    out[parts[2]] = (int(parts[5]), int(parts[9]))
+        except OSError:
+            pass
+        _DISKSTATS_CACHE = out
+    return _DISKSTATS_CACHE
 
 
 def disks(prev, prev_ts, now):
@@ -943,8 +1096,11 @@ def disks(prev, prev_ts, now):
     for label, mount, fstype in discover_disks():
         if not os.path.ismount(mount):
             continue
-        dev = mount_device(mount)
-        st = os.statvfs(mount)
+        try:
+            dev = mount_device(mount)
+            st = os.statvfs(mount)
+        except OSError:
+            continue  # mount vanished (removable media) between discovery and stat
         total_b = st.f_blocks * st.f_frsize
         used_b = total_b - st.f_bfree * st.f_frsize
         cur = disk_stats().get(dev)
@@ -1087,6 +1243,9 @@ def wifi(iface, prev, prev_ts, now, base, peak):
     if cur:
         if not base or base[0] > cur[0] or base[1] > cur[1]:
             base = [cur[0], cur[1]]
+            # Counter reset (iface change / ifdown-ifup): don't keep the old
+            # spike as the peak forever (CODE-REVIEW #27).
+            peak = [0, 0]
         total_down, total_up = cur[0] - base[0], cur[1] - base[1]
     peak_down = max(peak[0], down or 0) if peak else (down or 0)
     peak_up = max(peak[1], up or 0) if peak else (up or 0)
@@ -1096,8 +1255,8 @@ def wifi(iface, prev, prev_ts, now, base, peak):
         "link_pct": wifi_link_pct(iface) if iface else None,
         "down_kibs": round(down / 1024, 1) if down is not None else None,
         "up_kibs": round(up / 1024, 1) if up is not None else None,
-        "peak_down": netStr(round(peak_down / 1024, 1)) if peak_down else None,
-        "peak_up": netStr(round(peak_up / 1024, 1)) if peak_up else None,
+        "peak_down": f"{peak_down / 1e6:.1f}MB/s" if peak_down else None,
+        "peak_up": f"{peak_up / 1e6:.1f}MB/s" if peak_up else None,
         "total_down": humanize(total_down) if total_down is not None else None,
         "total_up": humanize(total_up) if total_up is not None else None,
     }, [cur, base, [peak_down, peak_up]]
@@ -1164,7 +1323,7 @@ HWMON_OVERRIDES = {
     ("aquaero", "fan1"): ("Fan 1 RPM", "Fan1", "Extra Sensors"),
     ("aquaero", "fan2"): ("Fan 2 RPM", "Fan2", "Extra Sensors"),
     ("aquaero", "fan3"): ("Fan 3 RPM", "Fan3", "Extra Sensors"),
-    ("aquaero", "fan4"): ("Fan 4 RPM", "Fan4", "GPU"),
+    ("aquaero", "fan4"): ("Fan 4 RPM", "Fan4", "Extra Sensors"),
 }
 
 
@@ -1243,7 +1402,7 @@ def build_sensors(cpu_usage_pct, cpu_power_w, cpu_freq_ghz, mem, gpu_row,
     out = []
 
     if cpu_usage_pct is not None:
-        out.append(sensor("cpu.usage", "CPU usage %", "CPU", "CPU", "percent",
+        out.append(sensor("cpu.usage", "CPU load %", "CPUload", "CPU", "percent",
                           cpu_usage_pct, f"{round(cpu_usage_pct)}%",
                           f"{round(cpu_usage_pct)}%", max_value=100))
     if cpu_power_w is not None:
@@ -1268,8 +1427,13 @@ def build_sensors(cpu_usage_pct, cpu_power_w, cpu_freq_ghz, mem, gpu_row,
                           f"{mem['psi_some']:.1f}%", f"{mem['psi_some']:.1f}%",
                           max_value=100))
 
+    if mem.get("ram_temp_c") is not None:
+        out.append(sensor("ram.temp", "RAM temp °C", "RAMtemp", "Memory",
+                          "temp", mem["ram_temp_c"],
+                          f"{mem['ram_temp_c']:.0f}°", f"{mem['ram_temp_c']:.0f}°C"))
+
     if gpu_row.get("busy_pct") is not None:
-        out.append(sensor("gpu.busy", "GPU busy %", "GPU", "GPU", "percent",
+        out.append(sensor("gpu.busy", "GPU load %", "GPUload", "GPU", "percent",
                           gpu_row["busy_pct"], f"{gpu_row['busy_pct']}%",
                           f"{gpu_row['busy_pct']}%", max_value=100))
     if gpu_row.get("power_w") is not None:
@@ -1340,23 +1504,26 @@ def build_sensors(cpu_usage_pct, cpu_power_w, cpu_freq_ghz, mem, gpu_row,
         out.append(used_sensor)
         for direction, key, name in (("read", "R", "read"), ("write", "W", "write")):
             value = row.get(direction + "_mbs")
-            compact = "—" if value is None else netShort(value) + "M"
+            # MB/s input: scale to G past 1024 (netShort() is for KiB inputs).
+            compact = "—" if value is None else (
+                f"{value / 1024:.1f}G" if value >= 1024 else f"{value:.0f}M")
             out.append(sensor(f"{base}:{direction}", f"{row['label']} {name} MB/s",
                               f"{row['label']} {key}", "Disks", "rate", value,
                               compact, f"{value:.1f}MB/s" if value is not None else "—"))
 
     if wifi_iface:
         net_base = f"net:{wifi_iface}"
-        down = wifi_row.get("down_kibs")
-        up = wifi_row.get("up_kibs")
-        out.append(sensor(net_base + ":down", "WiFi down KiB/s", "Net\u2193",
-                          "Network", "rate", down,
-                          "—" if down is None else netShort(down) + "K",
-                          netStr(down)))
-        out.append(sensor(net_base + ":up", "WiFi up KiB/s", "Net\u2191",
-                          "Network", "rate", up,
-                          "—" if up is None else netShort(up) + "K",
-                          netStr(up)))
+        # Rates in decimal MB/s like the disk rate sensors, so the Ranges-tab
+        # values are MB too; the display always reads MB (no KiB/GiB
+        # autoscale). max_value=10 feeds defaultRangeOf -> {0, 10} defaults.
+        for direction, arrow in (("down", "\u2193"), ("up", "\u2191")):
+            kibs = wifi_row.get(direction + "_kibs")
+            value = None if kibs is None else round(kibs * 1024 / 1e6, 1)
+            shown = "—" if value is None else f"{value:.1f}MB/s"
+            out.append(sensor(net_base + ":" + direction,
+                              f"WiFi {direction} MB/s", "Net" + arrow,
+                              "Network", "rate", value, shown, shown,
+                              max_value=10))
 
     out.extend(hwmon_sensors())
     return out
@@ -1366,12 +1533,6 @@ def netShort(kibs):
     if kibs is None:
         return "—"
     return f"{kibs / 1024:.1f}" if kibs >= 1024 else f"{kibs:.0f}"
-
-
-def netStr(kibs):
-    if kibs is None:
-        return "—"
-    return f"{kibs / 1024:.1f}MiB/s" if kibs >= 1024 else f"{kibs:.0f}KiB/s"
 
 
 def build_defaults(sensors, disk_rows, wifi_iface, models):
@@ -1399,6 +1560,8 @@ def build_defaults(sensors, disk_rows, wifi_iface, models):
         "cpu-temp": {"key": cpu_temp, "name": ""},
         "cpu-power": {"key": "cpu.power", "name": "power"},
         "ram-used": {"key": "ram.used", "name": "used"},
+        "ram-temp": {"key": "ram.temp" if "ram.temp" in keys else "", "name": ""},
+        "ram-psi": {"key": "ram.psi" if "ram.psi" in keys else "", "name": "psi"},
         "gpu-busy": {"key": "gpu.busy", "name": "load"},
         "gpu-temp": {"key": gpu_temp, "name": ""},
         "gpu-power": {"key": "gpu.power", "name": "power"},
@@ -1554,8 +1717,9 @@ def ai(prev, now):
         gen_tok = metrics.get("llamacpp:tokens_predicted_total")
         gen_mean = (gen_tok / metrics["llamacpp:tokens_predicted_seconds_total"]
                     if metrics.get("llamacpp:tokens_predicted_seconds_total") and gen_tok else None)
-        pr_mean = (metrics["llamacpp:prompt_tokens_total"] / metrics["llamacpp:prompt_seconds_total"]
-                   if metrics.get("llamacpp:prompt_seconds_total") else None)
+        pr_tok = metrics.get("llamacpp:prompt_tokens_total")
+        pr_mean = (pr_tok / metrics["llamacpp:prompt_seconds_total"]
+                   if metrics.get("llamacpp:prompt_seconds_total") and pr_tok else None)
 
         with urllib.request.urlopen(base + "/slots", timeout=1.0) as r:
             slots = json.loads(r.read().decode("utf-8", "replace"))
@@ -1790,76 +1954,107 @@ def main():
         except (OSError, ValueError):
             print("{}")
         return 0
-    if args and args[0] == "settings-export":
-        # Improvement #8: dump the current settings (passed as JSON by the
-        # panel) to a portable file in the home dir, for moving a setup to a
-        # new machine. Prints the path on success, ERROR: ... on failure.
-        try:
-            doc = json.loads(args[1]) if len(args) > 1 else {}
-        except ValueError:
-            print("ERROR: bad settings JSON")
-            return 0
-        out = {k: v for k, v in doc.items()
-               if k not in ("id", "meta", "settingsKeys", "barSensor")} \
-            if isinstance(doc, dict) else {}
-        if not out:
-            print("ERROR: nothing to export")
-            return 0
-        path = os.path.expanduser("~/omasysinfo-settings.json")
-        tmp = path + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(out, f, indent=2)
-        os.replace(tmp, path)
-        print(path)
-        return 0
-    if args and args[0] == "settings-import":
-        # Improvement #8: read back the portable export file. Prints its JSON
-        # on success; ERROR: ... when missing/invalid (the QML side shows it).
-        path = os.path.expanduser("~/omasysinfo-settings.json")
-        try:
-            with open(path) as f:
-                doc = json.load(f)
-        except FileNotFoundError:
-            print("ERROR: no export file at ~/omasysinfo-settings.json")
-            return 0
-        except ValueError:
-            print("ERROR: export file is not valid JSON")
-            return 0
-        if not isinstance(doc, dict) or not doc:
-            print("ERROR: export file is empty")
-            return 0
-        print(json.dumps(doc))
-        return 0
 
-    now = time.time()
+    if args and args[0] == "--loop":
+        # Long-lived sampler mode (R4-O8): one process, state kept in
+        # memory, one NDJSON line per tick — no state.json round-trip.
+        # Orphan guard: exit if the launching shell dies instead of
+        # lingering forever.
+        try:
+            rate = float(args[1]) if len(args) > 1 else 2.0
+        except ValueError:
+            rate = 2.0
+        rate = max(0.2, min(60.0, rate))
+        parent_pid = os.getppid()
+        state = {}
+        deadline = time.time()
+        # "now" on stdin: tick immediately (QML right-click refresh) without
+        # losing state. A reader thread sets the event; the main loop waits
+        # on it instead of sleeping, so it wakes as soon as the command lands.
+        tick_now = threading.Event()
+
+        def _stdin_reader():
+            try:
+                for line in sys.stdin:
+                    if line.strip() == "now":
+                        tick_now.set()
+            except (ValueError, OSError):
+                pass  # stdin closed: loop keeps running on its deadline
+
+        threading.Thread(target=_stdin_reader, daemon=True).start()
+        while True:
+            if os.getppid() != parent_pid:
+                return 0
+            tick_now.clear()
+            doc, state = run_tick(state)
+            print(json.dumps(doc), flush=True)
+            deadline += rate
+            now2 = time.time()
+            if deadline <= now2:
+                # Tick ran long (e.g. cold statics recompute): skip the
+                # missed slots instead of burst-catching-up.
+                deadline = now2
+            else:
+                tick_now.wait(deadline - now2)
     state = load_state()
-    # Per-pid maps are meaningless after a reboot — pids get reused (a stale
-    # entry once handed a dead llama-server's VRAM to an iwlwifi IRQ thread).
+    doc, new_state = run_tick(state)
+    save_state(new_state)
+    print(json.dumps(doc))
+
+
+def run_tick(state):
+    now = time.time()
+    # Read caches dedupe within a single sample; --loop mode keeps the process
+    # alive across samples, so clear them every tick or sysfs values (temps,
+    # fans, GPU stats) and the diskstats memo freeze at the first tick.
+    _READ_CACHE.clear()
+    _HWMON_DIR_CACHE.clear()
+    _nv_cache.clear()
+    global _DISKSTATS_CACHE
+    _DISKSTATS_CACHE = None
+    # Per-pid maps and timestamp-based rate state are meaningless after a
+    # reboot — pids get reused (a stale entry once handed a dead llama-server's
+    # VRAM to an iwlwifi IRQ thread) and stale timestamps distort first rates.
     btime = boot_time()
     if btime is not None and state.get("btime") != btime:
-        for key in ("proc_ticks", "proc_gpu_ns", "proc_gpu_last", "proc_io"):
+        for key in ("proc_ticks", "proc_gpu_ns", "proc_gpu_last", "proc_io",
+                    "ai"):
             state.pop(key, None)
+    # Boot-static values (RAM spec via dmidecode, GPU model, CPU topology):
+    # hardware doesn't change within a boot, so they're cached in state.json
+    # and only recomputed when btime changes (R4-O6). The topology getters
+    # additionally invalidate on an online-thread-count mismatch.
+    statics = (state.get("statics")
+               if btime is not None and state.get("statics_btime") == btime
+               else {})
+    if not isinstance(statics, dict):
+        statics = {}
     prev_ts = state.get("ts")
     ifaces = wifi_ifaces()
     iface = ifaces[0] if ifaces else ""
 
     usage_pct, cpu_stat_now = cpu_usage(state.get("cpu_stat"))
-    core_pcts, cpu_cores_now = cpu_core_usage(state.get("cpu_cores"), cpu_core_map())
+    cmap = cpu_core_map(statics.get("cpu_cmap"))
+    core_pcts, cpu_cores_now = cpu_core_usage(state.get("cpu_cores"), cmap)
     power_w, rapl_now = cpu_power(state.get("rapl"), prev_ts, now)
     avg_freq, max_freq = cpu_freq()
-    threads, cores = cpu_topology()
+    threads, cores = cpu_topology(statics.get("cpu_topo"))
     disk_rows = disks(state.get("disks"), prev_ts, now)
     # "net" state is [prev counters, baseline counters, peak rates]; older
     # two-part states migrate by dropping the baseline and peaks.
     net_state = state.get("net")
     if not (isinstance(net_state, list) and len(net_state) == 3):
         net_state = [net_state if isinstance(net_state, list) else None, None, None]
+    if state.get("net_iface") != iface:
+        # Active interface changed between samples: the stored counters belong
+        # to a different device — don't diff them against the new one.
+        net_state = [None, None, None]
     wifi_row, net_now = wifi(iface, net_state[0], prev_ts, now,
                              net_state[1], net_state[2])
     k10 = hwmon_dir("k10temp")
     cpu_temp = read_int(os.path.join(k10, "temp1_input")) if k10 else None
-    mem = ram()
-    gpu_row = gpu()
+    mem = ram(statics.get("ram_spec"))
+    gpu_row = gpu(statics.get("gpu_model"))
     vram_row = vram()
     tick = int(state.get("tick", 0)) + 1
     procs_rows, pt_now, pg_ns, pg_last, p_io = procs(
@@ -1899,7 +2094,7 @@ def main():
         doc["sensors"], disk_rows, iface,
         {"cpu": doc["cpu"]["name"], "gpu": gpu_row["model"]})
 
-    save_state({
+    new_state = {
         "ts": now,
         "btime": btime,
         "cpu_stat": list(cpu_stat_now) if cpu_stat_now else None,
@@ -1907,16 +2102,27 @@ def main():
         "rapl": rapl_now,
         "disks": {k: list(v) for k, v in disk_stats().items()},
         "net": list(net_now) if net_now else None,
+        "net_iface": iface,
         "tick": tick,
         "proc_ticks": pt_now,
         "proc_gpu_ns": pg_ns,
         "proc_gpu_last": pg_last,
         "proc_io": p_io,
         "ai": ai_state,
-    })
+        "statics": {
+            "ram_spec": mem.get("spec"),
+            "gpu_model": gpu_row.get("model"),
+            "cpu_topo": [threads, cores],
+            "cpu_cmap": cmap,
+        },
+        "statics_btime": btime,
+    }
 
-    print(json.dumps(doc))
+    return doc, new_state
+
+
+
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

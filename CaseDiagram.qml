@@ -11,7 +11,7 @@ import qs.Commons as Commons
 // motherboard, cpu, gpu, pumps) so live sensor values can be bound to it
 // later without re-laying-out the drawing.
 //
-// The drawing lives in a fixed 760x540 logical space and is scaled to the
+// The drawing lives in a fixed 760x616 logical space and is scaled to the
 // available width, so the section header above it stays the only thing that
 // moves when the window resizes.
 //
@@ -39,6 +39,13 @@ Item {
   // every sample. Drives the thermometers and the fan RPM/spin readouts.
   property var doc: host && host.metrics ? host.metrics : null
   onDocChanged: canvas.requestPaint()
+  // R3-7: Ranges-tab changes bump the host's paintRevision and the diagram
+  // reads ranges/colours each repaint — request one when that happens, or a
+  // range change while the CASE tab is visible waits for the next sampler doc.
+  Connections {
+    target: diagram.host
+    function onPaintRevisionChanged() { canvas.requestPaint() }
+  }
 
   // Fan blade rotation, radians — one angle per fan group so each spins at its
   // own live RPM. A timer advances both each tick by an amount proportional to
@@ -60,6 +67,13 @@ Item {
   function aqVal(target) {
     var s = aqSensor(target)
     return s && s.value !== null && s.value !== undefined ? s.value : null
+  }
+  // Value for a window target via its bound sensor, falling back to the raw
+  // sampler field when the bound key has no catalog entry (e.g. no RAM temp
+  // sensor). Keeps a rebound target's number in sync with its colour/scale.
+  function boundVal(target, fallback) {
+    var v = aqVal(target)
+    return v !== null && v !== undefined ? v : fallback
   }
   // Display name for a target (the user's panel label, e.g. "CPUfan"), falling
   // back to a role name when the panel hasn't labelled it.
@@ -99,6 +113,49 @@ Item {
     return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)
   }
 
+  // Ranges-tab integration: one helper every live-coloured element goes
+  // through. When the sensor bound to `target` has a manual range in the
+  // Ranges tab, the element takes that range — thermometer fills scale to
+  // [min, max] and the colour fades base→red across it with the same curve
+  // the panel's readouts use (honouring the gradual tick and the picked
+  // colour swatch). With no range set the element keeps its own default
+  // scale, but a picked swatch or gradual-off still applies (the fade runs
+  // across the default window); with no binding it keeps its own hardcoded
+  // heat gradient. Returns { color, lo, hi }; `baseColor` is the element's
+  // identity colour used as the fade base when no swatch is picked.
+  function rangeStyle(target, value, baseColor, fallbackColor, defLo, defHi) {
+    var out = { color: fallbackColor,
+                lo: defLo !== undefined ? defLo : 0,
+                hi: defHi !== undefined ? defHi : 1 }
+    if (!diagram.host) return out
+    var key = diagram.host.boundKey(target)
+    if (!key) return out
+    var rng = diagram.host.rangeOf(key)
+    if (rng) {
+      out.lo = rng.min
+      out.hi = rng.max
+    }
+    var rc = diagram.host.rangeColor(key)
+    var base = rc ? Qt.color(rc) : baseColor
+    if (diagram.host.gradualOff(key)) {
+      out.color = diagram.host.hexColor(base)
+      return out
+    }
+    // Fade across the manual range when one is set, else across the element's
+    // own default window — so a picked swatch or gradual-off still applies
+    // without a manual range, matching the panel's statColor. Elements with
+    // no default window (the fan/pump sites) keep their identity colour until
+    // a manual range is set (R2-2): the old {0,1} fallback window made any
+    // RPM ≥ 1 fade fully red.
+    if (rng)
+      out.color = diagram.host.fadeColor(base, value, rng)
+    else if (defLo !== undefined && defHi !== undefined)
+      out.color = diagram.host.fadeColor(base, value, { min: defLo, max: defHi })
+    else
+      out.color = diagram.host.hexColor(base)
+    return out
+  }
+
   // Fan groups follow the panel's labels: the bottom (CPU-rad) fans are the
   // "CPUfan" channel, the top (GPU-rad) fans the "GPUfan" channel. The pumps
   // are separate channels and are not drawn as spinning fan groups.
@@ -108,46 +165,62 @@ Item {
   readonly property real pumpRpmCpu: aqVal("aq-fan-2") || 0
   readonly property real pumpRpmGpu: aqVal("aq-fan-4") || 0
 
-  // Pump impeller spin, radians per 50 ms tick, scaled to the pump's real
-  // operating range: 1800 RPM (min) → a slow legible turn, 4000 RPM (max) → a
-  // fast turn, linear between and clamped at both ends. Keeps the visible speed
-  // proportional across the actual range instead of hitting a flat cap early.
-  function pumpSpin(rpm) {
-    var f = (rpm - 1800) / (4000 - 1800)
-    if (f < 0) f = 0
-    if (f > 1) f = 1
-    return 0.12 + f * (0.5 - 0.12)
+  // Spin rate (radians per 50 ms tick) for a rotating element, normalised to
+  // its channel's Ranges-tab range when one is set: range-min spins at
+  // `minSpin`, range-max at `maxSpin`, linear between and clamped at both
+  // ends — the same "position within the configured range" idea the
+  // thermometer fills and colour fades use. With no range set the element
+  // keeps its own fallback scale (the `defLo`–`defHi` window through the same
+  // envelope), so nothing changes until a range is configured. The fallbacks
+  // reproduce the old behaviour exactly: fans ran a 0–2500 RPM window through
+  // 0–0.5 rad/tick, pumps a 1800–4000 window through 0.12–0.5.
+  function rangeSpin(target, value, defLo, defHi, minSpin, maxSpin) {
+    var lo = defLo, hi = defHi
+    if (diagram.host) {
+      var key = diagram.host.boundKey(target)
+      var rng = key ? diagram.host.rangeOf(key) : null
+      if (rng && rng.max > rng.min) { lo = rng.min; hi = rng.max }
+    }
+    var f = 0
+    if (value !== null && value !== undefined && hi > lo) {
+      f = (value - lo) / (hi - lo)
+      if (f < 0) f = 0
+      if (f > 1) f = 1
+    }
+    return minSpin + f * (maxSpin - minSpin)
   }
 
-  // Advance the blades on a fixed cadence. The per-tick step is proportional to
-  // RPM (scaled down and capped so even max speed stays legible rather than a
-  // blur), so a faster fan group visibly spins faster than a slower one. Runs
-  // only while the CASE tab is actually showing (host.mainTab === 2); a child
-  // item's own `visible` stays true when its parent tab is hidden, so we gate on
-  // the tab condition directly.
+  // Advance the blades and impellers on a fixed cadence. Each spinner's step
+  // comes from rangeSpin(): normalised to its channel's Ranges-tab range when
+  // one is set (range max = fastest), else its fallback RPM window — so an
+  // element near its range max visibly spins faster than one near the min.
+  // The envelopes keep even max speed a legible ~1.5 rev/s instead of a blur.
+  // Runs only while the CASE tab is actually showing (host.mainTab === 2); a
+  // child item's own `visible` stays true when its parent tab is hidden, so we
+  // gate on the tab condition directly.
   Timer {
     id: fanSpin
     interval: 50
-    running: diagram.host && diagram.host.mainTab === 2
+    running: diagram.host && diagram.host.opened && diagram.host.mainTab === 2
     repeat: true
     onTriggered: {
       var twoPi = 2 * Math.PI
-      // Per-tick step proportional to RPM; the scale keeps even max speed a
-      // legible ~1.5 rev/s instead of a blur (capped at 0.5 rad/tick).
-      var b = Math.min(0.5, diagram.fanRpmBottom * 0.0002)
-      var t = Math.min(0.5, diagram.fanRpmTop * 0.0002)
-      diagram.fanAngleBottom = (diagram.fanAngleBottom + b) % twoPi
-      diagram.fanAngleTop = (diagram.fanAngleTop + t) % twoPi
-      // Pump impellers: spin scaled to the pump's 1800–4000 RPM range.
-      var pc = diagram.pumpSpin(diagram.pumpRpmCpu)
-      var pg = diagram.pumpSpin(diagram.pumpRpmGpu)
-      diagram.pumpAngleCpu = (diagram.pumpAngleCpu + pc) % twoPi
-      diagram.pumpAngleGpu = (diagram.pumpAngleGpu + pg) % twoPi
+      // Fan groups: 0–2500 RPM fallback window, 0–0.5 rad/tick envelope.
+      diagram.fanAngleBottom = (diagram.fanAngleBottom
+          + diagram.rangeSpin("aq-fan-1", diagram.fanRpmBottom, 0, 2500, 0, 0.5)) % twoPi
+      diagram.fanAngleTop = (diagram.fanAngleTop
+          + diagram.rangeSpin("aq-fan-3", diagram.fanRpmTop, 0, 2500, 0, 0.5)) % twoPi
+      // Pump impellers: 1800–4000 RPM fallback window, 0.12–0.5 envelope (the
+      // floor keeps an idle pump looking alive rather than frozen).
+      diagram.pumpAngleCpu = (diagram.pumpAngleCpu
+          + diagram.rangeSpin("aq-fan-2", diagram.pumpRpmCpu, 1800, 4000, 0.12, 0.5)) % twoPi
+      diagram.pumpAngleGpu = (diagram.pumpAngleGpu
+          + diagram.rangeSpin("aq-fan-4", diagram.pumpRpmGpu, 1800, 4000, 0.12, 0.5)) % twoPi
     }
   }
 
   readonly property real logicalWidth: 760
-  readonly property real logicalHeight: 600
+  readonly property real logicalHeight: 616
 
   // Palette: the plugin's hardcoded Tokyo Night tokens (see Panel.qml).
   readonly property color bg: "#1a1b26"
@@ -156,6 +229,12 @@ Item {
   readonly property color partLine: "#565f89"
   readonly property color accent: "#f7768e"     // red accent: pumps + CPU loop
   readonly property color loopGpu: "#7dcfff"    // cyan: GPU coolant loop
+  // Fade bases for the Ranges-tab colouring: the cool end of the diagram's
+  // heat gradients (same value as palAqTemp in Panel.qml) for temperature-
+  // driven elements, and the panel's fan green (palAqFan) for fan/pump RPM
+  // readouts, so a range-driven diagram matches the window's readout colours.
+  readonly property color coolBlue: "#7dcfff"
+  readonly property color fanGreen: "#9ece6a"
   readonly property color radFill: "#2f3549"
   readonly property color fanBlade: "#7aa2f7"
   readonly property color label: "#a9b1d6"
@@ -186,8 +265,11 @@ Item {
       var L = {
         // Case shell: outer chassis inset from the canvas edge, rounded
         // corner; glass front hint is a brighter vertical edge near the right
-        // (front = pump side).
-        shellInsetX: 20, shellInsetY: 16, shellRadius: 10,
+        // (front = pump side). The 2px top/bottom insets keep the case outline
+        // fully inside the canvas; the top rad sits 20px below the case top
+        // (slab top y=22) and the bottom rad 20px above the case bottom
+        // (slab bottom y=594) -> case spans y 2..614.
+        shellInsetX: 20, shellInsetTop: 2, shellInsetBottom: 2, shellRadius: 10,
         glassEdgeInset: 23, glassEdgeY0: 30, glassEdgeY1: H - 30, glassEdgeWidth: 3,
 
         // Radiators: slab across the case, fin hatch every 10px. The CPU loop's
@@ -195,18 +277,18 @@ Item {
         radGap: 30,               // clearance between each fan row and its radiator
         radX: 70, radW: W - 140, radH: 26, radRadius: 4,
         finStep: 10, finInset: 10, finY0: 4, finY1: 22,   // fin x start/inset, y span within slab
-        topRadY: 20,             // top slab spans 20..46; fans 76..128 -> 30px gap below it
+        topRadY: 22,             // top slab spans 22..48; 20px gap to the case top edge (y=2)
         botRadY: 0,              // computed below (needs radGap)
 
         // Fans: 3 per row, same x positions top and bottom.
         fanR: 26,
         fanXs: [180, 380, 580],
         topFanY: 0,              // computed after radGap is known (see below)
-        botFanY: H - 112,
+        botFanY: 0,              // computed after botRadY (see below)
 
         // Motherboard: vertical board centre-right of the cutaway. Spans
-        // 148..442: 20px clear of the top fan row (bottom edge 128) and 20px
-        // of the bottom fan row (top edge 462).
+        // 148..442: 18px clear of the top fan row (bottom edge 130) and 34px
+        // of the bottom fan row (top edge 476).
         mbX: 250, mbY: 148, mbW: 260, mbH: 294, mbRadius: 4,
         mbLabelDy: -16,          // "MOTHERBOARD" label sits this far above the board's bottom edge
 
@@ -223,24 +305,26 @@ Item {
         gpuDx: 20, gpuGapBelowCpu: 76, gpuW: 0,  // gpuW = mbW - 60, set below
         gpuH: 44, gpuRadius: 3,
 
-        // Cooling loops: two independent closed circuits running out to the
-        // same outer lanes (laneL / laneR) and crossing their radiator into
-        // both ends. The CPU loop leaves the BOTTOM of the CPU and runs down
-        // the left lane to the bottom rad, then returns up the right lane,
-        // across ABOVE the CPU/RAM thermometer bars (y=168), and back down into
-        // the TOP of the CPU. The GPU loop keeps its side connections at y=353.
+        // Cooling loops: two independent closed circuits crossing their
+        // radiators into both ends. The CPU loop leaves the BOTTOM of the CPU
+        // and runs down the left lane to the bottom rad, then returns up the
+        // right lane, across ABOVE the CPU/RAM thermometer bars (y=168), and
+        // back down into the TOP of the CPU. The GPU loop leaves the LEFT side
+        // of the block (y=353), rises just right of the CPU lane, and returns
+        // via the right riser (gpuRiseXr) down into the TOP of the block.
         laneL: 110, laneR: 650,
         loopWidth: 2.5,
         cpuStub: 12,             // CPU loop exit stub below the CPU bottom edge
         cpuReturnY: 168,         // CPU loop return run above the CPU/RAM bars
         gpuSideY: 353,           // GPU loop side connections (block mid-height)
-        gpuSideInset: 10,        // GPU loop's left connection sits this far inside the block's left edge
-        gpuReturnY: 160,         // GPU loop return run
+        gpuRiseX: 122,           // GPU loop's left run rises here, just right of the CPU lane (laneL)
+        gpuRiseXr: 638,          // GPU loop's right run rises here, 12px left of the CPU lane (symmetry with LHS)
+        gpuRunY: 310,            // GPU loop's horizontal run above the block; the GPU pump sits on it
 
         // Pumps: seated in each loop's front (right-lane) riser. Casing radius
         // 17; impeller hub 4, rim 13, 6 swept vanes.
         pumpR: 17, pumpCpuX: 650, pumpCpuY: 380,
-        pumpGpuX: 650, pumpGpuYdy: 88,  // GPU pump y = topRadY + 88
+        pumpGpuX: 570,  // GPU pump sits mid-span on the loop's horizontal run (gpuRunY)
         impHubR: 4, impRimR: 13, impVanes: 6, impSweep: 0.7,
 
         // Thermometers: glass tube width 7, bulb radius 6. Block thermometers
@@ -257,7 +341,7 @@ Item {
         topRadThermoDy: -2,     // top rad thermometer top = topRadY - 2
         topRadThermoTextDy: 58, // its readout = topRadY + 58
         caseThermoY: 283, caseLabelDy: -12, caseTextDy: 60,  // CASE readout = bar top + 60
-        botRadThermoY: 530, botRadThermoTextDy: 50,  // BOT RAD readout = bar top + 50
+        botRadThermoY: 0, botRadThermoTextDy: 60,  // derived below (botRadY - 38, follows the slab); readout = bar top + 60 (14px below the bulb, like the rest)
 
         // Radiator captions: 10px visible gap to the slab, both sides. Measured
         // on the live render (grim + row-ink scan): 12px monospace with
@@ -270,10 +354,10 @@ Item {
 
         // Pump RPM readouts. CPU pump sits in the front riser, so its readout is
         // right-aligned to end just clear of the impeller (robust to any label
-        // length); the GPU pump's readout sits in the clear front margin above
-        // it, right of the top-right fan.
+        // length); the GPU pump's readout sits just above-left of it on the
+        // horizontal run.
         cpuPumpTextX: 626, cpuPumpTextY: 380,
-        gpuPumpTextX: 612, gpuPumpTextY: 82,
+        gpuPumpTextX: 544, gpuPumpTextY: 284,
 
         // Orientation hint: front of the case is the RIGHT side.
         frontLabelInset: 34
@@ -281,8 +365,10 @@ Item {
 
       // Derived values that reference other constants (kept as plain computed
       // fields so L stays a single flat object).
-      L.botRadY = H - 86 + L.radGap          // slab top = fan bottom + radGap (slab 544..570)
+      L.botRadY = H - L.shellInsetBottom - 20 - L.radH   // slab bottom 20px above the case bottom edge (slab 568..594)
       L.topFanY = L.topRadY + L.radH + L.radGap + L.fanR   // fan centre: top edge radGap below the slab
+      L.botFanY = L.botRadY - L.radGap - L.fanR            // fan centre: bottom edge radGap above the slab
+      L.botRadThermoY = L.botRadY - 38                     // margin readout follows the bottom slab
       L.ramH = L.cpuSize + 24
       L.ramX = L.mbX + L.cpuDx + L.cpuSize + L.ramGapFromCpu
       L.ramY = L.mbY + L.ramDy
@@ -291,18 +377,18 @@ Item {
       L.gpuX = L.mbX + L.gpuDx
       L.gpuY = L.cpuY + L.cpuSize + L.gpuGapBelowCpu
       L.gpuW = L.mbW - 60
-      L.pumpGpuY = L.topRadY + L.pumpGpuYdy
+      L.pumpGpuY = L.gpuRunY     // GPU pump sits on the loop's horizontal run
 
       // ---- live readings -------------------------------------------------
-      // CPU/GPU/VRAM come straight from the sampler document. The Aquaero
-      // coolant/case temps are resolved through the panel's targets
-      // (aq-temp-1/2/3), so they always match the channels the user labelled
-      // (CPUrad / GPUrad / Case) — no hardcoded hwmon indices.
+      // CPU/GPU/RAM temps resolve through the panel's targets like the Aquaero
+      // ones (aq-temp-1/2/3), so rebinding a target moves its number together
+      // with its colour/scale; the raw sampler field is the fallback when the
+      // bound key has no catalog entry.
       var d = diagram.doc
       var R = {
-        cpuT: d && d.cpu ? d.cpu.temp_c : null,
-        gpuT: d && d.gpu ? d.gpu.temp_c : null,
-        ramTemp: d && d.ram ? d.ram.ram_temp_c : null,
+        cpuT: diagram.boundVal("cpu-temp", d && d.cpu ? d.cpu.temp_c : null),
+        gpuT: diagram.boundVal("gpu-temp", d && d.gpu ? d.gpu.temp_c : null),
+        ramTemp: diagram.boundVal("ram-temp", d && d.ram ? d.ram.ram_temp_c : null),
         cpuRadT: diagram.aqVal("aq-temp-1"),   // CPUrad — bottom (CPU-loop) rad
         gpuRadT: diagram.aqVal("aq-temp-2"),   // GPUrad — top (GPU-loop) rad
         caseT: diagram.aqVal("aq-temp-3")      // Case — rear of the case
@@ -393,11 +479,14 @@ Item {
         if (fillH > 1) ctx.fillRect(cx - (tw - 3) / 2, bulbCy - fillH, tw - 3, fillH + 2)
       }
       // Fan ring + hub + 5 blades, rotated by `angle` so the group spins.
-      function fan(cx, cy, r, angle) {
+      // `bladeColor` lets the caller fade the blades with the fan channel's
+      // Ranges-tab range (the caption does the same); falls back to the
+      // identity blue when nothing is passed.
+      function fan(cx, cy, r, angle, bladeColor) {
         ctx.beginPath()
         ctx.arc(cx, cy, r, 0, 2 * Math.PI)
         fillStroke(diagram.partFill, diagram.partLine, 1.5)
-        ctx.strokeStyle = diagram.fanBlade
+        ctx.strokeStyle = bladeColor || diagram.fanBlade
         ctx.lineWidth = 2
         for (var b = 0; b < 5; b++) {
           var a = angle + b * (2 * Math.PI / 5) - Math.PI / 2
@@ -470,7 +559,8 @@ Item {
       // Outer chassis with a slight rounded corner; front (right) and top are
       // the glass panels of the KING 95 PRO, drawn as a brighter edge.
       function paintCaseShell() {
-        roundRect(L.shellInsetX, L.shellInsetY, W - 2 * L.shellInsetX, H - 2 * L.shellInsetY, L.shellRadius)
+        roundRect(L.shellInsetX, L.shellInsetTop, W - 2 * L.shellInsetX,
+                  H - L.shellInsetTop - L.shellInsetBottom, L.shellRadius)
         fillStroke(diagram.bg, diagram.caseLine, 2)
         // Glass front panel hint: brighter right edge (front = pump side).
         ctx.strokeStyle = diagram.partLine
@@ -488,19 +578,26 @@ Item {
       function paintTopRad() {
         radSlab(L.topRadY)
         // Radiator caption: 10px visible gap to the slab (see L.gpuCaptionDy note).
-        label("GPU RAD FANS " + Math.round(diagram.fanRpmTop) + "rpm", W / 2, L.topRadY + L.radH + L.gpuCaptionDy, diagram.labelDim, "center")
+        // Colour follows the top fans' Ranges-tab range when one is set.
+        label("GPU RAD FANS " + Math.round(diagram.fanRpmTop) + "rpm", W / 2, L.topRadY + L.radH + L.gpuCaptionDy,
+              diagram.rangeStyle("aq-fan-3", diagram.fanRpmTop, diagram.fanGreen, diagram.labelDim).color, "center")
       }
       function paintFans() {
+        // Blade colour fades with each group's Ranges-tab range like the
+        // caption does (identity blue while no range is set).
+        var topBlade = diagram.rangeStyle("aq-fan-3", diagram.fanRpmTop, diagram.fanBlade, diagram.fanBlade).color
+        var botBlade = diagram.rangeStyle("aq-fan-1", diagram.fanRpmBottom, diagram.fanBlade, diagram.fanBlade).color
         for (var i = 0; i < L.fanXs.length; i++)
-          fan(L.fanXs[i], L.topFanY, L.fanR, diagram.fanAngleTop)
+          fan(L.fanXs[i], L.topFanY, L.fanR, diagram.fanAngleTop, topBlade)
         for (var j = 0; j < L.fanXs.length; j++)
-          fan(L.fanXs[j], L.botFanY, L.fanR, diagram.fanAngleBottom)
+          fan(L.fanXs[j], L.botFanY, L.fanR, diagram.fanAngleBottom, botBlade)
       }
       function paintBottomRad() {
         radSlab(L.botRadY)
         // See the GPU caption note: same 10px visible-gap rule, mirrored above
-        // the bottom slab.
-        label("CPU RAD FANS " + Math.round(diagram.fanRpmBottom) + "rpm", W / 2, L.botRadY + L.cpuCaptionDy, diagram.labelDim, "center")
+        // the bottom slab. Colour follows the bottom fans' Ranges-tab range.
+        label("CPU RAD FANS " + Math.round(diagram.fanRpmBottom) + "rpm", W / 2, L.botRadY + L.cpuCaptionDy,
+              diagram.rangeStyle("aq-fan-1", diagram.fanRpmBottom, diagram.fanGreen, diagram.labelDim).color, "center")
       }
 
       // ---- motherboard + CPU/RAM/GPU blocks -------------------------------
@@ -509,9 +606,10 @@ Item {
         fillStroke(diagram.partFill, diagram.partLine, 1.5)
         label("MOTHERBOARD", L.mbX + L.mbW / 2, L.mbY + L.mbH + L.mbLabelDy, diagram.labelDim, "center")
 
-        // CPU (water block) on the board.
+        // CPU (water block) on the board. Outline follows the cpu-temp target's
+        // Ranges-tab range when one is set, else the 30–90°C die gradient.
         roundRect(L.cpuX, L.cpuY, L.cpuSize, L.cpuSize, L.cpuRadius)
-        fillStroke(diagram.radFill, diagram.dieColor(R.cpuT), 2)
+        fillStroke(diagram.radFill, diagram.rangeStyle("cpu-temp", R.cpuT, diagram.coolBlue, diagram.dieColor(R.cpuT), 30, 90).color, 2)
         label("CPU", L.cpuX + L.cpuSize / 2, L.cpuY + L.cpuSize / 2, diagram.label, "center")
 
         // RAM modules (vertical sticks) right of the CPU.
@@ -530,7 +628,7 @@ Item {
 
         // GPU (water block) below the CPU.
         roundRect(L.gpuX, L.gpuY, L.gpuW, L.gpuH, L.gpuRadius)
-        fillStroke(diagram.radFill, diagram.dieColor(R.gpuT), 2)
+        fillStroke(diagram.radFill, diagram.rangeStyle("gpu-temp", R.gpuT, diagram.coolBlue, diagram.dieColor(R.gpuT), 30, 90).color, 2)
         label("GPU", L.gpuX + L.gpuW / 2, L.gpuY + L.gpuH / 2, diagram.label, "center")
       }
 
@@ -553,23 +651,23 @@ Item {
           [L.cpuX + L.cpuSize / 2, L.cpuY]                        // CPU top
         ]
         var gpuLoop = [
-          [L.gpuX + L.gpuSideInset, L.gpuSideY],                 // GPU block left side
-          [L.gpuX + L.gpuSideInset, L.gpuReturnY],
-          [L.laneL, L.gpuReturnY],
-          [L.laneL, L.topRadY + 13],                              // through the top slab centre
-          [L.laneR, L.topRadY + 13],
-          [L.laneR, L.gpuReturnY],
-          [530, L.gpuReturnY],
-          [530, L.gpuSideY],
-          [L.gpuX + L.gpuW, L.gpuSideY]                          // GPU block right edge
+          [L.gpuX, L.gpuSideY],                                   // GPU block left side
+          [L.gpuRiseX, L.gpuSideY],                              // left, stopping short of the CPU lane
+          [L.gpuRiseX, L.topRadY + 13],                          // straight up through the top slab centre
+          [L.gpuRiseXr, L.topRadY + 13],                         // across the slab to the right riser
+          [L.gpuRiseXr, L.gpuRunY],                                // down, clearing the CPU pump (casing top 363)
+          [440, L.gpuRunY],                                        // left above the GPU block
+          [440, L.gpuY]                                          // down into the GPU block's top
         ]
-        // CPU circuit — closed loop via the bottom radiator; colour = CPUrad heat.
+        // CPU circuit — closed loop via the bottom radiator; colour = CPUrad
+        // heat (its Ranges-tab range when one is set, else the 20–40°C band).
         ctx.lineWidth = L.loopWidth
-        ctx.strokeStyle = diagram.coolantColor(R.cpuRadT)
+        ctx.strokeStyle = diagram.rangeStyle("aq-temp-1", R.cpuRadT, diagram.coolBlue, diagram.coolantColor(R.cpuRadT), 20, 40).color
         strokePath(cpuLoop)
         // GPU circuit — closed loop via the top radiator, into both ends;
-        // colour = GPUrad heat on its 30–40°C band.
-        ctx.strokeStyle = diagram.coolantColor(R.gpuRadT, 30, 40)
+        // colour = GPUrad heat (its Ranges-tab range when one is set, else
+        // the 30–40°C band).
+        ctx.strokeStyle = diagram.rangeStyle("aq-temp-2", R.gpuRadT, diagram.coolBlue, diagram.coolantColor(R.gpuRadT, 30, 40), 30, 40).color
         strokePath(gpuLoop)
       }
 
@@ -578,47 +676,67 @@ Item {
       // filled with the loop's coolant colour — the same fluid as the tubing —
       // so the pump reads as a fluid-filled chamber the line runs into.
       function paintPumps() {
-        pump(L.pumpCpuX, L.pumpCpuY, diagram.pumpAngleCpu, diagram.coolantColor(R.cpuRadT))
-        pump(L.pumpGpuX, L.pumpGpuY, diagram.pumpAngleGpu, diagram.coolantColor(R.gpuRadT, 30, 40))
+        // Casing colour = the loop's coolant heat, same range-driven colour as
+        // the tubing (Ranges-tab range when set, else the hardcoded band).
+        pump(L.pumpCpuX, L.pumpCpuY, diagram.pumpAngleCpu,
+             diagram.rangeStyle("aq-temp-1", R.cpuRadT, diagram.coolBlue, diagram.coolantColor(R.cpuRadT), 20, 40).color)
+        pump(L.pumpGpuX, L.pumpGpuY, diagram.pumpAngleGpu,
+             diagram.rangeStyle("aq-temp-2", R.gpuRadT, diagram.coolBlue, diagram.coolantColor(R.gpuRadT, 30, 40), 30, 40).color)
       }
 
       // ---- live readings overlay ----------------------------------------
       // Drawn last so the thermometers and readouts sit on top of the tubing.
-      // The two radiator thermometers are coloured by the fluid's heat (the
-      // same blue→red scale as the tubing) so they match their loops; the CPU/
-      // GPU/VRAM block thermometers keep their identity colours and the case
-      // reading stays neutral.
+      // Every reading goes through rangeStyle(): with a Ranges-tab range set
+      // for its sensor, the fill scales to that range and the colour fades
+      // base→red across it (same curve as the panel's readouts); without one
+      // each element keeps its own hardcoded heat scale — the radiator
+      // thermometers on their loop's band, CPU/GPU thermometers on their
+      // block's die window (R2-17 harmonisation), RAM on DIMM heat, the case
+      // reading neutral.
       function paintThermometers() {
         // Block thermometers — one unified size (bar h=34), each sitting 18px to
         // the right of its block; the temp is centred below the bulb (matching the
         // margin readouts). CPU and RAM are vertically centred on their block; the
-        // GPU one sits 10px above its block centre by request. CPU/GPU coloured by
-        // die heat (0–90°C), RAM by DIMM heat on its 30–70°C band.
-        thermometer(372, 206, L.thermoBarH, R.cpuT, diagram.dieColor(R.cpuT), 0, 90)
-        tempTextCentred(fmtT(R.cpuT), 372, 266, diagram.dieColor(R.cpuT))
-        thermometer(488, 326, L.thermoBarH, R.gpuT, diagram.dieColor(R.gpuT), 0, 90)
-        tempTextCentred(fmtT(R.gpuT), 488, 386, diagram.dieColor(R.gpuT))
-        thermometer(480, 219, L.thermoBarH, R.ramTemp, diagram.coolantColor(R.ramTemp, 30, 70), 30, 70)
-        tempTextCentred(fmtT(R.ramTemp), 480, 279, diagram.coolantColor(R.ramTemp, 30, 70))
+        // GPU one sits 10px above its block centre by request. Windows match the
+        // element each thermometer belongs to (R2-17): CPU/GPU use their block's
+        // 30–90 die window, so block and thermometer read the same colour at the
+        // same temperature.
+        var cpuS = diagram.rangeStyle("cpu-temp", R.cpuT, diagram.coolBlue, diagram.dieColor(R.cpuT), 30, 90)
+        thermometer(372, 206, L.thermoBarH, R.cpuT, cpuS.color, cpuS.lo, cpuS.hi)
+        tempTextCentred(fmtT(R.cpuT), 372, 266, cpuS.color)
+        var gpuS = diagram.rangeStyle("gpu-temp", R.gpuT, diagram.coolBlue, diagram.dieColor(R.gpuT), 30, 90)
+        thermometer(488, 326, L.thermoBarH, R.gpuT, gpuS.color, gpuS.lo, gpuS.hi)
+        tempTextCentred(fmtT(R.gpuT), 488, 386, gpuS.color)
+        var ramS = diagram.rangeStyle("ram-temp", R.ramTemp, diagram.coolBlue, diagram.coolantColor(R.ramTemp, 30, 70), 30, 70)
+        thermometer(480, 219, L.thermoBarH, R.ramTemp, ramS.color, ramS.lo, ramS.hi)
+        tempTextCentred(fmtT(R.ramTemp), 480, 279, ramS.color)
         // Margin readouts (x=42) — one unified bar size (h=34), evenly spaced:
         // TOP RAD near the top, CASE centred on the case midline (y=300), BOT RAD
         // near the bottom. Each temp sits centred 14px below its bulb.
-        // Top radiator (GPU loop) coolant, 30–40°C band.
-        thermometer(L.marginX, L.topRadY + L.topRadThermoDy, L.marginBarH, R.gpuRadT, diagram.coolantColor(R.gpuRadT, 30, 40), 0, 50)
-        tempTextCentred(fmtT(R.gpuRadT), L.marginX, L.topRadY + L.topRadThermoTextDy, diagram.coolantColor(R.gpuRadT, 30, 40))
+        // Top radiator (GPU loop) coolant — window matches the GPU loop's
+        // 30–40 band so tubing, pump and thermometer agree (R2-17).
+        var topS = diagram.rangeStyle("aq-temp-2", R.gpuRadT, diagram.coolBlue, diagram.coolantColor(R.gpuRadT, 30, 40), 30, 40)
+        thermometer(L.marginX, L.topRadY + L.topRadThermoDy, L.marginBarH, R.gpuRadT, topS.color, topS.lo, topS.hi)
+        tempTextCentred(fmtT(R.gpuRadT), L.marginX, L.topRadY + L.topRadThermoTextDy, topS.color)
         // Case temperature — rear of the case (left wall), centred. Keeps its
-        // "CASE" label above the bar.
-        thermometer(L.marginX, L.caseThermoY, L.marginBarH, R.caseT, diagram.label, 0, 50)
+        // "CASE" label above the bar; neutral until a range is set for it.
+        var caseS = diagram.rangeStyle("aq-temp-3", R.caseT, diagram.label, diagram.label, 0, 50)
+        thermometer(L.marginX, L.caseThermoY, L.marginBarH, R.caseT, caseS.color, caseS.lo, caseS.hi)
         label("CASE", L.marginX, L.caseThermoY + L.caseLabelDy, diagram.labelDim, "center")
-        tempTextCentred(fmtT(R.caseT), L.marginX, L.caseThermoY + L.caseTextDy, diagram.label)
-        // Bottom radiator (CPU loop) coolant, 20–40°C band. Bar tracks the
-        // bottom rad slab (now y 544–570) as far as the case bottom allows.
-        thermometer(L.marginX, L.botRadThermoY, L.marginBarH, R.cpuRadT, diagram.coolantColor(R.cpuRadT), 0, 50)
-        tempTextCentred(fmtT(R.cpuRadT), L.marginX, L.botRadThermoY + L.botRadThermoTextDy, diagram.coolantColor(R.cpuRadT))
+        tempTextCentred(fmtT(R.caseT), L.marginX, L.caseThermoY + L.caseTextDy, caseS.color)
+        // Bottom radiator (CPU loop) coolant. Bar tracks the bottom rad slab;
+        // the bar top derives from the slab (botRadY - 38). Window matches the
+        // CPU loop's 20–40 band (R2-17).
+        var botS = diagram.rangeStyle("aq-temp-1", R.cpuRadT, diagram.coolBlue, diagram.coolantColor(R.cpuRadT), 20, 40)
+        thermometer(L.marginX, L.botRadThermoY, L.marginBarH, R.cpuRadT, botS.color, botS.lo, botS.hi)
+        tempTextCentred(fmtT(R.cpuRadT), L.marginX, L.botRadThermoY + L.botRadThermoTextDy, botS.color)
         // Pump RPM readouts beside each impeller, colour-matched to the pump/loop
-        // they belong to. Labels come from panel (CPUpump/GPUpump).
-        tempTextRight(Math.round(diagram.pumpRpmCpu) + " RPM", L.cpuPumpTextX, L.cpuPumpTextY, diagram.label)
-        tempText(diagram.aqName("aq-fan-4", "GPUpump") + " " + Math.round(diagram.pumpRpmGpu) + " RPM", L.gpuPumpTextX, L.gpuPumpTextY, diagram.label)
+        // they belong to (fan green fade when their channel has a range); just
+        // the RPM value, no label.
+        tempTextRight(Math.round(diagram.pumpRpmCpu) + " RPM", L.cpuPumpTextX, L.cpuPumpTextY,
+                      diagram.rangeStyle("aq-fan-2", diagram.pumpRpmCpu, diagram.fanGreen, diagram.label).color)
+        tempText(Math.round(diagram.pumpRpmGpu) + " RPM", L.gpuPumpTextX, L.gpuPumpTextY,
+                 diagram.rangeStyle("aq-fan-4", diagram.pumpRpmGpu, diagram.fanGreen, diagram.label).color)
       }
 
       // ---- orientation hint ---------------------------------------------

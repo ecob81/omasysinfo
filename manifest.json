@@ -25,7 +25,12 @@
       "barLabels": true,
       "aiAgent": "",
       "ramSidePsi": false,
-      "showCaseDiagram": false
+      "showCaseDiagram": false,
+      "preferCloudAI": false,
+      "alertDiskPct": 90,
+      "alertRamPct": 95,
+      "alertTempPct": 80,
+      "alertFanRpm": 0
     },
     "schema": [
       {
@@ -118,28 +123,28 @@
         "type": "int",
         "label": "Refresh rate (seconds)",
         "defaultValue": 2,
-        "description": "How often system values are read. 1-10 seconds. Edit via the Other settings tab."
+        "description": "How often system values are read. 1-10 seconds. Edit via the Window tab."
       },
       {
         "key": "graphRange",
         "type": "int",
         "label": "Graph range (minutes)",
         "defaultValue": 1,
-        "description": "How much time the graph x-axis covers. 1-30 minutes; a new point is added on every refresh tick. Edit via the Other settings tab."
+        "description": "How much time the graph x-axis covers. 1-30 minutes; a new point is added on every refresh tick. Edit via the Window tab."
       },
       {
         "key": "procsInMain",
         "type": "bool",
         "label": "Process list in main window",
         "defaultValue": false,
-        "description": "Show the process list in the main window below the GPU/VRAM section instead of on a separate tab. Edit via the Other settings tab."
+        "description": "Show the process list in the main window below the GPU/VRAM section instead of on a separate tab. Edit via the Window tab."
       },
       {
         "key": "aiAgent",
         "type": "string",
         "label": "AI agent",
         "defaultValue": "",
-        "description": "Agent shown in the AI section; choosing one shows it instead of a local llama-server. Empty (Auto) uses the local server when running, else the first available agent. Edit via the Other settings tab."
+        "description": "Agent shown in the AI section; choosing one shows it instead of a local llama-server. Empty (Auto) uses the local server when running, else the first available agent. Edit via the Window tab."
       },
       {
         "key": "ramSidePsi",
@@ -166,13 +171,85 @@
         "key": "procSortKey",
         "type": "string",
         "defaultValue": "cpu_pct",
-        "description": "Process list sort column (pid, name, command, user, cpu_pct, mem_mib, gpu_pct, vram_mib). Remembered automatically."
+        "description": "Process list sort column (pid, name, command, user, cpu_pct, mem_mib, gpu_pct, vram_mib, io_bps). Remembered automatically."
       },
       {
         "key": "procSortDesc",
         "type": "bool",
         "defaultValue": true,
         "description": "Process list sorted descending. Remembered automatically."
+      },
+      {
+        "key": "graphRedline",
+        "type": "bool",
+        "label": "Red fade at graph top",
+        "defaultValue": true,
+        "description": "Fade graph lines toward red in the top third so a trace climbing toward its range max reads hot. Off uses the plain line colour. Edit via the Window tab."
+      },
+      {
+        "key": "sensorRanges",
+        "type": "object",
+        "label": "Sensor ranges",
+        "description": "Per-sensor manual {min, max} scaling for graphs and readouts. Edit via the cog settings Ranges tab."
+      },
+      {
+        "key": "sensorColors",
+        "type": "object",
+        "label": "Sensor colours",
+        "description": "Per-sensor line/readout colour overrides. Edit via the cog settings Ranges tab."
+      },
+      {
+        "key": "preferCloudAI",
+        "type": "bool",
+        "label": "Prefer cloud AI",
+        "defaultValue": false,
+        "description": "Use the cloud AI agent instead of the local one. Edit via the Window tab (AI section)."
+      },
+      {
+        "key": "alertDiskPct",
+        "type": "int",
+        "label": "Disk alert (%)",
+        "defaultValue": 90,
+        "description": "Notify when a disk's used percentage reaches this value. Edit via the Ranges tab."
+      },
+      {
+        "key": "alertRamPct",
+        "type": "int",
+        "label": "RAM alert (%)",
+        "defaultValue": 95,
+        "description": "Notify when RAM usage reaches this percentage. Edit via the Ranges tab."
+      },
+      {
+        "key": "alertTempPct",
+        "type": "int",
+        "label": "Temp alarm (% of range)",
+        "defaultValue": 80,
+        "description": "Notify when a main temperature source (CPU/GPU/RAM/Aquaero) rises above this percentage of its Ranges-tab max — an early warning below the 100% alert; 0 disables. Edit via the Ranges tab."
+      },
+      {
+        "key": "alertFanRpm",
+        "type": "int",
+        "label": "Fan alarm (RPM, low)",
+        "defaultValue": 0,
+        "description": "Notify when a fan drops BELOW this RPM (inverted low-speed alarm); 0 disables. Only fans seen spinning are checked, so dead headers and zero-RPM-idle fans stay silent. Edit via the Ranges tab."
+      },
+      {
+        "key": "infoNames",
+        "type": "object",
+        "label": "Info-line names",
+        "description": "Custom labels for the dashboard info lines. Edit via the Window tab rename rows."
+      },
+      {
+        "key": "gradualColorOff",
+        "type": "string[]",
+        "label": "Flat-colour sensors",
+        "description": "Sensor keys excluded from gradual stat colouring (flat colour instead)."
+      },
+      {
+        "key": "autoRanges",
+        "type": "string[]",
+        "label": "Auto-tracked ranges",
+        "description": "Sensor keys whose max auto-tracks the session peak. Edit via the Ranges tab (Auto)."
       }
     ]
   }

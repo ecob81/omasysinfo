@@ -1,6 +1,18 @@
+From ae21fcb232046790c9008ef622358a8123fd6d9d Mon Sep 17 00:00:00 2001
+From: Chris Ecob <christopher.ecob@gmail.com>
+Date: Sun, 20 Dec 2026 09:56:09 +0000
+Subject: [PATCH] KeyboardPanel: optional keyboard focus in yielding mode
+
+---
+ shell/Ui/KeyboardPanel.qml | 13 ++++++++++++-
+ 1 file changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/shell/Ui/KeyboardPanel.qml b/shell/Ui/KeyboardPanel.qml
+index ed6251d..e5084ef 100644
 --- a/shell/Ui/KeyboardPanel.qml
 +++ b/shell/Ui/KeyboardPanel.qml
-@@ -79,6 +79,15 @@
+@@ -80,6 +80,17 @@ PanelWindow {
+   // the card takes clicks, a click elsewhere doesn't close the panel, and
    // the keyboard comes back to the panel when it stops waiting.
    property bool yielding: false
 +
@@ -17,7 +29,8 @@
    onYieldingChanged: {
      if (yielding || !open) return
      focusPrimed = false
-@@ -154,7 +163,7 @@
+@@ -154,7 +165,7 @@ PanelWindow {
+   // focus when the previously focused application has constrained the pointer.
    // The brief prime covers both cases; OnDemand then releases compositor-wide
    // pointer hit-testing so clicks can reach the dismissal windows below.
 -  WlrLayershell.keyboardFocus: open && !yielding
@@ -25,3 +38,6 @@
      ? (focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
      : WlrKeyboardFocus.None
  
+-- 
+2.56.1
+

@@ -13,10 +13,9 @@ import qs.Ui
 // (bin/omasysinfo), a Python 3 stdlib script that samples /sys, /proc and
 // hwmon once per run and prints a single JSON document. Configurable timers
 // (refreshRate 1-10 s, graphRange 1-30 min) keep the bar value and the
-// panel graphs alive. The panel keeps one ring buffer per metric holding a
-// fixed 60 points (or every sample when the range is shorter) and draws each
-// graph with one shared
-// Canvas paint function.
+// panel graphs alive. The panel keeps one ring buffer per metric sized to its
+// canvas width (up to 400 points; graphPoints) and draws each graph with one
+// shared Canvas paint function.
 //
 // IPC:
 //   omarchy-shell omasysinfo open|close|toggle
@@ -32,6 +31,9 @@ import qs.Ui
 //               `yielding` mode, shell >= 4.0.0.alpha); Escape or switching
 //               to another bar panel still closes it
 //   refreshRate int 1-10 s — how often system values are read
+//   hiddenSampleRate int 0-600 s — sampling cadence while the dashboard is
+//               hidden (both bar modes record identically); 0 pauses sampling
+//               while hidden (no history recorded while hidden)
 //   graphRange  int 1-30 min — time span covered by the graph x-axis
 //   procsInMain bool — show the process list in the main window (below
 //               GPU/VRAM) instead of on its own tab
@@ -82,14 +84,24 @@ Panel {
   // x-axis covers. See the Other settings tab.
   readonly property int refreshRate: root.rateClamped(setting("refreshRate", 2))
   readonly property int graphRange: root.rangeClamped(setting("graphRange", 1))
-  // Threshold alerts (improvement #6): 0 disables a check.
+  // Threshold alerts. Temperature alerts are driven by the Ranges tab: each
+  // temperature source (CPU/GPU/RAM/Aquaero 1-4) alerts when it climbs past
+  // the max of its bound sensor's saved range — auto-range peaks don't count
+  // (#11), and a source with no explicit max never alerts. Disk % and RAM %
+  // have no Ranges-tab sensors, so they keep their user-tunable settings
+  // (0 disables a check).
   readonly property int alertDiskPct: setting("alertDiskPct", 90)
-  readonly property int alertTempC: setting("alertTempC", 85)
   readonly property int alertRamPct: setting("alertRamPct", 95)
-  // Idle sampling rate while the dashboard is closed but the bar shows a live
-  // value: the sampler spawns subprocesses (nvidia-smi & co) per run, so a
-  // hidden panel drops to this slower interval instead of the full refreshRate.
-  readonly property int idleSampleRate: Math.max(5, root.refreshRate)
+  // Independent temp alarm as a % of each source's Ranges-tab max (0 = off)
+  // and global fan lower bound (0 = off, inverted: a fan alarms when it drops
+  // BELOW the bound).
+  readonly property int alertTempPct: setting("alertTempPct", 80)
+  readonly property int alertFanRpm: setting("alertFanRpm", 0)
+  // Sampling cadence while the dashboard is hidden. Both bar modes record
+  // identically (Icon and Value); 0 pauses sampling entirely while hidden.
+  // The sampler spawns subprocesses (nvidia-smi & co) per run, so this is
+  // usually slower than refreshRate to save CPU while nobody is looking.
+  readonly property int hiddenSampleRate: root.hiddenRateClamped(setting("hiddenSampleRate", 5))
 
   // Measured against the reference widget layout: each graph's top edge sits 4px
   // below the baseline of the text line above it (voffsets + Xft point-size
@@ -132,6 +144,11 @@ Panel {
     if (isNaN(n)) return 2
     return Math.min(10, Math.max(1, n))
   }
+  function hiddenRateClamped(v) {
+    var n = parseInt(v, 10)
+    if (isNaN(n)) return 5
+    return Math.min(600, Math.max(0, n))
+  }
   function rangeClamped(v) {
     var n = parseInt(v, 10)
     if (isNaN(n)) return 1
@@ -166,12 +183,28 @@ Panel {
   // live values are read per-key from sensorList above, not from here.
   property var sensorCatalog: null
   property string sensorCatalogSig: ""
+  // key -> sensor object, rebuilt every sample in noteCatalog() so
+  // sensorByKey() is O(1) instead of a linear scan per call (R4-O4).
+  property var sensorMap: ({})
   function noteCatalog(sensors) {
+    // O(1) lookup map (R4-O4): rebuilt every sample — sensorByKey is called
+    // from dozens of per-tick bindings (bar segments, readouts, alerts).
+    var map = {}
+    if (sensors)
+      for (var i = 0; i < sensors.length; i++)
+        map[sensors[i].key] = sensors[i]
+    root.sensorMap = map
     if (!sensors || sensors.length === 0) return
-    var keys = []
-    for (var i = 0; i < sensors.length; i++) keys.push(sensors[i].key)
-    keys.sort()
-    var sig = keys.join(",")
+    var parts = []
+    for (var i = 0; i < sensors.length; i++)
+      parts.push(sensors[i].key + "=" + (sensors[i].name || "") + "/" + (sensors[i].short || ""))
+    parts.sort()
+    // Keys AND labels: the settings rows must survive across samples (a fresh
+    // array every tick rebuilds them and wipes in-progress edits), but a
+    // sampler-side rename (CPU -> CPUload) has to reach them too — labels in
+    // the signature give exactly that: stable between samples, refreshing the
+    // rows once when a label actually changes.
+    var sig = parts.join(",")
     if (root.sensorCatalogSig !== sig) {
       root.sensorCatalogSig = sig
       root.sensorCatalog = sensors
@@ -181,15 +214,26 @@ Panel {
 
   function sensorByKey(key) {
     if (!key) return null
-    for (var i = 0; i < root.sensorList.length; i++)
-      if (root.sensorList[i].key === key) return root.sensorList[i]
-    return null
+    var s = root.sensorMap[key]
+    return s ? s : null
   }
   function sensorDisplay(key) { var s = root.sensorByKey(key); return s ? s.display : "—" }
   function sensorText(key) { var s = root.sensorByKey(key); return s ? s.text : "—" }
   function sensorName(key) { var s = root.sensorByKey(key); return s ? s.name : "" }
   function sensorShort(key) { var s = root.sensorByKey(key); return s ? s.short : "" }
-  function sensorFrac(key) { var s = root.sensorByKey(key); return s && s.frac !== null ? s.frac : 0 }
+  // Fraction 0..1 for a sensor: the sampler's frac when it sets one (memory/
+  // disk-used sensors), else value/100 for percent-kind sensors or value/max
+  // (R2-10) — so a rebound ram-used/disk target reads its real level instead
+  // of a flat 0%. null when there's no usable value.
+  function fracOf(s) {
+    if (!s) return null
+    if (s.frac !== null && s.frac !== undefined) return s.frac
+    if (s.value === null || s.value === undefined || isNaN(s.value)) return null
+    if (s.kind === "percent") return Math.max(0, Math.min(1, s.value / 100))
+    if (s.max > 0) return Math.max(0, Math.min(1, s.value / s.max))
+    return null
+  }
+  function sensorFrac(key) { var f = root.fracOf(root.sensorByKey(key)); return f !== null ? f : 0 }
   function sensorMax(key) { var s = root.sensorByKey(key); return s && s.max > 0 ? s.max : 0 }
 
   // Checked in the Sensors tab. Only unchecked keys are stored, so newly
@@ -233,6 +277,105 @@ Panel {
   }
   readonly property var allSensorGroups: groupsOf(root.sensorCatalog || [])
   readonly property var enabledSensorGroups: groupsOf(root.enabledSensors)
+  // The Ranges tab lists only sensors that feed a main-window target, not the
+  // whole catalog. Cached by signature (like sensorCatalog) so the settings
+  // rows keep their identity across samples — a fresh array every tick would
+  // rebuild the rows and wipe in-progress edits. Keys resolve from
+  // windowTargets + bindings (override, else default), never the live list.
+  property var rangesSensors: []
+  property string rangesSensorsSig: ""
+  // Ranges rows grouped by Window-tab section, same order the Window tab
+  // shows them: a sensor belongs to the section of the first window target
+  // bound to it (first-wins, so a shared key never lists twice). Cached by a
+  // structure signature (like rangesSensors/sensorCatalog): this used to be a
+  // live binding reaching metrics.defaults via defaultKeyFor(), so `metrics`
+  // being reassigned every sample rebuilt the array each tick and the Ranges
+  // Repeater destroyed/recreated its delegates — throwing away a min/max field
+  // mid-typing. noteRangesGroups() only reassigns when the section/key layout
+  // actually changes, so the rows (and in-progress edits) survive the samples.
+  property var rangesGroups: []
+  property string rangesGroupsSig: ""
+  function noteRangesGroups() {
+    var groups = []
+    var seen = {}
+    var rs = root.rangesSensors || []
+    var ts = root.windowTargets
+    for (var i = 0; i < ts.length; i++) {
+      var t = ts[i]
+      var k = root.windowBindings[t.id]
+      if (!k) k = root.defaultKeyFor(t.id)
+      if (!k || seen[k]) continue
+      var sensor = null
+      for (var j = 0; j < rs.length; j++)
+        if (rs[j].key === k) { sensor = rs[j]; break }
+      if (!sensor) continue
+      seen[k] = true
+      var group = null
+      for (var g = 0; g < groups.length; g++)
+        if (groups[g].name === t.section) { group = groups[g]; break }
+      if (!group) {
+        group = { name: t.section, sensors: [] }
+        groups.push(group)
+      }
+      group.sensors.push(sensor)
+    }
+    // Signature = the rendered layout (section order + each sensor's key in
+    // order). Stable between samples, so the Repeater keeps its delegates;
+    // a real rebinding / section move / rename changes it and rebuilds once.
+    var sig = ""
+    for (var g2 = 0; g2 < groups.length; g2++) {
+      sig += groups[g2].name + "["
+      for (var s = 0; s < groups[g2].sensors.length; s++)
+        // The rendered row label is the sensor's short (renames applied by
+        // noteRangesSensors) — include it so a rename rebuilds the rows
+        // (R2-7), not just a rebind or section move.
+        sig += groups[g2].sensors[s].key + "=" + (groups[g2].sensors[s].short || "") + ","
+      sig += "]|"
+    }
+    if (sig === root.rangesGroupsSig) return
+    root.rangesGroupsSig = sig
+    root.rangesGroups = groups
+  }
+  function noteRangesSensors() {
+    var keys = {}
+    var nameByKey = {}
+    var ts = root.windowTargets
+    for (var i = 0; i < ts.length; i++) {
+      var id = ts[i].id
+      var k = root.windowBindings[id]
+      if (!k) k = root.defaultKeyFor(id)
+      if (!k) continue
+      keys[k] = true
+      // A target renamed on the Window tab names its Ranges row too, so
+      // "Fan 1" reads as the user's "CPUfan" instead of the catalog label.
+      var nm = root.windowNames[id]
+      if (nm) nameByKey[k] = nm
+    }
+    var keyList = Object.keys(keys).sort()
+    // Renames must invalidate the cache too, else renamed rows stay stale
+    // until the next binding/catalog change.
+    var nameSig = ""
+    var nameKeys = Object.keys(nameByKey).sort()
+    for (var n = 0; n < nameKeys.length; n++)
+      nameSig += nameKeys[n] + "=" + nameByKey[nameKeys[n]] + ","
+    var sig = keyList.join(",") + "|" + (root.sensorCatalogSig || "") + "|" + nameSig
+    if (sig === root.rangesSensorsSig) return
+    root.rangesSensorsSig = sig
+    var out = []
+    var cat = root.sensorCatalog || []
+    for (var j = 0; j < cat.length; j++) {
+      if (!keys[cat[j].key]) continue
+      var renamed = nameByKey[cat[j].key]
+      if (renamed) {
+        var row = Object.assign({}, cat[j])
+        row.short = renamed
+        out.push(row)
+      } else {
+        out.push(cat[j])
+      }
+    }
+    root.rangesSensors = out
+  }
   // Height-based column balance: each row is 20 px, and each section adds a
   // header plus (except the first in a column) a divider. Matching real
   // heights matters now that the section gaps are large; the split uses names
@@ -340,6 +483,25 @@ Panel {
     return n.charAt(0).toUpperCase() + n.slice(1) + ": "
   }
   function targetText(target) { return root.sensorText(root.boundKey(target)) }
+  // Value part of a usage readout (R3-2): the used percent (+ the sensor's
+  // text) when the bound sensor carries a usage fraction; just the sensor's
+  // own text otherwise — a temp/fan/power/clock binding gets the real
+  // reading, not an invented 0% sitting beside it.
+  function usedReadout(target) {
+    var key = root.boundKey(target)
+    var f = root.fracOf(root.sensorByKey(key))
+    if (f === null) return root.sensorText(key)
+    return root.padVal(Math.round(f * 100) + "%") + " " + root.targetText(target)
+  }
+  // Disk usage chip (R3-2): zero-padded percent, or the sensor's text when
+  // there's no usage fraction — same rule as usedReadout.
+  function usedChip(target) {
+    var key = root.boundKey(target)
+    var f = root.fracOf(root.sensorByKey(key))
+    if (f === null) return root.sensorText(key)
+    var pct = Math.round(f * 100)
+    return (pct < 10 ? "0" : "") + pct + "%"
+  }
   // Pad single-digit readings with a leading non-breaking space so labels
   // don't shift when a value crosses from one to two digits.
   function padVal(s) {
@@ -353,11 +515,17 @@ Panel {
     if (value >= 1e3) return Math.round(value / 1e3) + "k"
     return String(Math.round(value))
   }
+  // Escape a string for embedding in a rich-text segment (ESSID/IP can hold
+  // &, < or >).
+  function escXml(s) {
+    return String(s === null || s === undefined ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+  }
   // Aquaero rows keep the reference widget's split: sensor name in body white,
   // value in its colour.
   function aqRowText(id, valueColor) {
     return '<font color="' + Commons.Color.foreground + '">' + root.targetLabel(id)
-         + '</font><font color="' + valueColor + '">' + root.targetText(id) + '</font>'
+         + '</font><font color="' + root.statColor(id, valueColor) + '">' + root.targetText(id) + '</font>'
   }
   // The Extra Sensors (Aquaero) section only makes sense when an Aquaero card
   // is actually reporting; without the hardware it would be rows of dashes,
@@ -437,7 +605,7 @@ Panel {
       parts.push(root.metrics.cpu.cores + "C/" + root.metrics.cpu.threads + "T")
       parts.push(fmt(root.metrics.cpu.freq_ghz, "GHz", 2) + "/" + fmt(root.metrics.cpu.max_freq_ghz, "GHz", 2))
     }
-    return parts.join(" · ")
+    return parts.join(" - ")
   }
   // One-line GPU summary: model · sclk/max_sclk. Temp lives above the graphs
   // now, so it's no longer duplicated here.
@@ -447,7 +615,7 @@ Panel {
       parts.push(root.targetName("gpu-model") || "—")
     if (root.metrics && root.metrics.gpu)
       parts.push(fmt(root.metrics.gpu.sclk_mhz, "MHz") + "/" + fmt(root.metrics.gpu.max_sclk_mhz, "MHz"))
-    return parts.join(" · ")
+    return parts.join(" - ")
   }
   // One-line VRAM summary: mclk/max_mclk · total. Temps live above the temp
   // graph now, so they're no longer duplicated here.
@@ -456,10 +624,8 @@ Panel {
     if (root.metrics && root.metrics.vram) {
       if (root.windowTargetVisible("vram-mclk"))
         parts.push(fmt(root.metrics.vram.mclk_mhz, "MHz") + "/" + fmt(root.metrics.vram.max_mclk_mhz, "MHz"))
-      if (root.windowTargetVisible("vram-used"))
-        parts.push(fmt(root.metrics.vram.total_gib, "GiB", 1))
     }
-    return parts.length ? parts.join(" · ") : "—"
+    return parts.length ? parts.join(" - ") : "—"
   }
   // Label for the VRAM temp graph: mem temp and/or junction, whichever of the
   // two targets is on. Names in white, values in their line colours.
@@ -469,14 +635,14 @@ Panel {
     if (root.windowTargetVisible("vram-temp")) {
       var t = root.targetText("vram-temp")
       if (t !== "" && t !== "—")
-        parts.push('<font color="' + fg + '">Temp: </font><font color="' + Commons.Color.urgent + '">' + root.padVal(t) + '</font>')
+        parts.push('<font color="' + fg + '">Temp: </font><font color="' + root.statColor("vram-temp", root.palAqTemp) + '">' + root.padVal(t) + '</font>')
     }
     if (root.windowTargetVisible("vram-tj")) {
       var tj = root.targetText("vram-tj")
       if (tj !== "" && tj !== "—")
-        parts.push('<font color="' + fg + '">Tj: </font><font color="' + root.palTjOrange + '">' + root.padVal(tj) + '</font>')
+        parts.push('<font color="' + fg + '">Tj: </font><font color="' + root.statColor("vram-tj", root.palTjOrange) + '">' + root.padVal(tj) + '</font>')
     }
-    return parts.length ? parts.join(" · ") : ""
+    return parts.length ? parts.join(" - ") : ""
   }
   // btop-style per-direction stats: peak rate and cumulative total since the
   // first sample. Empty string when no data yet, so lines can hide themselves.
@@ -506,28 +672,83 @@ Panel {
   readonly property var sectionNames: objectFrom(setting("windowSectionNames", ({})))
   // Built-in display titles; most are just the section name itself.
   readonly property var defaultSectionTitles: ({ "Disks": "DISKS", "Extra Sensors": "EXTRA SENSORS", "RAM": "SYSTEM MEMORY", "WiFi": "WIFI", "AI": "LOCAL AI" })
-  function sectionTitle(name) {
-    if (name === "AI" && !root.sectionNames[name])
+  // Built-in default title with no override applied — AI tracks the agent
+  // mode. setSectionName compares against this, not sectionTitle(): the
+  // latter returns the stored override, so blurring an unchanged renamed
+  // field would delete it (CODE-REVIEW R2-3).
+  function defaultSectionTitle(name) {
+    if (name === "AI")
       return root.aiMode() === "local" ? "LOCAL AI" : "AI AGENTS"
-    return root.sectionNames[name] || (root.defaultSectionTitles[name] || name)
+    return root.defaultSectionTitles[name] || name
+  }
+  function sectionTitle(name) {
+    return root.sectionNames[name] || root.defaultSectionTitle(name)
   }
   function setSectionName(name, text) {
     var m = objectFrom(root.sectionNames)
     var clean = String(text || "").trim()
-    if (!clean || clean === root.sectionTitle(name)) delete m[name]
+    if (!clean || clean === root.defaultSectionTitle(name)) delete m[name]
     else m[name] = clean
     root.persistSettings({ windowSectionNames: m })
   }
+  // Info-line readings the user can rename (kernel, uptime, wifi ESSID/IP,
+  // RAM spec). Only overrides are stored; an empty value falls back to the
+  // detected/default text.
+  readonly property var infoNames: objectFrom(setting("infoNames", ({})))
+  function infoName(key, def) {
+    var n = root.infoNames[key]
+    return (n !== undefined && n !== null && n !== "") ? String(n) : def
+  }
+  // Live default text for an info reading, shown as the settings placeholder.
+  function infoPlaceholder(key) {
+    var m = root.metrics
+    if (!m) return ""
+    if (key === "kernel") return m.header ? m.header.kernel : ""
+    if (key === "uptime") return m.uptime || ""
+    if (key === "wifi-essid") return m.wifi ? (m.wifi.essid || "") : ""
+    if (key === "wifi-ip") return m.wifi ? (m.wifi.ip || "") : ""
+    if (key === "ram-spec") return m.ram ? (m.ram.spec || "") : ""
+    return ""
+  }
+  function setInfoName(key, text) {
+    var m = objectFrom(root.infoNames)
+    var clean = String(text || "").trim()
+    if (!clean) delete m[key]
+    else m[key] = clean
+    root.persistSettings({ infoNames: m })
+  }
+  // Info-line readings that can be renamed, grouped by dashboard section.
+  // These are NOT sensor targets: they sit in windowTargets only so their
+  // section exists and the row lands at the section top. The settings
+  // Repeater filters them out of the sensor-target list and renders them
+  // via infoForSection instead.
+  function infoForSection(name) {
+    var labels = { "kernel": "Kernel", "uptime": "Uptime",
+      "ram-spec": "RAM spec", "wifi-essid": "WiFi ESSID", "wifi-ip": "WiFi IP" }
+    var out = []
+    var ts = root.windowTargets
+    for (var i = 0; i < ts.length; i++)
+      if (ts[i].section === name && ts[i].info !== undefined)
+        out.push({ key: ts[i].info, id: ts[i].id,
+          label: labels[ts[i].info] || ts[i].info })
+    return out
+  }
+  function infoSectionHas(name) { return root.infoForSection(name).length > 0 }
 
   // Targets offered in the Window tab. Disk targets are appended from the
   // sampler's current disk list.
   readonly property var windowTargets: {
     var out = [
+      { section: "System", id: "sys-kernel", desc: "kernel · text", info: "kernel" },
+      { section: "System", id: "sys-uptime", desc: "uptime · text", info: "uptime" },
       { section: "CPU", id: "cpu-model", desc: "model · text" },
       { section: "CPU", id: "cpu-usage", desc: "usage · graph + text" },
       { section: "CPU", id: "cpu-temp", desc: "temperature · text" },
       { section: "CPU", id: "cpu-power", desc: "power · graph + text" },
+      { section: "RAM", id: "ram-spec", desc: "spec · text", info: "ram-spec" },
       { section: "RAM", id: "ram-used", desc: "used · text + graph" },
+      { section: "RAM", id: "ram-temp", desc: "temperature · text" },
+      { section: "RAM", id: "ram-psi", desc: "pressure · text" },
       { section: "GPU", id: "gpu-model", desc: "model · text" },
       { section: "GPU", id: "gpu-busy", desc: "busy · graph + text" },
       { section: "GPU", id: "gpu-temp", desc: "temperature · text" },
@@ -544,6 +765,8 @@ Panel {
       { section: "Extra Sensors", id: "aq-fan-2", desc: "text + graph" },
       { section: "Extra Sensors", id: "aq-fan-3", desc: "text + graph" },
       { section: "Extra Sensors", id: "aq-fan-4", desc: "text + graph" },
+      { section: "WiFi", id: "wifi-essid", desc: "essid · text", info: "wifi-essid" },
+      { section: "WiFi", id: "wifi-ip", desc: "ip · text", info: "wifi-ip" },
       { section: "WiFi", id: "wifi-temp", desc: "temperature · text" },
       { section: "WiFi", id: "wifi-down", desc: "download · graph + text" },
       { section: "WiFi", id: "wifi-up", desc: "upload · graph + text" }
@@ -713,11 +936,17 @@ Panel {
     root.setBarSensors(v)
   }
   function moveBarSensor(key, delta) {
+    // Swap with the next/previous VISIBLE bar sensor: disabled entries keep
+    // their saved slot, so an arrow always moves past what the user can see.
+    var vis = root.activeBarSensors
+    var vi = vis.indexOf(key)
+    if (vi < 0) return
+    var vj = vi + delta
+    if (vj < 0 || vj >= vis.length) return
     var v = root.barSensors.slice()
     var i = v.indexOf(key)
-    if (i < 0) return
-    var j = i + delta
-    if (j < 0 || j >= v.length) return
+    var j = v.indexOf(vis[vj])
+    if (i < 0 || j < 0) return
     var t = v[i]
     v[i] = v[j]
     v[j] = t
@@ -735,6 +964,328 @@ Panel {
     root.persistSettings({ barNames: m })
   }
 
+  // Like objectFrom but preserves object values (sensorRanges stores {min,max}
+  // objects; objectFrom's String() would collapse them to "[object Object]").
+  function copyObj(v) {
+    var out = {}
+    if (!v || typeof v !== "object") return out
+    for (var k in v)
+      if (v[k] !== undefined && v[k] !== null) out[k] = v[k]
+    return out
+  }
+  // ---- Per-sensor manual ranges & colours ------------------------------
+  // Full-manual scaling: a sensor's graph/readout uses its user-set {min, max}
+  // range instead of auto-scaling to the observed peak. With no range set the
+  // canvas keeps its own fixed maxValue (so nothing moves until configured).
+  readonly property var sensorRanges: copyObj(setting("sensorRanges", ({})))
+  readonly property var sensorColors: copyObj(setting("sensorColors", ({})))
+  // Sensor keys whose gradual stat-colouring is ticked off (flat colour).
+  // arrayFrom: container-backed settings arrays break indexOf/slice (R2-15).
+  readonly property var gradualColorOff: arrayFrom(setting("gradualColorOff", []))
+  readonly property bool graphRedline: setting("graphRedline", true) !== false
+  // Manual max/min for a sensor key, or null when unset. Auto-tracked keys
+  // report the session peak (highest value since shell start, tracked for
+  // every sensor) so colouring, graphs and the Ranges field follow it live;
+  // with no peak yet they fall through to the saved/default range.
+  function rangeOf(key) {
+    var r = root.sensorRanges[key]
+    if (root.autoOn(key)) {
+      var am = root.sessionMaxOf(key)
+      if (am > 0)
+        return { min: (r && r.min !== undefined && r.min !== null) ? Number(r.min) : 0,
+                 max: am }
+    }
+    if (!r || r.max === undefined || r.max === null) return null
+    return { min: (r.min !== undefined && r.min !== null) ? Number(r.min) : 0,
+             max: Number(r.max) }
+  }
+  // Scale a sensor falls back to with no manual range: its own max when it
+  // has one (percent = 100, aquaero fans = hardware max RPM), else 0-100
+  // like the graphs' default canvas. Shown in the Ranges-tab placeholders.
+  function defaultRangeOf(key) {
+    var s = root.sensorByKey(key)
+    return { min: 0, max: (s && s.max > 0) ? Number(s.max) : 100 }
+  }
+  // Unit suffix for the Ranges page min/max fields, from the sensor kind,
+  // so it is obvious what to type in (°C, %, RPM, MB/s, …).
+  readonly property var rangeUnits: ({
+    temp: "°C", percent: "%", fan: "RPM", rate: "MB/s", power: "W",
+    freq: "GHz", clock: "MHz", memory: "GiB", in: "V", curr: "A"
+  })
+  function rangeUnitOf(key) {
+    var s = root.sensorByKey(key)
+    if (!s || !s.kind) return ""
+    // RAM/VRAM used rows range in percent of total (graphs, readouts and the
+    // fade all use used/total %), even though the raw sensor value is GiB.
+    if (s.kind === "memory" && s.frac !== null && s.frac !== undefined) return "%"
+    return root.rangeUnits[s.kind] || ""
+  }
+  function rangeColor(key) {
+    var c = root.sensorColors[key]
+    return (c !== undefined && c !== null && c !== "") ? String(c) : ""
+  }
+  function gradualOff(key) {
+    if (!key) return false
+    var arr = root.gradualColorOff
+    return !!(arr && arr.indexOf && arr.indexOf(key) >= 0)
+  }
+  function setGradualColorOff(key, off) {
+    var arr = (root.gradualColorOff || []).slice()
+    var i = arr.indexOf(key)
+    if (off && i < 0) arr.push(key)
+    else if (!off && i >= 0) arr.splice(i, 1)
+    root.persistSettings({ gradualColorOff: arr })
+  }
+  // Sensor keys whose range max is auto-tracked: while ticked, the max is
+  // the session peak (highest value since shell start) — tracked for EVERY
+  // sensor each sample, so ticking mid-session immediately reflects the max
+  // seen so far, not just the values after the tick. In memory only, no
+  // config writes; a restart starts fresh. Unticking commits the peak into
+  // the sensor's saved range (fixes it) and stops the row using it.
+  // arrayFrom: container-backed settings arrays break indexOf/slice (R2-15).
+  readonly property var autoRanges: arrayFrom(setting("autoRanges", []))
+  function autoOn(key) {
+    var arr = root.autoRanges
+    return !!(arr && arr.indexOf && arr.indexOf(key) >= 0)
+  }
+  // Empty min/max fields: drop the saved range so the row falls back to its
+  // default (the placeholder). Like a manual edit, switches Auto off.
+  function clearSensorRange(key) {
+    var m = copyObj(root.sensorRanges)
+    delete m[key]
+    var vals = { sensorRanges: m }
+    var arr = (root.autoRanges || []).slice()
+    var i = arr.indexOf(key)
+    if (i >= 0) {
+      arr.splice(i, 1)
+      vals.autoRanges = arr
+    }
+    root.persistSettings(vals)
+  }
+  function setAutoRange(key, on) {
+    var arr = (root.autoRanges || []).slice()
+    var i = arr.indexOf(key)
+    if (on && i < 0) arr.push(key)
+    else if (!on && i >= 0) arr.splice(i, 1)
+    var vals = { autoRanges: arr }
+    if (on) {
+      // R2-11: ticking Auto clears the sensor's saved range (user decision
+      // 2026-12-20) — the tracker works from the session peak, so a saved
+      // max would make the fields and the behaviour disagree. A range
+      // without a max can't be stored, so the whole range goes back to
+      // defaults; unticking later commits the session peak as the new max.
+      var m = copyObj(root.sensorRanges)
+      if (m[key] !== undefined) {
+        delete m[key]
+        vals.sensorRanges = m
+      }
+    }
+    if (!on) {
+      // Fix the value: commit the session peak into the saved range so it
+      // sticks. Tracking itself keeps running for all sensors (negligible).
+      // R3-4 (user decision 2026-12-20): unticking before any sample has
+      // arrived commits nothing, and the range cleared on tick stays cleared
+      // — accepted deliberately, not restored.
+      var peak = root.sessionPeaks[key]
+      if (peak !== undefined && peak !== null && Number(peak) > 0) {
+        var m = copyObj(root.sensorRanges)
+        var r = m[key]
+        var lo = (r && r.min !== undefined && r.min !== null) ? Number(r.min) : 0
+        m[key] = { min: lo, max: Number(peak) }
+        vals.sensorRanges = m
+      }
+    }
+    root.persistSettings(vals)
+  }
+  // Session peak map: highest value per sensor since shell start, in-memory
+  // only. Reassigned as a fresh object when anything ratchets so bindings
+  // re-evaluate.
+  property var sessionPeaks: ({})
+  function sessionMaxOf(key) {
+    var p = root.sessionPeaks[key]
+    return (p !== undefined && p !== null) ? Number(p) : 0
+  }
+  function trackSessionPeaks() {
+    if (!root.metrics) return
+    var list = root.metrics.sensors || []
+    if (!list.length) return
+    var peaks = root.sessionPeaks
+    var changed = false
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i]
+      if (!s || !s.key || s.value === null || s.value === undefined) continue
+      var v = Number(s.value)
+      // Memory sensors range in percent of total (the graphs and the fade use
+      // frac*100), so the session peak must track the same scale, not GiB.
+      if (s.kind === "memory" && s.frac !== null && s.frac !== undefined)
+        v = Number(s.frac) * 100
+      var cur = peaks[s.key]
+      if (cur === undefined || cur === null || v > Number(cur)) {
+        if (!changed) {
+          peaks = copyObj(peaks)
+          changed = true
+        }
+        peaks[s.key] = v
+      }
+    }
+    if (changed) root.sessionPeaks = peaks
+  }
+  function setSensorRange(key, min, max) {
+    var m = copyObj(root.sensorRanges)
+    var lo = Number(min), hi = Number(max)
+    if (hi > lo) m[key] = { min: lo, max: hi }
+    else delete m[key]                       // empty/invalid = back to default
+    // A manual edit wins over auto-tracking: fix the value and stop the
+    // tracker for this key so it doesn't ratchet the field away again.
+    var vals = { sensorRanges: m }
+    var arr = root.autoRanges
+    if (arr && arr.indexOf && arr.indexOf(key) >= 0) {
+      arr = arr.slice()
+      arr.splice(arr.indexOf(key), 1)
+      vals.autoRanges = arr
+    }
+    root.persistSettings(vals)
+  }
+  function setSensorColor(key, color) {
+    var m = copyObj(root.sensorColors)
+    var c = String(color || "")
+    if (c) m[key] = c
+    else delete m[key]
+    root.persistSettings({ sensorColors: m })
+  }
+  // Reset clears the saved ranges AND the Auto-tracking list (R2-4): leaving
+  // autoRanges behind kept the ticks on and the tracker ratcheting maxima.
+  function resetSensorRanges() { root.persistSettings({ sensorRanges: {}, autoRanges: [] }) }
+  function resetSensorColors() { root.persistSettings({ sensorColors: {} }) }
+
+  // ---- Gradual stat colouring -------------------------------------------
+  // Mirror the graph's redline on the numeric readouts: hold the base colour
+  // through the lower 62% of the sensor's manual range, then blend toward
+  // palGraphHot (red), full red at 100%. With no range set (or no numeric
+  // value) the readout keeps its base colour, so nothing moves until a range
+  // is configured. Colours are QML `color` values; results are "#rrggbb".
+  function hex2(n) { var s = Math.round(n).toString(16); return s.length < 2 ? "0" + s : s }
+  function hexColor(c) { return "#" + hex2(255 * c.r) + hex2(255 * c.g) + hex2(255 * c.b) }
+  function blendColor(c1, c2, t) {
+    return "#" + hex2(255 * (c1.r + (c2.r - c1.r) * t))
+                + hex2(255 * (c1.g + (c2.g - c1.g) * t))
+                + hex2(255 * (c1.b + (c2.b - c1.b) * t))
+  }
+  // Colour for a target's readout value, matching its graph line: the picked
+  // rangeColor when set (same override paintGraph uses), else the canvas
+  // default (baseColor). Gradual base→red by the value's position within the
+  // effective range — base held through the lower 62%, full red at 100%. The
+  // effective range is the manual one when set, else the sensor's default
+  // scale (defaultRangeOf), so the fade works out of the box; gradualOff
+  // keeps the flat base colour.
+  function statColor(target, baseColor, pct) {
+    var key = root.boundKey(target)
+    var rc = root.rangeColor(key)
+    var base = rc ? Qt.color(rc) : baseColor
+    if (root.gradualOff(key)) return root.hexColor(base)
+    var rng = root.rangeOf(key) || root.defaultRangeOf(key)
+    var s = root.sensorByKey(key)
+    if (!s) return root.hexColor(base)
+    // Memory sensors report their raw value in GiB, but the readout and the
+    // user-set range are a percentage — compare the displayed used/total
+    // percent (frac*100), not the GiB figure, or the fade never triggers.
+    // fracOf (R2-10) covers rebound percent sensors with no frac; sensors
+    // with neither frac nor max (temp/fan/power/clock — R3-2) fade by their
+    // raw value's position in the effective range instead of a flat 0%.
+    var f = root.fracOf(s)
+    var val = (pct && f !== null) ? f * 100 : s.value
+    return root.fadeColor(base, val, rng)
+  }
+
+  // Shared base→red fade used by statColor and coreStatColor: holds the base
+  // through the lower 62% of the range, blends to palGraphHot by 100%.
+  function fadeColor(base, val, rng) {
+    if (val === null || val === undefined || isNaN(val)) return root.hexColor(base)
+    if (!rng) return root.hexColor(base)
+    var span = rng.max - rng.min
+    if (span <= 0) return root.hexColor(base)
+    var frac = (val - rng.min) / span
+    if (frac < 0) frac = 0
+    if (frac > 1) frac = 1
+    if (frac <= 0.62) return root.hexColor(base)
+    return root.blendColor(base, root.palGraphHot, (frac - 0.62) / 0.38)
+  }
+
+  // Per-core % has no sensor of its own — it follows the main CPU (cpu-usage)
+  // effective range (manual or default), fading each core's own value against
+  // it. Ticked off keeps the old levelColor thresholds.
+  function coreStatColor(i, baseColor) {
+    var key = root.boundKey("cpu-usage")
+    var cp = root.metrics && root.metrics.cpu ? root.metrics.cpu.core_pct : null
+    if (!cp || i >= cp.length || cp[i] === null) return root.hexColor(baseColor)
+    if (root.gradualOff(key)) return root.levelColor(cp[i] / 100)
+    var rc = root.rangeColor(key)
+    var base = rc ? Qt.color(rc) : baseColor
+    var rng = root.rangeOf(key) || root.defaultRangeOf(key)
+    return root.fadeColor(base, cp[i], rng)
+  }
+
+  // Disk used %: gradual fade over the effective range (manual or default);
+  // ticked off reverts to the old levelColor thresholds.
+  function diskStatColor(target) {
+    var key = root.boundKey(target)
+    if (root.gradualOff(key)) return root.levelColor(root.targetFrac(target))
+    return root.statColor(target, root.palLoadGraph, true)
+  }
+
+  // The base colour each dashboard readout uses, so the bar can match the
+  // main window exactly.
+  function targetBaseColor(target) {
+    switch (target) {
+      case "cpu-usage": return root.palCpuPct
+      case "cpu-temp": return root.palAqTemp
+      case "cpu-power": return root.palCpuPower
+      case "ram-used": return root.palLoadGraph
+      case "ram-temp": return root.palAqTemp
+      case "ram-psi": return root.palCpuPower
+      case "gpu-busy": return root.palGpuPct
+      case "gpu-temp": return root.palAqTemp
+      case "gpu-power": return root.palGpuPower
+      case "vram-used": return root.palVramBar
+      case "vram-temp": return root.palAqTemp
+      case "vram-tj": return root.palTjOrange
+      case "wifi-temp": return root.palAqTemp
+      case "wifi-down": return root.palWifiDown
+      case "wifi-up": return root.palWifiUp
+    }
+    if (target.indexOf("aq-temp-") === 0) return root.palAqTemp
+    if (target.indexOf("aq-fan-") === 0) return root.palAqFan
+    if (/^disk:.*:used$/.test(target)) return root.palLoadGraph
+    if (/^disk:.*:read$/.test(target)) return root.palDiskRead
+    if (/^disk:.*:write$/.test(target)) return root.palDiskWrite
+    return Commons.Color.foreground
+  }
+
+  // Bar segment colour: match the main window — a bar sensor is coloured
+  // exactly like the dashboard readout bound to it (same base colour, same
+  // fade; percent sensors on used %, disk read/write keep their fixed
+  // identity colour there and so do here). Sensors with no window target
+  // keep the kind-based fallback (temps blue, fans green).
+  function keyStatColor(key) {
+    var s = root.sensorByKey(key)
+    var targets = root.windowTargets
+    for (var i = 0; i < targets.length; i++) {
+      if (root.boundKey(targets[i].id) !== key) continue
+      var t = targets[i].id
+      if (/^disk:.*:used$/.test(t)) return root.diskStatColor(t)
+      if (/^disk:.*:(read|write)$/.test(t))
+        return root.hexColor(root.targetBaseColor(t))
+      return root.statColor(t, root.targetBaseColor(t), s && s.frac !== null)
+    }
+    var base = Commons.Color.foreground
+    if (s && s.kind === "temp") base = root.palAqTemp
+    else if (s && s.kind === "fan") base = root.palAqFan
+    if (root.gradualOff(key)) return base
+    var rng = root.rangeOf(key) || root.defaultRangeOf(key)
+    var val = s ? (s.frac !== null && s.frac !== undefined ? s.frac * 100 : s.value) : null
+    return root.fadeColor(base, val, rng)
+  }
+
   // Persist a settings change to this widget's inline shell.json entry —
   // same pattern as the first-party clock panel. barSensor is the legacy
   // single-sensor key; it is dropped so barSensors stays the only source.
@@ -748,6 +1299,7 @@ Panel {
     if (root.bar && root.bar.shell && typeof root.bar.shell.updateEntryInline === "function")
       root.bar.shell.updateEntryInline(root.moduleName, entry)
     root.saveSettingsBackup()
+    root.paintRevision++
   }
 
   // ---- Data --------------------------------------------------------------
@@ -792,17 +1344,34 @@ Panel {
     return (metrics && metrics.ram && metrics.ram.swap_total_gib > 0)
       ? metrics.ram.swap_used_gib / metrics.ram.swap_total_gib : 0
   }
+  // Bound-aware presence (R2-8): a rebound ram-temp/ram-psi target gets its
+  // column on any machine where the bound sensor reads, not just where the
+  // raw DIMM field exists. No bound sensor → fall back to the raw field.
   function ramTempPresent() {
+    var s = root.sensorByKey(root.boundKey("ram-temp"))
+    if (s) return s.value !== null && s.value !== undefined
     var r = root.metrics ? root.metrics.ram : null
     return !!(r && r.ram_temp_c !== null && r.ram_temp_c !== undefined)
   }
   function ramPsiPresent() {
+    var s = root.sensorByKey(root.boundKey("ram-psi"))
+    if (s) return s.value !== null && s.value !== undefined
     var r = root.metrics ? root.metrics.ram : null
     return !!(r && r.psi_some !== null && r.psi_some !== undefined)
   }
+  // The RAM row's second column (DIMM temp or PSI) is actually on screen?
+  // Drives the used-column width so a hidden second column gives the used
+  // readout the full row instead of leaving an empty half (R2-8).
+  function ramSecondColVisible() {
+    if (root.showRamPsi()) return true
+    return root.ramTempPresent() && root.windowTargetVisible("ram-temp")
+  }
   function showRamPsi() {
+    // Decide which column takes the shared temp/psi slot. Target visibility
+    // wins: a hidden target never shows, so it can't suppress the other.
     if (!root.ramPsiPresent()) return false
-    if (!root.ramTempPresent()) return true
+    if (!root.windowTargetVisible("ram-psi")) return false
+    if (!root.ramTempPresent() || !root.windowTargetVisible("ram-temp")) return true
     return root.ramSidePsi
   }
 
@@ -815,17 +1384,26 @@ Panel {
   // while hidden; the process and Aquaero sections are only counted when
   // they are actually shown, so the window never reserves space for a
   // hidden section.
+  // Height of the bottom key-legend + separator strip pinned to the card. The
+  // process Flickable reserves this via its bottomMargin AND tabBaseHeight adds
+  // it, so the window grows to fit the strip instead of clipping the bottom.
+  // 27 = the separator's 20px gap above the legend + 1px rule + 6px clearance.
+  readonly property real procBottomStrip: procLegend.visible ? procLegend.implicitHeight + 27 : 0
+
   readonly property real tabBaseHeight: {
     // CASE tab: the diagram is the only content, so it sizes the window.
+    // The +12 is the CASE rectangle's own bottom margin (its implicitHeight
+    // is caseSec + space(12)); without it the window is 12px too short and
+    // the flickable clips the bottom of the diagram (case bottom edge).
     if (root.mainTab === 2)
       return headerRow.implicitHeight + Style.space(14)
-           + tabRow.implicitHeight + Style.space(14)
-           + caseSec.implicitHeight
+           + tabBar.implicitHeight + Style.space(14)
+           + caseSec.implicitHeight + Style.space(12)
     var h = headerRow.implicitHeight + Style.space(14)
-          + tabRow.implicitHeight + Style.space(14)
+          + tabBar.implicitHeight + Style.space(14)
           + Math.max(cpuSec.implicitHeight, ramSec.implicitHeight) + Style.space(12) + Style.space(14)
           + Math.max(gpuSec.implicitHeight, vramSec.implicitHeight) + Style.space(12) + Style.space(14)
-    if (root.procsInMain) h += procSec.implicitHeight + Style.space(14)
+    if (root.procsInMain) h += procTableSec.implicitHeight + Style.space(14)
     if (root.aquaeroPresent()) h += extraSec.implicitHeight + Style.space(12) + Style.space(14)
     h += disksSec.implicitHeight + Style.space(12) + Style.space(14)
     // WiFi and AI sit side by side: the row takes the taller of the visible
@@ -837,6 +1415,9 @@ Panel {
                  : (aiVis ? aiSec.implicitHeight : wifiSec.implicitHeight)
       h += rowH + Style.space(12)
     }
+    // Reserve the bottom key-legend + separator strip so the window is tall
+    // enough for it (otherwise the bottom section gets clipped).
+    h += root.procBottomStrip
     return h
   }
 
@@ -851,7 +1432,7 @@ Panel {
   property bool procFilterActive: false
   function procFilterClear() {
     root.procFilterActive = false
-    procFilterInput.text = ""
+    procTableSec.filterInput.text = ""
   }
   function procSort() {
     if (!root.metrics || !root.metrics.procs) return []
@@ -872,18 +1453,35 @@ Panel {
     return rows.slice(0, 100)
   }
   function procHeaderClick(key) {
-    if (root.procSortKey === key) root.procSortDesc = !root.procSortDesc
-    else { root.procSortKey = key; root.procSortDesc = true }
-    root.persistSettings({ procSortKey: root.procSortKey, procSortDesc: root.procSortDesc })
+    // Persist first and let the setting(...) bindings re-evaluate — assigning
+    // the properties here would destroy those bindings (CODE-REVIEW #19).
+    var desc = root.procSortKey === key ? !root.procSortDesc : true
+    root.persistSettings({ procSortKey: key, procSortDesc: desc })
     refreshProcRows()
   }
   // Rows for the process table: sorted once per sample (or per sort click)
-  // and shared by every column Repeater. One stable array means the row
-  // delegates are only rebuilt when the data actually changes, instead of
-  // eight sorts + eight fresh arrays per tick.
+  // and shared by every column Repeater. The array is only reassigned when
+  // the rendered signature changes (R4-O3a), so unchanged ticks keep the
+  // same identity and the Repeaters don't rebuild ~800 delegates.
   property var procRows: []
+  property string procRowsSig: ""
   function refreshProcRows() {
-    root.procRows = root.procSort()
+    var rows = root.procSort()
+    // Signature of what's rendered: pid order + every displayed field of
+    // the shown rows. Raw values, not formatted text — slightly over-
+    // inclusive, but never misses a visible change.
+    var sig = ""
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i]
+      sig += r.pid + "|" + (r.name || "") + "|" + (r.command || "") + "|" +
+             (r.user || "") + "|" + r.cpu_pct + "|" + r.mem_mib + "|" +
+             r.gpu_pct + "|" + r.vram_mib + "|" + (r.read_bps || 0) + "|" +
+             (r.write_bps || 0) + ";"
+    }
+    if (sig !== root.procRowsSig) {
+      root.procRowsSig = sig
+      root.procRows = rows
+    }
     // Selection is pinned to a PID, not an index: the table re-sorts every
     // tick, so an index would silently point at a different process by the
     // time a key lands. Re-resolve the index from the stored PID; clear the
@@ -941,6 +1539,12 @@ Panel {
   // edge (780 = 515 fixed + 96 gaps + 169 minimum Command width; stays under
   // the ~788px tab viewport so no column is ever clipped).
   readonly property real procTableWidth: 780
+  // ProcTable.qml (extracted) needs the card chrome for its tab-mode height;
+  // ids don't cross files, so expose them here.
+  readonly property var cardFlicker: flicker
+  readonly property var cardHeaderRow: headerRow
+  readonly property var cardTabBar: tabBar
+  readonly property var cardErrorMeasure: errorMeasure
   // Capped height of the process list when embedded in the main window
   // (procsInMain); the table scrolls inside it (procScroll).
   readonly property real procListHeight: 300
@@ -963,6 +1567,9 @@ Panel {
   readonly property color palTjOrange:   "#ff9e64"
   // Line colour for load graphs (CPU, per-core, RAM); GPU/VRAM use their green tokens.
   readonly property color palLoadGraph:  "#9ece6a"
+  // Hot endpoint of the graph redline gradient: the top third of every main
+  // series fades to this so a trace climbing toward max reads red (Tokyo Night red).
+  readonly property color palGraphHot:   "#f7768e"
   readonly property color palAqTitle:    "#bb9af7"
   readonly property color palAqTemp:     "#7dcfff"
   readonly property color palAqFan:      "#9ece6a"
@@ -987,6 +1594,10 @@ Panel {
   // sample bumps sampleSeq, the graph timer pushes to hist only when a new
   // sample is available (so the graph never advances faster than the data).
   property int sampleSeq: 0
+  // Bumped by every persistSettings() so graph canvases repaint immediately when
+  // a range/colour/redline/rebinding/visibility changes, instead of waiting for
+  // the next sample tick (CODE-REVIEW #17).
+  property int paintRevision: 0
   property int lastGraphSeq: -1
   property var latestSensors: []
 
@@ -1043,45 +1654,93 @@ Panel {
     return null
   }
 
-  function sampleNow() {
-    if (sampleProc.running) return
-    errorText = ""
-    sampleProc.command = [cliPath]
-    sampleProc.running = true
-  }
-
   // Rebuild the whole history object so QML bindings on hist[...] re-evaluate.
   function applySample(text) {
+    // A run alive past a minute is healthy: reset the crash backoff (R4-O8).
+    if (Date.now() - root.samplerStartedAt > 60000)
+      root.samplerBackoffMs = 1000
     var doc = null
     try { doc = JSON.parse(text) } catch (e) { return }
     if (!doc || !doc.cpu || !doc.ram || !doc.gpu || !doc.vram ||
         !doc.disks || !doc.aquaero || !doc.wifi || !doc.header) return
     metrics = doc
     root.noteCatalog(doc.sensors)
+    root.noteRangesSensors()
+    root.noteRangesGroups()
     latestSensors = doc.sensors || []
-    refreshProcRows()
+    // The process table is transient (live processes only — there is no
+    // "minutes ago" proc view), so rebuilding ~500 hidden delegates every
+    // closed tick is pure waste (R4-O2). onOpenedChanged's sampleNow()
+    // refills it on open. Graphs/history/alerts/peaks keep running while
+    // hidden (R4-G hard requirement).
+    if (root.opened) refreshProcRows()
     refreshDiskRows()
     root.checkAlerts()
+    root.trackSessionPeaks()
     sampleSeq++
   }
 
   // ---- Threshold alerts (improvement #6) --------------------------------
-  // Disk %, temperature and RAM % against user thresholds. Each category
-  // latches on the rising edge and fires one desktop notification; the latch
-  // clears only when the value drops ALERT_HYSTERESIS below the threshold, so
-  // a value hovering at the limit doesn't spam. Any latch active badges the
-  // bar widget (WidgetButton.active paints the urgent color).
+  // Temperature alerts are driven by the Ranges tab: each source (CPU/GPU/
+  // RAM/Aquaero 1-4) latches on the rising edge past the max of its bound
+  // sensor's saved range (auto-range peaks excluded, #11) and fires one
+  // desktop notification; the latch clears only when the value drops
+  // ALERT_HYSTERESIS below that max. A source with no explicit max never
+  // alerts. Disk % and RAM % keep their own thresholds.
+  // Latches are per-source so one hot sensor doesn't mask another's clear.
   property bool alertDisk: false
-  property bool alertTemp: false
   property bool alertRam: false
-  readonly property bool alertAny: alertDisk || alertTemp || alertRam
+  property var alertTempLatches: ({})
+  readonly property bool alertTemp: {
+    var l = root.alertTempLatches
+    for (var k in l) if (l[k]) return true
+    return false
+  }
+  // Percentage-of-range temp alarms: per-source latches, threshold = pct% of
+  // each source's explicit Ranges-tab max (early warning below the 100% alert).
+  property var alertTempPctLatches: ({})
+  readonly property bool alertTempPctActive: {
+    var l = root.alertTempPctLatches
+    for (var k in l) if (l[k]) return true
+    return false
+  }
+  // Fan alarms: per-fan inverted latches + the session memory of which fans
+  // have actually been seen turning (reading > 0 at least once since the
+  // panel started). Dead headers and zero-RPM-idle fans that never spin are
+  // exempt, so a global lower bound doesn't false-alarm on them.
+  property var alertFanLatches: ({})
+  property var fanSpun: ({})
+  readonly property bool alertFan: {
+    var l = root.alertFanLatches
+    for (var k in l) if (l[k]) return true
+    return false
+  }
+  readonly property bool alertAny: alertDisk || alertTemp || root.alertTempPctActive || alertRam || alertFan
   readonly property real alertHysteresis: 3
+  // Fan bound hysteresis is wider than the temp one: a PWM-regulated fan can
+  // hunt a few RPM around its target, and 3 RPM would chatter the alarm.
+  readonly property real alertFanHysteresis: 50
 
   function alertLevel(value, threshold, latched) {
     if (threshold <= 0) return false
     if (value >= threshold) return true
     if (value < threshold - alertHysteresis) return false
     return latched
+  }
+
+  // Inverted (fan) variant: alarm when the value falls BELOW the threshold;
+  // the latch clears once it climbs back above threshold + hysteresis.
+  function alertLevelLow(value, threshold, latched) {
+    if (threshold <= 0) return false
+    if (value <= threshold) return true
+    if (value > threshold + alertFanHysteresis) return false
+    return latched
+  }
+
+  // "hwmon.aquaero.fan1" → "Aquaero fan1" for notification text.
+  function fanLabel(key) {
+    var n = String(key).replace(/^hwmon\./, "").replace(/\./g, " ").replace(/_/g, " ")
+    return n.charAt(0).toUpperCase() + n.slice(1)
   }
 
   function checkAlerts() {
@@ -1095,20 +1754,51 @@ Panel {
       if (f === null || f === undefined) continue
       if (f * 100 > diskPct) { diskPct = f * 100; diskMount = disks[i].mount }
     }
-    // Temperature: worst of CPU/GPU/RAM/DIMM plus the aquaero temps.
-    var tempC = 0, tempSrc = ""
+    // Temperature: per-source thresholds from the Ranges tab. Each source is
+    // checked against the max of its bound sensor's saved range — auto-range
+    // peaks are excluded (#11); a source with no explicit max never alerts
+    // (threshold 0 disables it in alertLevel).
     var tsrc = [
-      ["CPU", m.cpu ? m.cpu.temp_c : null],
-      ["GPU", m.gpu ? m.gpu.temp_c : null],
-      ["RAM", m.ram ? m.ram.ram_temp_c : null],
+      ["CPU", "cpu-temp", m.cpu ? m.cpu.temp_c : null],
+      ["GPU", "gpu-temp", m.gpu ? m.gpu.temp_c : null],
+      ["RAM", "ram-temp", m.ram ? m.ram.ram_temp_c : null],
     ]
     var atemps = (m.aquaero && m.aquaero.temps) || []
-    for (var a = 0; a < atemps.length; a++) tsrc.push(["Aquaero " + (a + 1), atemps[a]])
+    for (var a = 0; a < atemps.length; a++)
+      tsrc.push(["Aquaero " + (a + 1), "aq-temp-" + (a + 1), atemps[a]])
+    var latches = {}
+    var pctLatches = {}
     for (var t = 0; t < tsrc.length; t++) {
-      var tv = tsrc[t][1]
-      if (tv === null || tv === undefined) continue
-      if (tv > tempC) { tempC = tv; tempSrc = tsrc[t][0] }
+      var label = tsrc[t][0], target = tsrc[t][1], tv = tsrc[t][2]
+      var key = root.boundKey(target)
+      // Value from the BOUND sensor when there is one, so rebinding moves the
+      // alert with the readout; the raw sampler field is the fallback.
+      var bs = key ? root.sensorByKey(key) : null
+      if (bs && bs.value !== null && bs.value !== undefined) tv = bs.value
+      // Threshold from the user's explicit saved max only: an auto-range peak
+      // is a graph scale, not an alarm limit — and it would re-fire on every
+      // new session high (#11). No explicit max → threshold 0 → never alerts.
+      var r = key ? root.sensorRanges[key] : null
+      var threshold = (r && r.max !== undefined && r.max !== null) ? Number(r.max) : 0
+      var prev = !!root.alertTempLatches[label]
+      var now = alertLevel(tv === null || tv === undefined ? -1 : tv, threshold, prev)
+      latches[label] = now
+      if (now && !prev)
+        root.sendAlert(label + " temperature above " + threshold + "°C",
+          label + " at " + Math.round(tv) + "°C")
+      // Percentage-of-range alarm: fires at alertTempPct% of this source's
+      // explicit range max — an early warning below the 100% alert above.
+      // No explicit max (or 0%) → threshold 0 → never alerts.
+      var pctThreshold = threshold * root.alertTempPct / 100
+      var pctPrev = !!root.alertTempPctLatches[label]
+      var pctNow = alertLevel(tv === null || tv === undefined ? -1 : tv, pctThreshold, pctPrev)
+      pctLatches[label] = pctNow
+      if (pctNow && !pctPrev)
+        root.sendAlert(label + " temperature above " + root.alertTempPct + "% of range",
+          label + " at " + Math.round(tv) + "°C (limit " + Math.round(pctThreshold) + "°C)")
     }
+    root.alertTempLatches = latches
+    root.alertTempPctLatches = pctLatches
     // RAM: used vs total.
     var ramPct = 0
     if (m.ram && m.ram.total_gib) ramPct = m.ram.used_gib / m.ram.total_gib * 100
@@ -1119,21 +1809,56 @@ Panel {
         diskMount + " at " + Math.round(diskPct) + "%")
     root.alertDisk = diskNow
 
-    var tempNow = alertLevel(tempC, root.alertTempC, root.alertTemp)
-    if (tempNow && !root.alertTemp)
-      root.sendAlert("Temperature above " + root.alertTempC + "°C",
-        tempSrc + " at " + Math.round(tempC) + "°C")
-    root.alertTemp = tempNow
-
     var ramNow = alertLevel(ramPct, root.alertRamPct, root.alertRam)
     if (ramNow && !root.alertRam)
       root.sendAlert("RAM usage above " + root.alertRamPct + "%",
         Math.round(ramPct) + "% of " + (m.ram ? m.ram.total_gib : "?") + " GiB used")
     root.alertRam = ramNow
+
+    // Fan/pump alarm (settings): one global lower bound, INVERTED — a fan
+    // alarms when it drops below it. Only fans actually seen turning (reading
+    // > 0 at least once since the panel started) are checked: dead headers
+    // and zero-RPM-idle fans that never spin stay silent, while a fan that
+    // stalls after turning is caught. Per-fan latches so one stalled fan
+    // doesn't mask another's clear; 0 disables.
+    var fanLatches = {}
+    var spun = root.fanSpun
+    for (var fk in root.sensorMap) {
+      var fs = root.sensorMap[fk]
+      if (!fs || fs.kind !== "fan") continue
+      var fv = fs.value
+      if (fv === null || fv === undefined) continue
+      if (fv > 0) spun[fk] = true
+      if (!spun[fk]) continue
+      var fprev = !!root.alertFanLatches[fk]
+      var fnow = alertLevelLow(fv, root.alertFanRpm, fprev)
+      fanLatches[fk] = fnow
+      if (fnow && !fprev)
+        root.sendAlert("Fan below " + root.alertFanRpm + " RPM",
+          root.fanLabel(fk) + " at " + Math.round(fv) + " RPM")
+    }
+    root.alertFanLatches = fanLatches
+    root.fanSpun = spun
   }
 
+  // R2-12: alerts queue instead of overwriting — two sources crossing
+  // threshold in one sample (e.g. temp + disk/RAM) used to drop the second
+  // notification because the single Process had its command replaced.
+  property var alertQueue: []
+  // R3-3: a synchronous busy flag instead of reading alertProc.running back —
+  // if the start is deferred, a second same-sample sendAlert could overwrite
+  // the in-flight command. Set before the assignment, cleared on exit.
+  property bool alertBusy: false
   function sendAlert(title, body) {
-    alertProc.command = ["notify-send", "-u", "critical", "-a", "omasysinfo", title, body]
+    root.alertQueue = root.alertQueue.concat([[title, body]])
+    root.flushAlerts()
+  }
+  function flushAlerts() {
+    if (root.alertBusy || root.alertQueue.length === 0) return
+    var a = root.alertQueue[0]
+    root.alertQueue = root.alertQueue.slice(1)
+    root.alertBusy = true
+    alertProc.command = ["notify-send", "-u", "critical", "-a", "omasysinfo", a[0], a[1]]
     alertProc.running = true
   }
 
@@ -1144,12 +1869,23 @@ Panel {
     if (sampleSeq === lastGraphSeq) return
     lastGraphSeq = sampleSeq
     var h = {}
-    for (var k in hist) h[k] = hist[k].slice()
+    // Share references for keys this tick doesn't push: pushHist() slices
+    // any array it mutates, so copying every untouched history each tick
+    // was ~50k element copies per stride (R4-O1). The forced-repaint copy
+    // in onPaintRevisionChanged keeps slicing — it must change identity.
+    for (var k in hist) h[k] = hist[k]
     for (var i = 0; i < latestSensors.length; i++) {
       var key = latestSensors[i].key
       var st = root.graphStride(key)
-      if (st <= 1 || sampleSeq % st === 0)
-        pushHist(h, key, latestSensors[i].value)
+      if (st <= 1 || sampleSeq % st === 0) {
+        // RAM/VRAM graph the used/total percentage, not raw GiB, so the trace
+        // matches the percent readout and the user's percent range.
+        var gv = latestSensors[i].value
+        if ((key === "ram.used" || key === "vram.used")
+            && latestSensors[i].frac !== null && latestSensors[i].frac !== undefined)
+          gv = latestSensors[i].frac * 100
+        pushHist(h, key, gv)
+      }
     }
     // Per-physical-core CPU graphs: values ride the cpu row, not the sensor
     // catalog, so they never appear in the settings sensor list.
@@ -1162,13 +1898,8 @@ Panel {
           pushHist(h, ck, cp[c])
       }
     }
-    // RAM DIMM temperature: rides the ram row (not a catalog sensor).
-    var rt = root.metrics && root.metrics.ram ? root.metrics.ram.ram_temp_c : null
-    if (rt !== null && rt !== undefined) {
-      var rst = root.graphStride("ram.temp")
-      if (rst <= 1 || sampleSeq % rst === 0)
-        pushHist(h, "ram.temp", rt)
-    }
+    // ram.temp is pushed by the latestSensors loop above (the sampler emits it
+    // as a catalog sensor), so no separate push is needed here.
     hist = h
   }
 
@@ -1182,10 +1913,6 @@ Panel {
       && root.coreCount() > i
   }
 
-  function coreFrac(i) {
-    var cp = root.metrics && root.metrics.cpu ? root.metrics.cpu.core_pct : null
-    return (cp && i < cp.length && cp[i] !== null) ? cp[i] / 100 : 0
-  }
   function coreText(i) {
     var cp = root.metrics && root.metrics.cpu ? root.metrics.cpu.core_pct : null
     if (!cp || i >= cp.length || cp[i] === null) return ""
@@ -1261,17 +1988,28 @@ Panel {
       for (var i = 0; i < arr.length; i++) if (arr[i] > m) m = arr[i]
       return m > 0 ? m * 1.15 : 0
     }
-    // fixedScale: plot the main series on exactly 0-maxValue (no headroom, no
-    // hold) so it lines up with the fixed 0-100 °C overlay scale.
-    var posMax = canvas.fixedScale && canvas.maxValue > 0
-      ? canvas.maxValue
-      : scaleMax(pts, Math.max(canvas.maxValue || 0,
-          (root.heldMax[key + "-pos"] = holdMax(pts, root.heldMax[key + "-pos"] || 0))))
-    var negMax = twoWay
-      ? scaleMax(negPts, (root.heldMax[key + "-neg"] = holdMax(negPts, root.heldMax[key + "-neg"] || 0)))
-      : 0
+    // Full-manual scaling: a user-set {min,max} range for this sensor wins and
+    // is plotted exactly (no auto-scale headroom/hold on top of it). With no
+    // range set, the canvas keeps its own fixed maxValue — or the old
+    // peak+hold auto-scale for graphs that never had one — so nothing moves
+    // until a range is configured.
+    var rng = root.rangeOf(key)
+    var posMax
+    if (rng && rng.max > 0) posMax = rng.max
+    else if (canvas.maxValue > 0) posMax = canvas.maxValue
+    else posMax = scaleMax(pts, Math.max(canvas.maxValue || 0,
+        (root.heldMax[key + "-pos"] = holdMax(pts, root.heldMax[key + "-pos"] || 0))))
+    var negMax
+    if (twoWay) {
+      negMax = (rng && rng.min < 0) ? Math.abs(rng.min)
+        : scaleMax(negPts, (root.heldMax[key + "-neg"] = holdMax(negPts, root.heldMax[key + "-neg"] || 0)))
+    } else negMax = 0
+    // One-way graphs with a manual floor plot from min, not zero, so the trace
+    // height agrees with fadeColor/thermometer (which span the full [min,max]).
+    // Two-way graphs keep their zero axis, so posLo stays 0 there.
+    var posLo = (!twoWay && rng && rng.min !== 0 && rng.min != null) ? rng.min : 0
 
-    function series(arr, max, color, up, base, noFill) {
+    function series(arr, max, color, up, base, noFill, heat, lo) {
       if (arr.length < 2) return
       var span = up ? base - 1 : h - 1 - base
       // Long ranges hold far more points than pixels; draw at most two per
@@ -1291,13 +2029,32 @@ Panel {
         var x = w * (1 - (arr.length - 1 - k) * st / root.fullSamples)
         // With no range yet (max 0) every point sits on the axis, so a
         // zero reading still draws as a flat line from the first sample.
-        var f = max > 0 ? Math.min(1, arr[k] / max) : 0
+        // A manual floor (lo) shifts the scale so the trace position matches the
+        // [min,max] range instead of scaling from zero.
+        var f
+        if (lo) {
+          f = max > lo ? Math.min(1, Math.max(0, (arr[k] - lo) / (max - lo))) : 0
+        } else {
+          f = max > 0 ? Math.min(1, arr[k] / max) : 0
+        }
         var y = up ? base - f * span : base + f * span
         if (k === 0) { x0 = Math.min(x, xLead); if (xLead < x) { ctx.moveTo(xLead, y); ctx.lineTo(x, y) } else ctx.moveTo(x, y) }
         else ctx.lineTo(x, y)
         x1 = x
       }
-      ctx.strokeStyle = Util.alpha(color, 1)
+      // Redline heat: keep the series colour through the lower ~62% of its
+      // span, then fade to palGraphHot in the top third, so a trace climbing
+      // toward the scale max reads red. Positional (y-based), so it tracks the
+      // plotted height; the fill stays flat to avoid a permanent red band.
+      if (heat && root.graphRedline && span > 0) {
+        var g = ctx.createLinearGradient(0, base, 0, up ? base - span : base + span)
+        g.addColorStop(0, Util.alpha(color, 1))
+        g.addColorStop(0.62, Util.alpha(color, 1))
+        g.addColorStop(1, root.palGraphHot)
+        ctx.strokeStyle = g
+      } else {
+        ctx.strokeStyle = Util.alpha(color, 1)
+      }
       ctx.lineWidth = 1.5
       ctx.stroke()
       if (noFill) return
@@ -1312,29 +2069,132 @@ Panel {
     // lines touch but each stays visible when its side reads zero.
     var posBase = twoWay ? axisY - 0.75 : h - 1
     var negBase = twoWay ? axisY + 0.75 : h - 1
-    series(pts, posMax, canvas.lineColor, true, posBase)
-    if (twoWay) series(negPts, negMax, canvas.negLineColor || canvas.lineColor, false, negBase)
+    var rc = root.rangeColor(key)
+    var lineCol = rc ? Qt.color(rc) : canvas.lineColor
+    series(pts, posMax, lineCol, true, posBase, false, true, posLo)
+    if (twoWay) series(negPts, negMax, canvas.negLineColor || lineCol, false, negBase, false, true)
     // Optional overlay (e.g. power on a load graph): scaled to canvas.overlayMax,
     // which defaults to the fixed 0-100 °C axis so temperature reads the same on
     // every graph even when the main series is in GiB rather than percent.
     // Drawn on top, no fill.
     var ov = canvas.overlayPts || []
-    if (ov.length > 1) series(ov, canvas.overlayMax || 100, canvas.overlayColor || Commons.Color.urgent, true, posBase, true)
+    if (ov.length > 1) {
+      // Manual range/colour for the overlay too (e.g. CPU/GPU power on a load
+      // graph): the overlay's own key drives its scale + line, falling back to
+      // the canvas's fixed overlayMax/overlayColor when unset.
+      var ovRng = extraKey ? root.rangeOf(extraKey) : null
+      var ovMax = (ovRng && ovRng.max > 0) ? ovRng.max : (canvas.overlayMax || 100)
+      var ovLo = (!twoWay && ovRng && ovRng.min !== 0 && ovRng.min != null) ? ovRng.min : 0
+      var ovCol = extraKey ? root.rangeColor(extraKey) : ""
+      series(ov, ovMax, ovCol ? Qt.color(ovCol) : (canvas.overlayColor || Commons.Color.urgent), true, posBase, true, false, ovLo)
+    }
     // Second overlay (e.g. junction temp on the VRAM graph).
     var ov2 = canvas.overlay2Pts || []
-    if (ov2.length > 1) series(ov2, canvas.overlay2Max || 100, canvas.overlay2Color || Commons.Color.urgent, true, posBase, true)
+    if (ov2.length > 1) {
+      var ov2Rng = extraKey2 ? root.rangeOf(extraKey2) : null
+      var ov2Max = (ov2Rng && ov2Rng.max > 0) ? ov2Rng.max : (canvas.overlay2Max || 100)
+      var ov2Lo = (!twoWay && ov2Rng && ov2Rng.min !== 0 && ov2Rng.min != null) ? ov2Rng.min : 0
+      var ov2Col = extraKey2 ? root.rangeColor(extraKey2) : ""
+      series(ov2, ov2Max, ov2Col ? Qt.color(ov2Col) : (canvas.overlay2Color || Commons.Color.urgent), true, posBase, true, false, ov2Lo)
+    }
   }
 
-  // ---- Sampling ----------------------------------------------------------
+  // ---- Sampling: persistent loop process (R4-O8) -------------------------
+  // One long-lived `--loop` process emits one NDJSON line per tick; the
+  // SplitParser delivers each line to applySample. State lives in the
+  // sampler's memory — no state.json round-trip per tick. Replaces the old
+  // per-tick Process+StdioCollector spawn (cheaper at any cadence). The loop
+  // restarts when the cadence changes (open/close, rate edits) or after a
+  // crash (exponential backoff, reset after a healthy run); it stops when
+  // hidden AND hiddenSampleRate is 0 (pause-while-hidden).
+  property bool samplerWanted: root.opened || root.hiddenSampleRate > 0
+  property int samplerRateSec: root.opened
+                               ? root.refreshRate
+                               : Math.max(1, root.hiddenSampleRate)
+  property int samplerRunningRate: 0
+  property int samplerBackoffMs: 1000
+  property bool samplerStopRequested: false
+  property real samplerStartedAt: 0
+
+  function samplerStart() {
+    samplerStopRequested = false
+    samplerStartedAt = Date.now()
+    samplerRunningRate = root.samplerRateSec
+    samplerProc.command = [root.cliPath, "--loop", String(root.samplerRateSec)]
+    samplerProc.running = true
+  }
+
+  function samplerSync() {
+    if (root.samplerWanted) {
+      if (!samplerProc.running)
+        root.samplerStart()
+    } else if (samplerProc.running) {
+      root.samplerStopRequested = true
+      samplerProc.running = false
+    }
+  }
+
+  // Right-click "refresh now" (R4-O8): ask the running loop for an immediate
+  // state-preserving tick via its stdin. Starts the loop if it happens to be
+  // between restarts; respects pause-while-hidden (hiddenSampleRate 0).
+  function samplerRequestTick() {
+    if (!root.samplerWanted)
+      return
+    if (!samplerProc.running) {
+      root.samplerStart()
+      return
+    }
+    samplerProc.write("now\n")
+  }
+
+  onSamplerWantedChanged: root.samplerSync()
+  onSamplerRateSecChanged: {
+    // Cadence changed while running: restart the loop at the new rate (brief
+    // gap so the old process exits fully first). No-op when not running
+    // (samplerSync handles the start) or already at this rate.
+    if (!samplerProc.running || samplerRunningRate === root.samplerRateSec)
+      return
+    root.samplerStopRequested = true
+    samplerProc.running = false
+    samplerRestartTimer.start()
+  }
+
   Process {
-    id: sampleProc
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: root.applySample(text)
+    id: samplerProc
+    stdinEnabled: true
+    stdout: SplitParser {
+      splitMarker: "\n"
+      onRead: function(data) {
+        if (data && data.trim() !== "")
+          root.applySample(data)
+      }
     }
     onExited: function(exitCode) {
-      if (exitCode !== 0) root.errorText = "Sampler failed (exit " + exitCode + ")"
+      if (root.samplerStopRequested)
+        return
+      if (exitCode !== 0)
+        root.errorText = "Sampler failed (exit " + exitCode + ")"
+      // Unexpected exit: restart with exponential backoff so a broken
+      // sampler can't spawn-storm.
+      if (root.samplerWanted) {
+        samplerBackoffTimer.interval = root.samplerBackoffMs
+        samplerBackoffTimer.start()
+        root.samplerBackoffMs = Math.min(root.samplerBackoffMs * 2, 30000)
+      }
     }
+  }
+
+  Timer {
+    id: samplerRestartTimer
+    interval: 60
+    repeat: false
+    onTriggered: { if (root.samplerWanted) root.samplerStart() }
+  }
+
+  Timer {
+    id: samplerBackoffTimer
+    repeat: false
+    onTriggered: { if (root.samplerWanted) root.samplerStart() }
   }
 
   // ---- Settings backup ---------------------------------------------------
@@ -1353,50 +2213,45 @@ Panel {
   }
 
   // Threshold-alert notifications (improvement #6): fire-and-forget
-  // notify-send; the shell's notification daemon renders the toast.
+  // notify-send; the shell's notification daemon renders the toast. One at
+  // a time — queued alerts flush on exit (R2-12).
   Process {
     id: alertProc
+    onExited: {
+      root.alertBusy = false
+      root.flushAlerts()
+    }
   }
 
   property string settingsOp: ""
-  property string settingsStatus: ""
-
-  Timer {
-    id: settingsStatusTimer
-    interval: 4000
-    onTriggered: root.settingsStatus = ""
-  }
-
-  // ---- Settings export/import (improvement #8) --------------------------
-  // Export dumps the user-facing settings (bar sensors, bindings, disks,
-  // thresholds...) to ~/omasysinfo-settings.json; import reads that file
-  // back and merges it into the live entry. Use it to move a setup between
-  // machines. The state-dir backup (settings-save/load) stays separate.
-  function exportSettings() {
-    if (settingsProc.running || !cliPath) return
-    var snap = {}
-    for (var k in root.settings)
-      if (k !== "id" && k !== "meta" && k !== "settingsKeys" && k !== "barSensor")
-        snap[k] = root.settings[k]
-    settingsOp = "export"
-    settingsProc.command = [cliPath, "settings-export", JSON.stringify(snap)]
-    settingsProc.running = true
-  }
-
-  function importSettings() {
-    if (settingsProc.running || !cliPath) return
-    settingsOp = "import"
-    settingsProc.command = [cliPath, "settings-import"]
-    settingsProc.running = true
-  }
+  // #18: a settings change that arrived while another settings command was in
+  // flight — the retry Timer below flushes it once the pipeline is idle.
+  property bool backupPending: false
 
   function saveSettingsBackup() {
-    if (settingsProc.running || !cliPath) return
+    if (settingsProc.running) {
+      // Don't drop it — retry once the in-flight command finishes (#18).
+      root.backupPending = true
+      return
+    }
+    if (!cliPath) return
     var entry = {}
     for (var k in root.settings) entry[k] = root.settings[k]
     settingsOp = "save"
     settingsProc.command = [cliPath, "settings-save", JSON.stringify(entry)]
     settingsProc.running = true
+  }
+
+  Timer {
+    // #18: flush a backup save queued while settingsProc was busy.
+    // Level-triggered: re-arms whenever another change lands mid-save.
+    interval: 50
+    repeat: true
+    running: root.backupPending && !settingsProc.running
+    onTriggered: {
+      root.backupPending = false
+      root.saveSettingsBackup()
+    }
   }
 
   function restoreSettingsFromBackup() {
@@ -1409,29 +2264,6 @@ Panel {
   function onSettingsCmd(text) {
     var op = settingsOp
     settingsOp = ""
-    if (op === "export") {
-      root.settingsStatus = text.indexOf("ERROR") === 0 ? text : "Exported to " + text
-      settingsStatusTimer.restart()
-      return
-    }
-    if (op === "import") {
-      if (text.indexOf("{") !== 0) {
-        root.settingsStatus = text.indexOf("ERROR") === 0 ? text : "Nothing to import"
-        settingsStatusTimer.restart()
-        return
-      }
-      var imp = null
-      try { imp = JSON.parse(text) } catch (e) { imp = null }
-      if (!imp || typeof imp !== "object" || Object.keys(imp).length === 0) {
-        root.settingsStatus = "Import file is empty or invalid"
-        settingsStatusTimer.restart()
-        return
-      }
-      root.persistSettings(imp)
-      root.settingsStatus = "Imported " + Object.keys(imp).length + " settings"
-      settingsStatusTimer.restart()
-      return
-    }
     if (op !== "load") return
     var doc = null
     try { doc = JSON.parse(text) } catch (e) { return }
@@ -1440,39 +2272,34 @@ Panel {
     var missing = false
     for (var k in doc) { if (!(k in cur)) { missing = true; break } }
     if (!missing) return
+    // R3-1: restore ONLY the keys the live entry is missing — copying the
+    // whole backup rolled every diverged live setting back to the backup's
+    // value when a single key went missing.
     var restore = {}
-    for (var k2 in doc) restore[k2] = doc[k2]
+    for (var k2 in doc) { if (!(k2 in cur)) restore[k2] = doc[k2] }
     root.persistSettings(restore)
   }
 
-  Component.onCompleted: root.restoreSettingsFromBackup()
-
-  Timer {
-    // Adaptive rate: full refreshRate while the panel is open (graphs need
-    // fresh points); while closed with the bar in Value mode, drop to the
-    // slow idle interval so the sampler subprocesses don't spawn every tick.
-    // Opening snaps back instantly via onOpenedChanged's sampleNow().
-    interval: root.opened ? root.refreshRate * 1000 : root.idleSampleRate * 1000
-    repeat: true
-    triggeredOnStart: true
-    // Keep sampling while the panel is open (graphs) or the bar shows a live
-    // value; otherwise idle so icon mode costs nothing.
-    running: root.opened || root.barMode === "Value"
-    onTriggered: root.sampleNow()
+  Component.onCompleted: {
+    root.restoreSettingsFromBackup()
+    root.samplerSync()
   }
 
   Timer {
-    // Points are added at the main refresh rate; graphRange only sets how
-    // many of them the x-axis keeps.
-    interval: root.refreshRate * 1000
+    // Points are added at refreshRate while open, at hiddenSampleRate while
+    // closed (matching the sample cadence); graphRange only sets how many of
+    // them the x-axis keeps.
+    interval: root.opened ? root.refreshRate * 1000 : root.hiddenSampleRate * 1000
     repeat: true
     triggeredOnStart: true
-    running: root.opened || root.barMode === "Value"
+    running: root.opened || root.hiddenSampleRate > 0
     onTriggered: root.pushGraphPoints()
   }
 
   onOpenedChanged: {
-    if (opened) { errorText = ""; sampleNow() }
+    // The persistent loop process (R4-O8) is already streaming; opening just
+    // needs the rate restart, which samplerRateSecChanged handles.
+    if (opened) { errorText = "" }
     else {
       if (root.settingsOpen) root.closeSettings()
       // Stay-open mode: with yielding on, outside clicks never reach the
@@ -1507,8 +2334,14 @@ Panel {
       tooltipText: "Omasysinfo — system monitor"
       active: root.alertAny
       onPressed: function(b) {
-        if (b === Qt.RightButton) root.sampleNow()
-        else root.toggle()
+        if (b === Qt.RightButton) root.samplerRequestTick()
+        else {
+          // A bar click is an intentional close, so stay-open mode must not
+          // undo it (same guard the value-mode segments and Escape use).
+          root.closingIntentionally = true
+          root.toggle()
+          Qt.callLater(function() { root.closingIntentionally = false })
+        }
       }
     }
 
@@ -1519,15 +2352,24 @@ Panel {
         bar: root.bar
         keepSpace: true
         active: root.alertAny
+        // Value in its gradual range colour; the static label keeps the theme
+        // foreground (white) like the dashboard rows. WidgetButton renders
+        // AutoText (local patch patches/WidgetButton-richtext-labels.patch),
+        // so the label carries an explicit colour tag and the untagged value
+        // inherits `foreground` below — including the alert active-blend.
+        foreground: root.keyStatColor(modelData)
         text: root.metrics
-          ? (root.barLabels ? root.barName(modelData) + " " : "")
-            + root.sensorDisplay(modelData)
+          ? (root.barLabels
+              ? '<font color="' + root.hexColor(Commons.Color.foreground)
+                + '">' + root.escXml(root.barName(modelData)) + ' </font>'
+                + root.escXml(root.sensorDisplay(modelData))
+              : root.sensorDisplay(modelData))
           : ""
         tooltipText: root.sensorName(modelData) + (root.metrics
           ? ": " + root.sensorText(modelData)
           : "")
         onPressed: function(b) {
-          if (b === Qt.RightButton) root.sampleNow()
+          if (b === Qt.RightButton) root.samplerRequestTick()
           else {
             // A widget click is an intentional close, so stay-open mode
             // must not undo it.
@@ -1565,25 +2407,13 @@ Panel {
     id: killProc
     onExited: function(code) {
       if (code !== 0) root.procStatus = "Could not signal the process"
-      else root.procStatusTimer.restart()
+      root.procStatusTimer.restart()
     }
   }
   Timer {
     id: procStatusTimer
     interval: 3000
     onTriggered: root.procStatus = ""
-  }
-  Controls.Menu {
-    id: procMenu
-    x: 0; y: 0
-    Controls.MenuItem {
-      text: "Terminate (t)"
-      onTriggered: root.procKillRow(root.procSelected, "TERM", "SIGTERM")
-    }
-    Controls.MenuItem {
-      text: "Kill (K)"
-      onTriggered: root.procKillRow(root.procSelected, "KILL", "SIGKILL")
-    }
   }
 
   // ---- Popup panel -------------------------------------------------------
@@ -1611,7 +2441,7 @@ Panel {
       // Documented PanelKeyCatcher pattern: while the inline filter editor has
       // focus, forward ALL keys to it (text, j/k/x, Tab, Esc) instead of
       // driving the process actions.
-      blocked: procFilterInput.activeFocus
+      blocked: procTableSec.filterInput.activeFocus
       onCloseRequested: {
         // Escape is an intentional close, so stay-open mode must not undo it.
         root.closingIntentionally = true
@@ -1620,16 +2450,28 @@ Panel {
       }
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onMoveRequested: function(dx, dy) {
-        if (procSec.visible && dy !== 0) root.procMove(dy)
+        if (procTableSec.visible && dy !== 0) root.procMove(dy)
       }
       onDeleteRequested: {
-        if (procSec.visible) root.procKillRow(root.procSelected, "TERM", "SIGTERM")
+        if (procTableSec.visible) root.procKillRow(root.procSelected, "TERM", "SIGTERM")
       }
       onTextKey: function(t, mods) {
-        if (!procSec.visible) return
+        if (!procTableSec.visible) return
         if (t === "/") { root.procFilterActive = true; return }
         if (t === "t") root.procKillRow(root.procSelected, "TERM", "SIGTERM")
         else if (t === "K") root.procKillRow(root.procSelected, "KILL", "SIGKILL")
+      }
+
+      // Separator rule between the process table and the key legend below.
+      Rectangle {
+        id: procLegendSeparator
+        visible: procLegend.visible
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: procLegend.top
+        anchors.bottomMargin: 20
+        height: 1
+        color: root.palRule
       }
 
       // btop-style key legend: key/action chips pinned to the bottom of the
@@ -1679,36 +2521,35 @@ Panel {
         }
       }
 
-      Flickable {
-        id: flicker
-        anchors.fill: parent
-        anchors.bottomMargin: procLegend.visible ? procLegend.implicitHeight + Style.space(6) : 0
-        contentHeight: column.implicitHeight
-        // The process table is wider than the window only on small screens;
-        // normally it fits. Long cell text scrolls per-column instead (each
-        // clipped column has its own mini scrollbar along the top).
-        contentWidth: Math.max(width, (root.mainTab === 1 || (root.procsInMain && root.mainTab === 0)) ? root.procTableWidth : 0)
-        boundsBehavior: Flickable.StopAtBounds
-        clip: true
-        Controls.ScrollBar.vertical: Controls.ScrollBar {
-          policy: Controls.ScrollBar.AsNeeded
+      // ---------- Top section: grey band with header + tabs ----------
+      // The header and tab row sit on a slightly lighter band. The active
+      // tab is punched through in the card background colour so it reads
+      // as a cut-out that connects to the content below (the content
+      // sections are transparent, so the card background shows through).
+      Item {
+        id: topSection
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        height: topColumn.height
+
+        Rectangle {
+          // Grey band behind the header and tabs — stretched past the card's
+          // popup padding so it runs edge to edge (top/left/right).
+          anchors.left: parent.left
+          anchors.right: parent.right
+          anchors.top: parent.top
+          anchors.leftMargin: -Style.spacing.popupPadding
+          anchors.rightMargin: -Style.spacing.popupPadding
+          anchors.topMargin: -Style.spacing.popupPadding
+          height: parent.height + Style.spacing.popupPadding
+          color: Qt.rgba(1, 1, 1, 0.06)
         }
 
         Column {
-          id: column
+          id: topColumn
           width: parent.width
           spacing: Style.space(14)
-
-          // ---------- Error / waiting ----------
-          Text {
-            id: errorMeasure
-            width: parent.width
-            visible: root.errorText !== "" || (root.metrics === null && root.opened)
-            text: root.errorText !== "" ? root.errorText : "Sampling…"
-            color: root.errorText !== "" ? Commons.Color.urgent : Commons.Color.muted
-            font.family: root.bar.fontFamily
-            font.pixelSize: Style.font.body
-          }
 
           // ---------- Header ----------
           Row {
@@ -1757,8 +2598,18 @@ Panel {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 width: parent.width
-                text: "Arch Linux · " + ((root.metrics && root.metrics.header) ? root.metrics.header.kernel : "")
-                     + ((root.metrics && root.metrics.uptime) ? " · up " + root.metrics.uptime : "")
+                // The section toggle hides the whole line; the kernel/uptime
+                // segments follow their Window-tab tickboxes, and the line
+                // hides when both are off (it would just repeat the title).
+                visible: root.windowSectionEnabled("System")
+                  && (root.windowTargetVisible("sys-kernel")
+                      || root.windowTargetVisible("sys-uptime"))
+                text: root.sectionTitle("System")
+                     + (root.windowTargetVisible("sys-kernel")
+                        ? " - " + root.infoName("kernel", (root.metrics && root.metrics.header) ? root.metrics.header.kernel : "")
+                        : "")
+                     + ((root.windowTargetVisible("sys-uptime") && root.metrics && root.metrics.uptime)
+                        ? " - up " + root.infoName("uptime", root.metrics.uptime) : "")
                 color: Commons.Color.foreground
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.body
@@ -1795,27 +2646,97 @@ Panel {
           }
 
           // ---------- Main tabs ----------
-          // The row stays alive while the diagram tab exists, even with
-          // procsInMain; each entry carries its stable tab id so CASE keeps
-          // id 2 while PROCESSES (1) is merged into SYSTEM.
-          Row {
-            id: tabRow
+          // Chrome-style tabs, same treatment as the settings popup: rounded
+          // top, flat bottom. The active tab is punched through in the card
+          // background colour so it reads as a cut-out in the grey band and
+          // connects to the content below. The row stays alive while the
+          // diagram tab exists,
+          // even with procsInMain; each entry carries its stable tab id so
+          // CASE keeps id 2 while PROCESSES (1) is merged into SYSTEM.
+          Column {
+            id: tabBar
+            width: parent.width
             visible: !root.procsInMain || root.showCaseDiagram
-            spacing: Style.space(8)
-            Repeater {
-              model: {
-                var tabs = [{ tabId: 0, label: "SYSTEM" }]
-                if (!root.procsInMain) tabs.push({ tabId: 1, label: "PROCESSES" })
-                if (root.showCaseDiagram) tabs.push({ tabId: 2, label: "CASE" })
-                return tabs
-              }
-              delegate: Button {
-                text: modelData.label
-                selected: modelData.tabId === root.mainTab
-                onClicked: root.persistSettings({ mainTab: modelData.tabId })
+            spacing: 0
+
+            Row {
+              id: tabRow
+              spacing: Style.space(2)
+              Repeater {
+                model: {
+                  var tabs = [{ tabId: 0, label: "SYSTEM" }]
+                  if (!root.procsInMain) tabs.push({ tabId: 1, label: "PROCESSES" })
+                  if (root.showCaseDiagram) tabs.push({ tabId: 2, label: "CASE" })
+                  return tabs
+                }
+                delegate: Rectangle {
+                  id: tab
+                  readonly property bool active: modelData.tabId === root.mainTab
+                  width: tabText.implicitWidth + Style.space(20)
+                  height: Style.space(30)
+                  topLeftRadius: Style.space(7)
+                  topRightRadius: Style.space(7)
+                  color: tab.active ? Commons.Color.popups.background : "transparent"
+                  MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.persistSettings({ mainTab: modelData.tabId })
+                  }
+                  Text {
+                    id: tabText
+                    anchors.centerIn: parent
+                    text: modelData.label
+                    // Inactive tabs: plain muted is hard to read on the grey
+                    // band — blend halfway to foreground (user request).
+                    color: tab.active ? Commons.Color.foreground : blendColor(Commons.Color.muted, Commons.Color.foreground, 0.5)
+                    font.family: root.bar.fontFamily
+                    font.pixelSize: Style.font.body
+                    font.bold: tab.active
+                  }
+                }
               }
             }
+
           }
+        }
+      }
+
+      Flickable {
+        id: flicker
+        anchors.top: topSection.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        // Bottom inset clears the legend + separator strip (see procBottomStrip)
+        // so the table never runs under the key legend.
+        anchors.bottomMargin: root.procBottomStrip
+        contentHeight: column.implicitHeight
+        // The process table is wider than the window only on small screens;
+        // normally it fits. Long cell text scrolls per-column instead (each
+        // clipped column has its own mini scrollbar along the top).
+        contentWidth: Math.max(width, (root.mainTab === 1 || (root.procsInMain && root.mainTab === 0)) ? root.procTableWidth : 0)
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        Controls.ScrollBar.vertical: Controls.ScrollBar {
+          policy: Controls.ScrollBar.AsNeeded
+        }
+
+        Column {
+          id: column
+          width: parent.width
+          spacing: Style.space(14)
+
+          // ---------- Error / waiting ----------
+          Text {
+            id: errorMeasure
+            width: parent.width
+            visible: root.errorText !== "" || (root.metrics === null && root.opened)
+            text: root.errorText !== "" ? root.errorText : "Sampling…"
+            color: root.errorText !== "" ? Commons.Color.urgent : Commons.Color.muted
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.body
+          }
+
 
           // ---------- CPU + SYSTEM MEMORY (side by side) ----------
           Row {
@@ -1891,7 +2812,7 @@ Panel {
                     textFormat: Text.RichText
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.windowTargetVisible("cpu-usage")
-                    text: '<font color="' + Commons.Color.foreground + '">' + root.targetLabel("cpu-usage") + '</font><font color="' + root.palCpuPct + '">' + root.padVal(root.targetText("cpu-usage")) + '</font>'
+                    text: '<font color="' + Commons.Color.foreground + '">' + root.targetLabel("cpu-usage") + '</font><font color="' + root.statColor("cpu-usage", root.palCpuPct) + '">' + root.padVal(root.targetText("cpu-usage")) + '</font>'
                     color: root.palCpuPct
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
@@ -1900,7 +2821,7 @@ Panel {
                     textFormat: Text.RichText
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.windowTargetVisible("cpu-power")
-                    text: '<font color="' + Commons.Color.foreground + '">' + root.targetLabel("cpu-power") + '</font><font color="' + root.palCpuPower + '">' + root.padVal(root.targetText("cpu-power")) + '</font>'
+                    text: '<font color="' + Commons.Color.foreground + '">' + root.targetLabel("cpu-power") + '</font><font color="' + root.statColor("cpu-power", root.palCpuPower) + '">' + root.padVal(root.targetText("cpu-power")) + '</font>'
                     color: root.palCpuPower
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
@@ -1912,7 +2833,7 @@ Panel {
                     textFormat: Text.RichText
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.windowTargetVisible("cpu-temp")
-                    text: '<font color="' + Commons.Color.foreground + '">Temp: </font><font color="' + Commons.Color.urgent + '">' + root.padVal(root.targetText("cpu-temp")) + '</font>'
+                    text: '<font color="' + Commons.Color.foreground + '">Temp: </font><font color="' + root.statColor("cpu-temp", root.palAqTemp) + '">' + root.padVal(root.targetText("cpu-temp")) + '</font>'
                     color: Commons.Color.foreground
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
@@ -1948,8 +2869,7 @@ Panel {
                   renderStrategy: Canvas.Cooperative
                   property var pts: root.hist[root.boundKey("cpu-temp")] || []
                   property real maxValue: 100
-                  property bool fixedScale: true
-                  property color lineColor: Commons.Color.urgent
+                  property color lineColor: root.palAqTemp
                   onPtsChanged: requestPaint()
                   onPaint: root.paintGraph(gCpuTemp, root.boundKey("cpu-temp"))
                 }
@@ -1974,7 +2894,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(0)
-                    color: root.levelColor(root.coreFrac(0))
+                    color: root.coreStatColor(0, root.palLoadGraph)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -1999,7 +2919,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(1)
-                    color: root.levelColor(root.coreFrac(1))
+                    color: root.coreStatColor(1, root.palLoadGraph)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -2024,7 +2944,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(2)
-                    color: root.levelColor(root.coreFrac(2))
+                    color: root.coreStatColor(2, root.palLoadGraph)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -2049,7 +2969,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(3)
-                    color: root.levelColor(root.coreFrac(3))
+                    color: root.coreStatColor(3, root.palLoadGraph)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -2074,7 +2994,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(4)
-                    color: root.levelColor(root.coreFrac(4))
+                    color: root.coreStatColor(4, root.palLoadGraph)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -2099,7 +3019,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(5)
-                    color: root.levelColor(root.coreFrac(5))
+                    color: root.coreStatColor(5, root.palLoadGraph)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -2124,7 +3044,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(6)
-                    color: root.levelColor(root.coreFrac(6))
+                    color: root.coreStatColor(6, root.palLoadGraph)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -2149,7 +3069,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(7)
-                    color: root.levelColor(root.coreFrac(7))
+                    color: root.coreStatColor(7, root.palLoadGraph)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -2174,7 +3094,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(8)
-                    color: root.levelColor(root.coreFrac(8))
+                    color: root.coreStatColor(8, root.palLoadGraph)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -2199,7 +3119,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(9)
-                    color: root.levelColor(root.coreFrac(9))
+                    color: root.coreStatColor(9, root.palLoadGraph)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -2224,7 +3144,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(10)
-                    color: root.levelColor(root.coreFrac(10))
+                    color: root.coreStatColor(10, root.palLoadGraph)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -2249,7 +3169,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(11)
-                    color: root.levelColor(root.coreFrac(11))
+                    color: root.coreStatColor(11, root.palLoadGraph)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -2274,7 +3194,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(12)
-                    color: root.levelColor(root.coreFrac(12))
+                    color: root.coreStatColor(12, root.palLoadGraph)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -2299,7 +3219,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(13)
-                    color: root.levelColor(root.coreFrac(13))
+                    color: root.coreStatColor(13, root.palLoadGraph)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -2324,7 +3244,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(14)
-                    color: root.levelColor(root.coreFrac(14))
+                    color: root.coreStatColor(14, root.palLoadGraph)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -2349,7 +3269,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(15)
-                    color: root.levelColor(root.coreFrac(15))
+                    color: root.coreStatColor(15, root.palLoadGraph)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -2427,8 +3347,10 @@ Panel {
                   Text {
                     id: ramSpec
                     textFormat: Text.PlainText
+                    // Follows the RAM spec tickbox in the Window tab.
+                    visible: root.windowTargetVisible("ram-spec")
                     text: (root.metrics && root.metrics.ram)
-                      ? root.metrics.ram.spec
+                      ? root.infoName("ram-spec", root.metrics.ram.spec)
                       : "—"
                     color: Commons.Color.foreground
                     font.family: root.bar.fontFamily
@@ -2441,15 +3363,20 @@ Panel {
                 width: parent.width
                 spacing: Style.space(8)
                 Column {
-                  width: (root.ramTempPresent() || root.ramPsiPresent())
+                  width: root.ramSecondColVisible()
                     ? (parent.width - Style.space(8)) / 2 : parent.width
                   spacing: root.textGraphGap
                   Text {
                     visible: root.windowTargetVisible("ram-used")
                     width: parent.width
                     textFormat: Text.RichText
+                    // R2-9: follows the bound target — percent via targetFrac,
+                    // the used/total text from the bound sensor itself (the
+                    // native ram.used sensor's text is "usedG/totalG"), so a
+                    // rebound target no longer pairs its percent with the raw
+                    // DIMM GiB figures.
                     text: (root.metrics && root.metrics.ram)
-                      ? '<font color="' + Commons.Color.foreground + '">' + root.targetLabel("ram-used") + '</font><font color="' + root.levelColor(root.targetFrac("ram-used")) + '">' + root.padVal(Math.round(root.targetFrac("ram-used") * 100) + "%") + '</font>'
+                      ? '<font color="' + Commons.Color.foreground + '">' + root.targetLabel("ram-used") + '</font><font color="' + root.statColor("ram-used", root.palLoadGraph, true) + '">' + root.usedReadout("ram-used") + '</font>'
                       : "—"
                     color: Commons.Color.foreground
                     font.family: root.bar.fontFamily
@@ -2471,13 +3398,14 @@ Panel {
                 }
                 Column {
                   visible: root.ramTempPresent() && !root.showRamPsi()
+                           && root.windowTargetVisible("ram-temp")
                   width: (parent.width - Style.space(8)) / 2
                   spacing: root.textGraphGap
                   Text {
                     width: parent.width
                     textFormat: Text.RichText
                     text: (root.metrics && root.metrics.ram)
-                      ? '<font color="' + Commons.Color.foreground + '">Temp: </font><font color="' + Commons.Color.urgent + '">' + root.padVal(root.metrics.ram.ram_temp_c + "°C") + '</font>'
+                      ? '<font color="' + Commons.Color.foreground + '">Temp: </font><font color="' + root.statColor("ram-temp", root.palAqTemp) + '">' + root.padVal(root.targetText("ram-temp")) + '</font>'
                       : ""
                     color: Commons.Color.foreground
                     font.family: root.bar.fontFamily
@@ -2489,23 +3417,22 @@ Panel {
                     width: parent.width
                     height: root.sectionGraphH
                     renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist["ram.temp"] || []
+                    property var pts: root.hist[root.boundKey("ram-temp")] || []
                     property real maxValue: 100
-                    property bool fixedScale: true
-                    property color lineColor: Commons.Color.urgent
+                    property color lineColor: root.palAqTemp
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gRamTemp, "ram.temp")
+                    onPaint: root.paintGraph(gRamTemp, root.boundKey("ram-temp"))
                   }
                 }
                 Column {
-                  visible: root.showRamPsi()
+                  visible: root.showRamPsi() && root.windowTargetVisible("ram-psi")
                   width: (parent.width - Style.space(8)) / 2
                   spacing: root.textGraphGap
                   Text {
                     width: parent.width
                     textFormat: Text.RichText
                     text: (root.metrics && root.metrics.ram)
-                      ? '<font color="' + Commons.Color.foreground + '">PSI: </font><font color="' + root.palCpuPower + '">' + root.padVal(Number(root.metrics.ram.psi_some).toFixed(1) + "%") + '</font>'
+                      ? '<font color="' + Commons.Color.foreground + '">PSI: </font><font color="' + root.statColor("ram-psi", root.palCpuPower) + '">' + root.padVal(root.targetText("ram-psi")) + '</font>'
                       : ""
                     color: Commons.Color.foreground
                     font.family: root.bar.fontFamily
@@ -2516,11 +3443,11 @@ Panel {
                     width: parent.width
                     height: root.sectionGraphH
                     renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist["ram.psi"] || []
+                    property var pts: root.hist[root.boundKey("ram-psi")] || []
                     property real maxValue: 0
                     property color lineColor: root.palCpuPower
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gRamPsi, "ram.psi")
+                    onPaint: root.paintGraph(gRamPsi, root.boundKey("ram-psi"))
                   }
                 }
               }
@@ -2656,7 +3583,7 @@ Panel {
                       textFormat: Text.RichText
                       anchors.verticalCenter: parent.verticalCenter
                       visible: root.windowTargetVisible("gpu-busy")
-                      text: '<font color="' + Commons.Color.foreground + '">' + root.targetLabel("gpu-busy") + '</font><font color="' + root.palGpuPct + '">' + root.padVal(root.targetText("gpu-busy")) + '</font>'
+                      text: '<font color="' + Commons.Color.foreground + '">' + root.targetLabel("gpu-busy") + '</font><font color="' + root.statColor("gpu-busy", root.palGpuPct) + '">' + root.padVal(root.targetText("gpu-busy")) + '</font>'
                       color: root.palGpuPct
                       font.family: root.bar.fontFamily
                       font.pixelSize: Style.font.body
@@ -2665,7 +3592,7 @@ Panel {
                       textFormat: Text.RichText
                       anchors.verticalCenter: parent.verticalCenter
                       visible: root.windowTargetVisible("gpu-power")
-                      text: '<font color="' + Commons.Color.foreground + '">' + root.targetLabel("gpu-power") + '</font><font color="' + root.palGpuPower + '">' + root.padVal(root.targetText("gpu-power")) + '</font>'
+                      text: '<font color="' + Commons.Color.foreground + '">' + root.targetLabel("gpu-power") + '</font><font color="' + root.statColor("gpu-power", root.palGpuPower) + '">' + root.padVal(root.targetText("gpu-power")) + '</font>'
                       color: root.palGpuPower
                       font.family: root.bar.fontFamily
                       font.pixelSize: Style.font.body
@@ -2677,7 +3604,7 @@ Panel {
                       textFormat: Text.RichText
                       anchors.verticalCenter: parent.verticalCenter
                       visible: root.windowTargetVisible("gpu-temp")
-                      text: '<font color="' + Commons.Color.foreground + '">Temp: </font><font color="' + Commons.Color.urgent + '">' + root.padVal(root.targetText("gpu-temp")) + '</font>'
+                      text: '<font color="' + Commons.Color.foreground + '">Temp: </font><font color="' + root.statColor("gpu-temp", root.palAqTemp) + '">' + root.padVal(root.targetText("gpu-temp")) + '</font>'
                       color: Commons.Color.foreground
                       font.family: root.bar.fontFamily
                       font.pixelSize: Style.font.body
@@ -2714,8 +3641,7 @@ Panel {
                     renderStrategy: Canvas.Cooperative
                     property var pts: root.hist[root.boundKey("gpu-temp")] || []
                     property real maxValue: 100
-                    property bool fixedScale: true
-                    property color lineColor: Commons.Color.urgent
+                    property color lineColor: root.palAqTemp
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gGpuTemp, root.boundKey("gpu-temp"))
                   }
@@ -2794,8 +3720,11 @@ Panel {
                     width: parent.width
                     y: -1
                     textFormat: Text.RichText
+                    // R2-9: percent via targetFrac and used/total text from the
+                    // bound sensor — no more raw-field percent disagreeing with
+                    // the bound statColor/graph.
                     text: (root.metrics && root.metrics.vram && root.metrics.vram.total_gib)
-                      ? '<font color="' + Commons.Color.foreground + '">' + root.targetLabel("vram-used") + '</font><font color="' + root.levelColor(root.targetFrac("vram-used")) + '">' + root.padVal(Math.round(root.metrics.vram.used_gib / root.metrics.vram.total_gib * 100) + "%") + '</font>'
+                      ? '<font color="' + Commons.Color.foreground + '">' + root.targetLabel("vram-used") + '</font><font color="' + root.statColor("vram-used", root.palVramBar, true) + '">' + root.usedReadout("vram-used") + '</font>'
                       : "—"
                     color: Commons.Color.foreground
                     font.family: root.bar.fontFamily
@@ -2842,8 +3771,7 @@ Panel {
                     property var pts: root.windowTargetVisible("vram-temp")
                       ? (root.hist[root.boundKey("vram-temp")] || []) : []
                     property real maxValue: 100
-                    property bool fixedScale: true
-                    property color lineColor: Commons.Color.urgent
+                    property color lineColor: root.palAqTemp
                     property var overlay2Pts: root.windowTargetVisible("vram-tj")
                       ? (root.hist[root.boundKey("vram-tj")] || []) : []
                     property color overlay2Color: root.palTjOrange
@@ -2858,875 +3786,11 @@ Panel {
           }
 
           // ---------- PROCESSES (main tab 2) ----------
-          // Column widths mirror the reference proc panel; the table is wider
-          // than the window, so flicker scrolls it horizontally.
-          Rectangle {
-            id: procSec
-            // On its own tab the section fills the card viewport (flicker's
-            // visible height) instead of sizing to the whole list, so the
-            // list scrolls inside itself and the header row stays put —
-            // same behaviour as the procsInMain box. The page itself has
-            // nothing left to scroll, so the header can't drift off-screen.
-            readonly property bool tabMode: root.mainTab === 1 && !root.procsInMain
-            implicitHeight: tabMode
-              ? Math.max(0, flicker.height - headerRow.implicitHeight
-                  - tabRow.implicitHeight - Style.space(14) * 3
-                  - (root.errorText !== "" || (root.metrics === null && root.opened)
-                     ? errorMeasure.implicitHeight + Style.space(14) : 0))
-              : procSecCol.implicitHeight + Style.space(12)
-            visible: root.mainTab === 1 || (root.procsInMain && root.mainTab === 0)
-            width: parent.width
-            color: "transparent"
-            Column {
-              id: procSecCol
-              anchors.fill: parent
-              anchors.margins: Style.space(6)
-              spacing: Style.space(3)
-
-            Row {
-              id: procTitleRow
-              spacing: Style.space(4)
-              Text {
-                id: procTitleText
-                textFormat: Text.PlainText
-                anchors.verticalCenter: parent.verticalCenter
-                text: "PROCESSES"
-                color: root.palAqTitle
-                font.family: root.bar.fontFamily
-                font.pixelSize: Style.font.subtitle
-                font.bold: true
-              }
-              // Filter field ("/" enters, Esc/Enter exits). While it holds
-              // focus the keyCatcher is blocked (see below), so j/k/x type
-              // into the filter instead of driving process actions. Uses the
-              // shell kit's TextField (qs.Ui) for placeholder + focus styling.
-              TextField {
-                id: procFilterInput
-                visible: root.procFilterActive || root.procFilter !== ""
-                anchors.verticalCenter: parent.verticalCenter
-                width: 196
-                verticalPadding: 3
-                font.pixelSize: Style.font.bodySmall
-                placeholderText: "filter…"
-                focus: root.procFilterActive
-                onTextChanged: {
-                  root.procFilter = text
-                  root.refreshProcRows()
-                }
-                onAccepted: root.procFilterClear()
-                Keys.onEscapePressed: { root.procFilterClear(); event.accepted = true }
-                Keys.onTabPressed: {
-                  root.procFilterClear(); root.switchPanel(1); event.accepted = true
-                }
-                Keys.onBacktabPressed: {
-                  root.procFilterClear(); root.switchPanel(-1); event.accepted = true
-                }
-              }
-              // Transient kill feedback ("Sending SIGTERM to 1234…"), shown
-              // for a few seconds after t/K/Delete or the right-click menu.
-              Text {
-                id: procStatusText
-                textFormat: Text.PlainText
-                visible: root.procStatus !== ""
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.procStatus
-                color: Commons.Color.muted
-                font.family: root.bar.fontFamily
-                font.pixelSize: Style.font.bodySmall
-              }
-              // Section rule: a line from after the title to the right edge.
-              Rectangle {
-                width: Math.max(0, parent.width - procTitleText.implicitWidth
-                       - (procStatusText.visible ? procStatusText.implicitWidth + Style.space(4) : 0)
-                       - Style.space(8))
-                height: 2
-                anchors.verticalCenter: parent.verticalCenter
-                color: root.palRule
-              }
-            }
-
-            // Sticky column-header row: pinned above the scrolling list so the
-            // sort headers stay visible while the rows scroll beneath
-            // (btop-style). Widths, spacing and x/width mirror procTable's
-            // columns exactly, so every label stays aligned over its column.
-            Row {
-              id: procHeaderRow
-              x: Style.space(4)
-              width: parent.width - Style.space(8)
-              spacing: Style.space(12)
-
-              Text {
-                width: 36
-                textFormat: Text.PlainText
-                text: "PID" + (root.procSortKey === "pid"
-                      ? (root.procSortDesc ? " ▾" : " ▴") : "")
-                color: root.palAqTemp
-                font.family: root.bar.fontFamily
-                font.pixelSize: Style.font.body
-                font.bold: true
-                MouseArea {
-                  anchors.fill: parent
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: root.procHeaderClick("pid")
-                }
-              }
-              Text {
-                width: 175
-                textFormat: Text.PlainText
-                text: "Program" + (root.procSortKey === "name"
-                      ? (root.procSortDesc ? " ▾" : " ▴") : "")
-                color: root.palAqTemp
-                font.family: root.bar.fontFamily
-                font.pixelSize: Style.font.body
-                font.bold: true
-                MouseArea {
-                  anchors.fill: parent
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: root.procHeaderClick("name")
-                }
-              }
-              Text {
-                width: parent.width - 611 - 18
-                textFormat: Text.PlainText
-                text: "Command" + (root.procSortKey === "command"
-                      ? (root.procSortDesc ? " ▾" : " ▴") : "")
-                color: root.palAqTemp
-                font.family: root.bar.fontFamily
-                font.pixelSize: Style.font.body
-                font.bold: true
-                MouseArea {
-                  anchors.fill: parent
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: root.procHeaderClick("command")
-                }
-              }
-              Text {
-                width: 48
-                textFormat: Text.PlainText
-                text: "User" + (root.procSortKey === "user"
-                      ? (root.procSortDesc ? " ▾" : " ▴") : "")
-                color: root.palAqTemp
-                font.family: root.bar.fontFamily
-                font.pixelSize: Style.font.body
-                font.bold: true
-                MouseArea {
-                  anchors.fill: parent
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: root.procHeaderClick("user")
-                }
-              }
-              Text {
-                width: 50
-                textFormat: Text.PlainText
-                text: "CPU" + (root.procSortKey === "cpu_pct"
-                      ? (root.procSortDesc ? " ▾" : " ▴") : "")
-                color: root.palAqTemp
-                font.family: root.bar.fontFamily
-                font.pixelSize: Style.font.body
-                font.bold: true
-                MouseArea {
-                  anchors.fill: parent
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: root.procHeaderClick("cpu_pct")
-                }
-              }
-              Text {
-                width: 48
-                horizontalAlignment: Text.AlignRight
-                textFormat: Text.PlainText
-                text: "Mem" + (root.procSortKey === "mem_mib"
-                      ? (root.procSortDesc ? " ▾" : " ▴") : "")
-                color: root.palAqTemp
-                font.family: root.bar.fontFamily
-                font.pixelSize: Style.font.body
-                font.bold: true
-                MouseArea {
-                  anchors.fill: parent
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: root.procHeaderClick("mem_mib")
-                }
-              }
-              Text {
-                width: 42
-                horizontalAlignment: Text.AlignRight
-                textFormat: Text.PlainText
-                text: "GPU" + (root.procSortKey === "gpu_pct"
-                      ? (root.procSortDesc ? " ▾" : " ▴") : "")
-                color: root.palAqTemp
-                font.family: root.bar.fontFamily
-                font.pixelSize: Style.font.body
-                font.bold: true
-                MouseArea {
-                  anchors.fill: parent
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: root.procHeaderClick("gpu_pct")
-                }
-              }
-              Text {
-                width: 40
-                horizontalAlignment: Text.AlignRight
-                textFormat: Text.PlainText
-                text: "VRAM" + (root.procSortKey === "vram_mib"
-                      ? (root.procSortDesc ? " ▾" : " ▴") : "")
-                color: root.palAqTemp
-                font.family: root.bar.fontFamily
-                font.pixelSize: Style.font.body
-                font.bold: true
-                MouseArea {
-                  anchors.fill: parent
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: root.procHeaderClick("vram_mib")
-                }
-              }
-              Text {
-                width: 76
-                horizontalAlignment: Text.AlignRight
-                textFormat: Text.PlainText
-                text: "I/O" + (root.procSortKey === "io_bps"
-                      ? (root.procSortDesc ? " ▾" : " ▴") : "")
-                color: root.palAqTemp
-                font.family: root.bar.fontFamily
-                font.pixelSize: Style.font.body
-                font.bold: true
-                MouseArea {
-                  anchors.fill: parent
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: root.procHeaderClick("io_bps")
-                }
-              }
-            }
-
-            // The table is column-based: every column is one block of rows,
-            // so Program/Command/User can each scroll horizontally as a whole
-            // — click-drag anywhere in the column or use its mini scrollbar
-            // along the top. In the main window the list is capped at
-            // procListHeight and scrolls inside this box, keeping the sections
-            // below it reachable without page scrolling.
-            Flickable {
-              id: procScroll
-              // 4px of breathing room on each side of the table; the Command
-              // column is flexible so the right gap stays exactly 4px.
-              x: Style.space(4)
-              width: parent.width - Style.space(8)
-              height: root.procsInMain
-                ? Math.min(root.procListHeight, procTable.implicitHeight + Style.space(8))
-                : procSec.tabMode
-                  ? Math.max(Style.space(40), procSecCol.height
-                      - procTitleRow.implicitHeight - procHeaderRow.implicitHeight
-                      - Style.space(6) * 2)
-                  : procTable.implicitHeight + Style.space(8)
-              contentHeight: procTable.implicitHeight + Style.space(8)
-              clip: true
-              boundsBehavior: Flickable.StopAtBounds
-              // Hover over the list reveals the vertical bar (see the
-              // ScrollBar's opacity binding below).
-              HoverHandler {
-                id: procListHover
-              }
-              Controls.ScrollBar.vertical: Controls.ScrollBar {
-                id: procVBar
-                policy: Controls.ScrollBar.AlwaysOn
-                // Hover-only: fade the bar in over the list, out otherwise.
-                // `moving` keeps it visible while a flick is in progress.
-                opacity: (procListHover.hovered || procScroll.moving) ? 1.0 : 0.0
-                // Opaque handle (the default overlay style is too faint here).
-                contentItem: Rectangle {
-                  implicitWidth: 6
-                  radius: 3
-                  color: Commons.Color.foreground
-                  opacity: 0.55
-                }
-              }
-
-              Row {
-                id: procTable
-                y: 0
-                spacing: Style.space(12)
-                width: parent.width
-
-              // ---- PID ----
-              Column {
-                width: 36
-                spacing: Style.space(8)
-                Column {
-                  width: parent.width
-                  spacing: Style.space(4)
-                  // Blank strip reserved at the top so these rows stay aligned
-                  // with the scrollable columns, whose mini scrollbar sits over
-                  // an identical reserved strip.
-                  Item {
-                    width: 1
-                    height: 5
-                  }
-                  Repeater {
-                    model: root.procRows
-                    delegate: Text {
-                      textFormat: Text.PlainText
-                      width: parent.width
-                      height: Style.space(16)
-                      text: modelData.pid
-                      color: Commons.Color.foreground
-                      font.family: root.bar.fontFamily
-                      font.pixelSize: Style.font.bodySmall
-                    }
-                  }
-                }
-              }
-
-              // ---- Program (scrolls as a column) ----
-              Column {
-                width: 175
-                spacing: Style.space(8)
-                Item {
-                  width: parent.width
-                  height: progCol.implicitHeight
-                  Flickable {
-                    id: progScroll
-                    anchors.fill: parent
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-                    flickableDirection: Flickable.HorizontalFlick
-                    interactive: contentWidth > width
-                    contentWidth: progCol.implicitWidth
-
-                    Column {
-                      id: progCol
-                      spacing: Style.space(4)
-                      // Blank strip reserved at the top so the mini scrollbar
-                      // can sit over it (inside the column) instead of floating
-                      // above it, where the hover detector could not reach it.
-                      Item {
-                        width: 1
-                        height: 5
-                      }
-                      Repeater {
-                        model: root.procRows
-                        delegate: Text {
-                          textFormat: Text.PlainText
-                          height: Style.space(16)
-                          text: modelData.name
-                          color: Commons.Color.foreground
-                          font.family: root.bar.fontFamily
-                          font.pixelSize: Style.font.bodySmall
-                        }
-                      }
-                    }
-                  }
-                  // Column hover detector. A HoverHandler, not a MouseArea:
-                  // Omarchy's CursorSurface contract forbids reading a
-                  // MouseArea's containsMouse for hover state (and a NoButton
-                  // MouseArea's containsMouse is unreliable anyway). margin: 8
-                  // reaches up into the 8px gap so the bar strip counts as
-                  // "hovering the column". It does not block the bar's own
-                  // MouseArea (blocking defaults to false), so dragging the
-                  // handle still works.
-                  HoverHandler {
-                    id: progHover
-                    margin: 8
-                  }
-
-                  // Mini scrollbar along the top of the column, shown while
-                  // hovering the column (or dragging the handle). Sibling of
-                  // the Flickable — children would scroll with the content.
-                  Item {
-                    id: progBar
-                    x: 0
-                    // Sits over the blank strip reserved at the top of the
-                    // column content, so it never covers a process name and
-                    // stays inside the column's hovered region.
-                    y: 0
-                    width: parent.width
-                    height: 7
-                    // The column HoverHandler's margin does not reliably cover
-                    // this strip (it sits above the column's tracked bounds), so
-                    // the bar carries its own hover detector. OR-ing both keeps
-                    // it visible while the cursor is on the column OR on the bar
-                    // itself, so the handle can be grabbed and dragged.
-                    visible: (progHover.hovered || progBarHover.hovered
-                              || progBarMa.pressed)
-                             && progScroll.contentWidth > progScroll.width
-                    HoverHandler {
-                      id: progBarHover
-                      margin: 4
-                    }
-                    Rectangle {
-                      anchors.fill: parent
-                      radius: 4
-                      color: "#3b4261"
-                    }
-                    Rectangle {
-                      id: progHandle
-                      width: Math.max(24, parent.width * progScroll.width / progScroll.contentWidth)
-                      height: parent.height
-                      radius: 4
-                      x: (parent.width - width) * (progScroll.contentX
-                           / Math.max(1, progScroll.contentWidth - progScroll.width))
-                      color: "#565f89"
-                    }
-                    MouseArea {
-                      id: progBarMa
-                      anchors.fill: parent
-                      property real grabX: 0
-                      property real grabPos: 0
-                      onPressed: {
-                        // Clicking the track jumps the handle to the cursor.
-                        var span = progBar.width - progHandle.width
-                        if (mouse.x < progHandle.x || mouse.x > progHandle.x + progHandle.width) {
-                          var frac = span > 0 ? (mouse.x - progHandle.width / 2) / span : 0
-                          progScroll.contentX = Math.min(
-                            progScroll.contentWidth - progScroll.width,
-                            Math.max(0, frac * (progScroll.contentWidth - progScroll.width)))
-                        }
-                        grabX = mouse.x
-                        grabPos = progScroll.contentX
-                      }
-                      onPositionChanged: if (pressed) {
-                        var span = progBar.width - progHandle.width
-                        if (span > 0)
-                          progScroll.contentX = Math.min(
-                            progScroll.contentWidth - progScroll.width,
-                            Math.max(0, grabPos + (mouse.x - grabX)
-                              * (progScroll.contentWidth - progScroll.width) / span))
-                      }
-                    }
-                  }
-                }
-              }
-
-              // ---- Command (flexible: absorbs the leftover width so the
-              //      table always ends exactly 4px short of the right edge;
-              //      611 = the other eight columns (515) + eight 12px gaps.
-              //      The extra -18 reserves a blank column on the right for the
-              //      vertical scrollbar, so it sits over blank space, not I/O.) ----
-              Column {
-                width: parent.width - 611 - 18
-                spacing: Style.space(8)
-                Item {
-                  width: parent.width
-                  height: cmdCol.implicitHeight
-                  Flickable {
-                    id: cmdScroll
-                    anchors.fill: parent
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-                    flickableDirection: Flickable.HorizontalFlick
-                    interactive: contentWidth > width
-                    contentWidth: cmdCol.implicitWidth
-
-                    Column {
-                      id: cmdCol
-                      spacing: Style.space(4)
-                      // Blank strip reserved at the top for the mini scrollbar
-                      // (see Program column).
-                      Item {
-                        width: 1
-                        height: 5
-                      }
-                      Repeater {
-                        model: root.procRows
-                        delegate: Text {
-                          textFormat: Text.PlainText
-                          height: Style.space(16)
-                          text: modelData.command
-                          color: Commons.Color.foreground
-                          font.family: root.bar.fontFamily
-                          font.pixelSize: Style.font.bodySmall
-                        }
-                      }
-                    }
-                  }
-                  // Column hover detector (HoverHandler; see Program column).
-                  HoverHandler {
-                    id: cmdHover
-                    margin: 8
-                  }
-
-                  // Mini scrollbar along the top of the column, shown while
-                  // hovering the column (or dragging the handle). Sibling of
-                  // the Flickable — children would scroll with the content.
-                  Item {
-                    id: cmdBar
-                    x: 0
-                    // Over the blank strip reserved at the top of the column
-                    // content (see Program column).
-                    y: 0
-                    width: parent.width
-                    height: 7
-                    visible: (cmdHover.hovered || cmdBarHover.hovered
-                              || cmdBarMa.pressed)
-                             && cmdScroll.contentWidth > cmdScroll.width
-                    HoverHandler {
-                      id: cmdBarHover
-                      margin: 4
-                    }
-                    Rectangle {
-                      anchors.fill: parent
-                      radius: 4
-                      color: "#3b4261"
-                    }
-                    Rectangle {
-                      id: cmdHandle
-                      width: Math.max(24, parent.width * cmdScroll.width / cmdScroll.contentWidth)
-                      height: parent.height
-                      radius: 4
-                      x: (parent.width - width) * (cmdScroll.contentX
-                           / Math.max(1, cmdScroll.contentWidth - cmdScroll.width))
-                      color: "#565f89"
-                    }
-                    MouseArea {
-                      id: cmdBarMa
-                      anchors.fill: parent
-                      property real grabX: 0
-                      property real grabPos: 0
-                      onPressed: {
-                        // Clicking the track jumps the handle to the cursor.
-                        var span = cmdBar.width - cmdHandle.width
-                        if (mouse.x < cmdHandle.x || mouse.x > cmdHandle.x + cmdHandle.width) {
-                          var frac = span > 0 ? (mouse.x - cmdHandle.width / 2) / span : 0
-                          cmdScroll.contentX = Math.min(
-                            cmdScroll.contentWidth - cmdScroll.width,
-                            Math.max(0, frac * (cmdScroll.contentWidth - cmdScroll.width)))
-                        }
-                        grabX = mouse.x
-                        grabPos = cmdScroll.contentX
-                      }
-                      onPositionChanged: if (pressed) {
-                        var span = cmdBar.width - cmdHandle.width
-                        if (span > 0)
-                          cmdScroll.contentX = Math.min(
-                            cmdScroll.contentWidth - cmdScroll.width,
-                            Math.max(0, grabPos + (mouse.x - grabX)
-                              * (cmdScroll.contentWidth - cmdScroll.width) / span))
-                      }
-                    }
-                  }
-                }
-              }
-
-
-              // ---- User (scrolls as a column) ----
-              Column {
-                width: 48
-                spacing: Style.space(8)
-                Item {
-                  width: parent.width
-                  height: userCol.implicitHeight
-                  Flickable {
-                    id: userScroll
-                    anchors.fill: parent
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-                    flickableDirection: Flickable.HorizontalFlick
-                    interactive: contentWidth > width
-                    contentWidth: userCol.implicitWidth
-
-                    Column {
-                      id: userCol
-                      spacing: Style.space(4)
-                      // Blank strip reserved at the top for the mini scrollbar
-                      // (see Program column).
-                      Item {
-                        width: 1
-                        height: 5
-                      }
-                      Repeater {
-                        model: root.procRows
-                        delegate: Text {
-                          textFormat: Text.PlainText
-                          height: Style.space(16)
-                          text: modelData.user
-                          color: Commons.Color.foreground
-                          font.family: root.bar.fontFamily
-                          font.pixelSize: Style.font.bodySmall
-                        }
-                      }
-                    }
-                  }
-                  // Column hover detector (HoverHandler; see Program column).
-                  HoverHandler {
-                    id: userHover
-                    margin: 8
-                  }
-
-                  // Mini scrollbar along the top of the column, shown while
-                  // hovering the column (or dragging the handle). Sibling of
-                  // the Flickable — children would scroll with the content.
-                  Item {
-                    id: userBar
-                    x: 0
-                    // Over the blank strip reserved at the top of the column
-                    // content (see Program column).
-                    y: 0
-                    width: parent.width
-                    height: 7
-                    visible: (userHover.hovered || userBarHover.hovered
-                              || userBarMa.pressed)
-                             && userScroll.contentWidth > userScroll.width
-                    HoverHandler {
-                      id: userBarHover
-                      margin: 4
-                    }
-                    Rectangle {
-                      anchors.fill: parent
-                      radius: 4
-                      color: "#3b4261"
-                    }
-                    Rectangle {
-                      id: userHandle
-                      width: Math.max(24, parent.width * userScroll.width / userScroll.contentWidth)
-                      height: parent.height
-                      radius: 4
-                      x: (parent.width - width) * (userScroll.contentX
-                           / Math.max(1, userScroll.contentWidth - userScroll.width))
-                      color: "#565f89"
-                    }
-                    MouseArea {
-                      id: userBarMa
-                      anchors.fill: parent
-                      property real grabX: 0
-                      property real grabPos: 0
-                      onPressed: {
-                        // Clicking the track jumps the handle to the cursor.
-                        var span = userBar.width - userHandle.width
-                        if (mouse.x < userHandle.x || mouse.x > userHandle.x + userHandle.width) {
-                          var frac = span > 0 ? (mouse.x - userHandle.width / 2) / span : 0
-                          userScroll.contentX = Math.min(
-                            userScroll.contentWidth - userScroll.width,
-                            Math.max(0, frac * (userScroll.contentWidth - userScroll.width)))
-                        }
-                        grabX = mouse.x
-                        grabPos = userScroll.contentX
-                      }
-                      onPositionChanged: if (pressed) {
-                        var span = userBar.width - userHandle.width
-                        if (span > 0)
-                          userScroll.contentX = Math.min(
-                            userScroll.contentWidth - userScroll.width,
-                            Math.max(0, grabPos + (mouse.x - grabX)
-                              * (userScroll.contentWidth - userScroll.width) / span))
-                      }
-                    }
-                  }
-                }
-              }
-
-              // ---- CPU (left-aligned so it sits close to the User column;
-              //      the other numeric columns stay right-aligned against
-              //      each other) ----
-              Column {
-                width: 50
-                spacing: Style.space(8)
-                Column {
-                  width: parent.width
-                  spacing: Style.space(4)
-                  // Blank strip reserved at the top so these rows stay aligned
-                  // with the scrollable columns, whose mini scrollbar sits over
-                  // an identical reserved strip.
-                  Item {
-                    width: 1
-                    height: 5
-                  }
-                  Repeater {
-                    model: root.procRows
-                    delegate: Text {
-                      textFormat: Text.PlainText
-                      width: parent.width
-                      height: Style.space(16)
-                      text: modelData.cpu_pct.toFixed(1) + "%"
-                      color: Commons.Color.foreground
-                      font.family: root.bar.fontFamily
-                      font.pixelSize: Style.font.bodySmall
-                    }
-                  }
-                }
-              }
-              // ---- Mem ----
-              Column {
-                width: 48
-                spacing: Style.space(8)
-                Column {
-                  width: parent.width
-                  spacing: Style.space(4)
-                  // Blank strip reserved at the top so these rows stay aligned
-                  // with the scrollable columns, whose mini scrollbar sits over
-                  // an identical reserved strip.
-                  Item {
-                    width: 1
-                    height: 5
-                  }
-                  Repeater {
-                    model: root.procRows
-                    delegate: Text {
-                      textFormat: Text.PlainText
-                      width: parent.width
-                      height: Style.space(16)
-                      horizontalAlignment: Text.AlignRight
-                      text: modelData.mem_mib.toFixed(1)
-                      color: Commons.Color.foreground
-                      font.family: root.bar.fontFamily
-                      font.pixelSize: Style.font.bodySmall
-                    }
-                  }
-                }
-              }
-
-              // ---- GPU ----
-              Column {
-                width: 42
-                spacing: Style.space(8)
-                Column {
-                  width: parent.width
-                  spacing: Style.space(4)
-                  // Blank strip reserved at the top so these rows stay aligned
-                  // with the scrollable columns, whose mini scrollbar sits over
-                  // an identical reserved strip.
-                  Item {
-                    width: 1
-                    height: 5
-                  }
-                  Repeater {
-                    model: root.procRows
-                    delegate: Text {
-                      textFormat: Text.PlainText
-                      width: parent.width
-                      height: Style.space(16)
-                      horizontalAlignment: Text.AlignRight
-                      text: modelData.gpu_pct === null ? "—"
-                        : modelData.gpu_pct.toFixed(1) + "%"
-                      color: Commons.Color.foreground
-                      font.family: root.bar.fontFamily
-                      font.pixelSize: Style.font.bodySmall
-                    }
-                  }
-                }
-              }
-
-              // ---- VRAM ----
-              Column {
-                width: 40
-                spacing: Style.space(8)
-                Column {
-                  width: parent.width
-                  spacing: Style.space(4)
-                  // Blank strip reserved at the top so these rows stay aligned
-                  // with the scrollable columns, whose mini scrollbar sits over
-                  // an identical reserved strip.
-                  Item {
-                    width: 1
-                    height: 5
-                  }
-                  Repeater {
-                    model: root.procRows
-                    delegate: Text {
-                      textFormat: Text.PlainText
-                      width: parent.width
-                      height: Style.space(16)
-                      horizontalAlignment: Text.AlignRight
-                      text: modelData.vram_mib.toFixed(0)
-                      color: Commons.Color.foreground
-                      font.family: root.bar.fontFamily
-                      font.pixelSize: Style.font.bodySmall
-                    }
-                  }
-                }
-              }
-
-              // ---- I/O (disk read/write rate; ↓ read, ↑ write) ----
-              Column {
-                width: 76
-                spacing: Style.space(8)
-                Column {
-                  width: parent.width
-                  spacing: Style.space(4)
-                  // Blank strip reserved at the top so these rows stay aligned
-                  // with the scrollable columns, whose mini scrollbar sits over
-                  // an identical reserved strip.
-                  Item {
-                    width: 1
-                    height: 5
-                  }
-                  Repeater {
-                    model: root.procRows
-                    delegate: Text {
-                      textFormat: Text.PlainText
-                      width: parent.width
-                      height: Style.space(16)
-                      horizontalAlignment: Text.AlignRight
-                      text: ((modelData.read_bps || 0) + (modelData.write_bps || 0)) === 0
-                            ? "—"
-                            : "↓" + root.fmtRate(modelData.read_bps || 0)
-                              + " ↑" + root.fmtRate(modelData.write_bps || 0)
-                      color: Commons.Color.foreground
-                      font.family: root.bar.fontFamily
-                      font.pixelSize: Style.font.bodySmall
-                    }
-                  }
-                }
-              }
-
-              }
-
-            // Selection band behind the active row. The table is
-            // column-based, so one full-width band beats eight per-cell
-            // backgrounds; the geometry is exact by construction (header
-            // height + 8px gap, then 16px rows at 6px pitch). Sibling of the
-            // table Row inside the Flickable — anchored children break a Row's
-            // layout ("Row will not function"), which blanked the whole table.
-            Rectangle {
-              id: procSelHi
-              z: -1
-              anchors.left: procTable.left
-              anchors.right: procTable.right
-              height: Style.space(16)
-              visible: root.procSelected >= 0 && root.procRows.length > 0
-              // Offset by the reserved top strip (5px spacer + row spacing) so
-              // the band lines up with the rows, which start below the strip.
-              y: procTable.y + 5 + Style.space(4)
-                 + root.procSelected * (Style.space(16) + Style.space(4))
-              radius: 3
-              color: "#2e7aa2f7"
-            }
-
-            // Right-click a row for the kill menu. Covers only the row area:
-            // the header row above keeps its own sort-click MouseAreas —
-            // a MouseArea over them swallows the clicks, and setting
-            // accepted=false does not forward the press in Qt 6. Left-button
-            // presses on rows are still passed through for column flicks.
-            MouseArea {
-              id: procMouse
-              anchors.left: procTable.left
-              anchors.right: procTable.right
-              y: procTable.y
-              height: Math.max(0, procTable.height)
-              z: 1
-              // A plain MouseArea does not accept the right button by
-              // default; without this the press falls through to the card's
-              // click-swallower and dies silently.
-              acceptedButtons: Qt.LeftButton | Qt.RightButton
-              onPressed: {
-                var pitch = Style.space(16) + Style.space(6)
-                var i = Math.floor(mouse.y / pitch)
-                var hit = i >= 0 && i < root.procRows.length
-                if (hit) {
-                  root.procSelected = i
-                  root.procSelectedPid = root.procRows[i].pid
-                }
-                if (mouse.button === Qt.RightButton) {
-                  if (hit) {
-                    // Parent the menu to procMouse so it pops up inside the
-                    // card's window (it is declared at root level, in the bar's
-                    // window, which renders *under* the card overlay).
-                    procMenu.popup(procMouse, mouse.x, mouse.y + 4)
-                  }
-                } else {
-                  // Row already selected above; let the press continue so the
-                  // list can still be drag-scrolled.
-                  mouse.accepted = false
-                }
-              }
-            }
-            }
-          }
+          // Extracted to ProcTable.qml (host = this root); the kill menu and
+          // the filter field travel with it.
+          ProcTable {
+            id: procTableSec
+            host: root
           }
 
           // ---------- CASE (build diagram) ----------
@@ -4155,8 +4219,8 @@ Panel {
                             textFormat: Text.PlainText
                             anchors.verticalCenter: parent.verticalCenter
                             // Zero-pad single-digit percentages so the temp after it lines up across cards.
-                            text: (Math.round(root.targetFrac(usedTarget) * 100) < 10 ? "0" : "") + Math.round(root.targetFrac(usedTarget) * 100) + "%"
-                            color: root.levelColor(root.targetFrac(usedTarget))
+                            text: root.usedChip(usedTarget)
+                            color: root.diskStatColor(usedTarget)
                             font.family: root.bar.fontFamily
                             font.pixelSize: Style.font.body
                           }
@@ -4164,8 +4228,13 @@ Panel {
                             textFormat: Text.PlainText
                             anchors.verticalCenter: parent.verticalCenter
                             visible: live && live.temp_c !== null
-                            text: " · " + live.temp_c + "°C"
-                            color: Commons.Color.foreground
+                            // R2-13: guard the bindings too — visible: doesn't
+                            // stop them evaluating, and a vanished mount makes
+                            // `live` null mid-sample (TypeError per disk).
+                            text: (live && live.temp_c !== null) ? " - " + live.temp_c + "°C" : ""
+                            // No sensor key of its own, so no Ranges-tab entry:
+                            // fade over the default 0-100 temp scale.
+                            color: live ? root.fadeColor(Commons.Color.foreground, live.temp_c, { min: 0, max: 100 }) : Commons.Color.foreground
                             font.family: root.bar.fontFamily
                             font.pixelSize: Style.font.body
                           }
@@ -4180,7 +4249,7 @@ Panel {
                             anchors.verticalCenter: parent.verticalCenter
                             width: diskUsedMeasure.implicitWidth
                             text: root.targetField(usedTarget, "used_amt")
-                            color: root.levelColor(root.targetFrac(usedTarget))
+                            color: root.diskStatColor(usedTarget)
                             font.family: root.bar.fontFamily
                             font.pixelSize: Style.font.bodySmall
                           }
@@ -4263,17 +4332,20 @@ Panel {
                         width: Math.max(0, parent.width - diskIoTexts.implicitWidth - Style.space(8))
                         height: diskIoTexts.height
                         renderStrategy: Canvas.Cooperative
-                        property var pts: root.windowTargetVisible(readTarget)
-                          ? (root.hist[root.boundKey(readTarget)] || [])
-                          : (root.windowTargetVisible(writeTarget) ? (root.hist[root.boundKey(writeTarget)] || []) : [])
+                        // The visible series' key drives pts, range, colour and overlay together:
+                        // hiding Read must not leave Write plotted with Read's scale/colour.
+                        property string activeKey: root.windowTargetVisible(readTarget)
+                          ? root.boundKey(readTarget) : root.boundKey(writeTarget)
+                        property var pts: root.hist[root.activeKey] || []
                         property var negPts: (root.windowTargetVisible(readTarget) && root.windowTargetVisible(writeTarget))
                           ? (root.hist[root.boundKey(writeTarget)] || []) : []
                         property real maxValue: 0
-                        property color lineColor: root.palDiskRead
+                        property color lineColor: root.windowTargetVisible(readTarget) ? root.palDiskRead : root.palDiskWrite
                         property color negLineColor: root.palDiskWrite
                         onPtsChanged: requestPaint()
                         onNegPtsChanged: requestPaint()
-                        onPaint: root.paintGraph(gDiskIo, root.boundKey(readTarget), root.boundKey(writeTarget))
+                        onActiveKeyChanged: requestPaint()
+                        onPaint: root.paintGraph(gDiskIo, root.activeKey, root.boundKey(writeTarget))
                       }
                     }
                   }
@@ -4335,17 +4407,26 @@ Panel {
               spacing: Style.space(8)
               Text {
                 id: wifiEssid
-                textFormat: Text.PlainText
-                // "ESSID · <temp°C> · <ip>" on one line; the temperature
-                // segment follows the wifi-temp target like every other value.
-                text: (root.metrics && root.metrics.wifi)
-                    ? ((root.metrics.wifi.essid || "—")
-                       + (root.windowTargetVisible("wifi-temp")
-                          && root.targetText("wifi-temp") !== ""
-                          && root.targetText("wifi-temp") !== "—"
-                          ? " · " + root.targetText("wifi-temp") : "")
-                       + (root.metrics.wifi.ip ? " · " + root.metrics.wifi.ip : ""))
-                    : "—"
+                // "ESSID - <temp°C> - IP" on one line; each segment follows
+                // its Window-tab tickbox (wifi-temp for the temperature).
+                // The temp takes its gradual range colour like every other
+                // readout, so it fades toward hot as it nears the range top.
+                textFormat: Text.RichText
+                text: {
+                  if (!(root.metrics && root.metrics.wifi)) return "—"
+                  var segs = []
+                  if (root.windowTargetVisible("wifi-essid"))
+                    segs.push(root.escXml(root.infoName("wifi-essid", root.metrics.wifi.essid || "—")))
+                  var t = root.targetText("wifi-temp")
+                  if (root.windowTargetVisible("wifi-temp") && t !== "" && t !== "—")
+                    segs.push('<font color="' + root.statColor("wifi-temp", root.palAqTemp)
+                              + '">' + root.escXml(t) + '</font>')
+                  if (root.windowTargetVisible("wifi-ip") && root.metrics.wifi.ip)
+                    segs.push(root.escXml(root.infoName("wifi-ip", root.metrics.wifi.ip)))
+                  return segs.join(" - ")
+                }
+                // Hide when every segment is off; the no-wifi "—" stays.
+                visible: text !== ""
                 color: Commons.Color.foreground
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.body
@@ -4401,17 +4482,18 @@ Panel {
                 height: parent.height
                 anchors.verticalCenter: parent.verticalCenter
                 renderStrategy: Canvas.Cooperative
-                property var pts: root.windowTargetVisible("wifi-down")
-                  ? (root.hist[root.boundKey("wifi-down")] || [])
-                  : (root.windowTargetVisible("wifi-up") ? (root.hist[root.boundKey("wifi-up")] || []) : [])
+                property string activeKey: root.windowTargetVisible("wifi-down")
+                  ? root.boundKey("wifi-down") : root.boundKey("wifi-up")
+                property var pts: root.hist[root.activeKey] || []
                 property var negPts: (root.windowTargetVisible("wifi-down") && root.windowTargetVisible("wifi-up"))
                   ? (root.hist[root.boundKey("wifi-up")] || []) : []
                 property real maxValue: 0
-                property color lineColor: root.palWifiDown
+                property color lineColor: root.windowTargetVisible("wifi-down") ? root.palWifiDown : root.palWifiUp
                 property color negLineColor: root.palWifiUp
                 onPtsChanged: requestPaint()
                 onNegPtsChanged: requestPaint()
-                onPaint: root.paintGraph(gWifiIo, root.boundKey("wifi-down"), root.boundKey("wifi-up"))
+                onActiveKeyChanged: requestPaint()
+                onPaint: root.paintGraph(gWifiIo, root.activeKey, root.boundKey("wifi-up"))
               }
               // Stats as two side-by-side stacks (download | upload), so the
               // block is only three lines tall and the graph can shrink.
@@ -4425,10 +4507,15 @@ Panel {
                   spacing: 4
                   Text {
                     id: wifiDown
-                    textFormat: Text.PlainText
+                    textFormat: Text.RichText
                     visible: root.windowTargetVisible("wifi-down")
-                    text: "↓ " + root.targetText("wifi-down")
-                    color: root.palWifiDown
+                    // Arrow stays the theme foreground; only the moving rate
+                    // takes the gradual range colour.
+                    text: '<font color="' + root.hexColor(Commons.Color.foreground)
+                          + '">↓ </font><font color="'
+                          + root.statColor("wifi-down", root.palWifiDown) + '">'
+                          + root.escXml(root.targetText("wifi-down")) + '</font>'
+                    color: root.statColor("wifi-down", root.palWifiDown)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
@@ -4455,10 +4542,15 @@ Panel {
                   // same horizontal line as the AI section's data rows.
                   spacing: 4
                   Text {
-                    textFormat: Text.PlainText
+                    textFormat: Text.RichText
                     visible: root.windowTargetVisible("wifi-up")
-                    text: "↑ " + root.targetText("wifi-up")
-                    color: root.palWifiUp
+                    // Arrow stays the theme foreground; only the moving rate
+                    // takes the gradual range colour.
+                    text: '<font color="' + root.hexColor(Commons.Color.foreground)
+                          + '">↑ </font><font color="'
+                          + root.statColor("wifi-up", root.palWifiUp) + '">'
+                          + root.escXml(root.targetText("wifi-up")) + '</font>'
+                    color: root.statColor("wifi-up", root.palWifiUp)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
@@ -4839,7 +4931,7 @@ Panel {
                     elide: Text.ElideRight
                     width: parent.width - aiBuildLabel.implicitWidth - Style.space(8)
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.aiInfo && (root.aiInfo.build || root.aiInfo.quant) ? [root.aiInfo.build, root.aiInfo.quant].filter(s => s).join(" · ") : "—"
+                    text: root.aiInfo && (root.aiInfo.build || root.aiInfo.quant) ? [root.aiInfo.build, root.aiInfo.quant].filter(s => s).join(" - ") : "—"
                     color: Commons.Color.foreground
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
@@ -4862,7 +4954,7 @@ Panel {
                     elide: Text.ElideRight
                     width: parent.width - aiDriverLabel.implicitWidth - Style.space(8)
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.aiInfo && root.aiInfo.driver ? root.aiInfo.driver + (root.aiInfo.spec ? " · " + root.aiInfo.spec + " spec" : "") : "—"
+                    text: root.aiInfo && root.aiInfo.driver ? root.aiInfo.driver + (root.aiInfo.spec ? " - " + root.aiInfo.spec + " spec" : "") : "—"
                     color: Commons.Color.foreground
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
@@ -4884,5 +4976,15 @@ Panel {
     id: settingsPopup
     host: root
     anchorItem: settingsAnchor
+  }
+
+  // CODE-REVIEW #17: repaint every graph canvas when a setting (range/colour/
+  // redline/rebinding/visibility) changes. Reassigning hist to a fresh object
+  // re-evaluates every `pts: root.hist[...]` binding, so onPtsChanged fires and
+  // each canvas calls requestPaint() — the same repaint path a new sample takes.
+  onPaintRevisionChanged: {
+    var h = {}
+    for (var k in hist) h[k] = hist[k].slice()
+    hist = h
   }
 }
