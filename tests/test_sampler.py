@@ -59,6 +59,29 @@ def test_sample_shape():
         assert "pid" in p and "name" in p
 
 
+def test_sample_types():
+    # Types the QML side relies on (values stay hardware-loose).
+    r = run([], timeout=120)
+    assert r.returncode == 0, r.stderr[-500:]
+    doc = json.loads(r.stdout)
+    num = (int, float)
+    for k in ("usage_pct", "temp_c", "power_w", "freq_ghz"):
+        assert k in doc["cpu"], "cpu missing " + k
+        v = doc["cpu"][k]
+        assert v is None or isinstance(v, num), "cpu.%s: %r" % (k, v)
+    assert isinstance(doc["ram"]["total_gib"], num)
+    assert isinstance(doc["uptime"], str)
+    for s in doc["sensors"]:
+        for k in ("key", "name", "short", "category", "kind",
+                  "display", "text"):
+            assert isinstance(s[k], str), "sensor %s not str: %r" % (k, s[k])
+        assert s["value"] is None or isinstance(s["value"], num)
+    for p in doc["procs"]:
+        assert isinstance(p["pid"], int) and isinstance(p["name"], str)
+    for d in doc["disks"]:
+        assert isinstance(d["mount"], str) and isinstance(d["used_frac"], num)
+
+
 def test_sample_second_tick():
     # Delta-based fields (per-proc CPU%) need two samples; just prove the
     # second run also produces a valid document.

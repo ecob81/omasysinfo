@@ -739,7 +739,7 @@ Panel {
   // section that is never renamed keeps its built-in title.
   readonly property var sectionNames: objectFrom(setting("windowSectionNames", ({})))
   // Built-in display titles; most are just the section name itself.
-  readonly property var defaultSectionTitles: ({ "Disks": "DISKS", "Extra Sensors": "EXTRA SENSORS", "RAM": "SYSTEM MEMORY", "WiFi": "WIFI", "AI": "LOCAL AI" })
+  readonly property var defaultSectionTitles: ({ "Disks": "DISKS", "Extra Sensors": "EXTRA SENSORS", "RAM": "SYSTEM MEMORY", "WiFi": "WIFI" })
   // Built-in default title with no override applied — AI tracks the agent
   // mode. setSectionName compares against this, not sectionTitle(): the
   // latter returns the stored override, so blurring an unchanged renamed

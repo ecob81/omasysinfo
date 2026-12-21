@@ -1349,20 +1349,22 @@ CHIP_CATEGORY = {
     "it8792": "Motherboard", "it87": "Motherboard", "nct6798": "Motherboard",
 }
 
-# Hardware channels whose purpose is known; name, short label and category.
+# Hardware channels whose purpose is known; name and short label. The
+# category comes from CHIP_CATEGORY (keyed on the bare chip), so there is
+# one source of truth for it.
 HWMON_OVERRIDES = {
-    ("k10temp", "temp1"): ("CPU temp °C", "CPUTemp", "CPU"),
-    ("amdgpu", "temp1"): ("amdgpu edge °C", "GPUedge", "GPU"),
-    ("amdgpu", "temp2"): ("GPU temp °C", "GPUTemp", "GPU"),
-    ("amdgpu", "temp3"): ("amdgpu mem °C", "GPUmem", "GPU"),
-    ("aquaero", "temp1"): ("Temp 1 °C", "Temp1", "Extra Sensors"),
-    ("aquaero", "temp2"): ("Temp 2 °C", "Temp2", "Extra Sensors"),
-    ("aquaero", "temp3"): ("Temp 3 °C", "Temp3", "Extra Sensors"),
-    ("aquaero", "temp4"): ("Temp 4 °C", "Temp4", "Extra Sensors"),
-    ("aquaero", "fan1"): ("Fan 1 RPM", "Fan1", "Extra Sensors"),
-    ("aquaero", "fan2"): ("Fan 2 RPM", "Fan2", "Extra Sensors"),
-    ("aquaero", "fan3"): ("Fan 3 RPM", "Fan3", "Extra Sensors"),
-    ("aquaero", "fan4"): ("Fan 4 RPM", "Fan4", "Extra Sensors"),
+    ("k10temp", "temp1"): ("CPU temp °C", "CPUTemp"),
+    ("amdgpu", "temp1"): ("amdgpu edge °C", "GPUedge"),
+    ("amdgpu", "temp2"): ("GPU temp °C", "GPUTemp"),
+    ("amdgpu", "temp3"): ("amdgpu mem °C", "GPUmem"),
+    ("aquaero", "temp1"): ("Temp 1 °C", "Temp1"),
+    ("aquaero", "temp2"): ("Temp 2 °C", "Temp2"),
+    ("aquaero", "temp3"): ("Temp 3 °C", "Temp3"),
+    ("aquaero", "temp4"): ("Temp 4 °C", "Temp4"),
+    ("aquaero", "fan1"): ("Fan 1 RPM", "Fan1"),
+    ("aquaero", "fan2"): ("Fan 2 RPM", "Fan2"),
+    ("aquaero", "fan3"): ("Fan 3 RPM", "Fan3"),
+    ("aquaero", "fan4"): ("Fan 4 RPM", "Fan4"),
 }
 
 
@@ -1402,7 +1404,8 @@ def hwmon_sensors():
             # in every picker instead of sharing one "chip temp1" identity.
             override = HWMON_OVERRIDES.get((chip_key, base))
             if override:
-                name, short, category = override
+                name, short = override
+                category = CHIP_CATEGORY.get(chip, "Extra Sensors")
             else:
                 desc = label or base
                 name = f"{chip_key} {desc}"

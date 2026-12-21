@@ -12,5 +12,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Run sampler tests
-        run: python3 tests/test_sampler.py
+      - name: Run tests
+        run: |
+          python3 tests/test_sampler.py
+          python3 tests/test_static.py
