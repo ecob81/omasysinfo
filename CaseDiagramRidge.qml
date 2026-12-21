@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
-import "DiagramHelpers.js" as H
+import "DiagramHelpers.js" as DH
 
 // Fractal Ridge variant of CaseDiagram.qml — same schematic style, palette and
 // live-binding plumbing, drawn for the Ridge's sandwich layout:
@@ -76,13 +76,13 @@ Item {
     var v = sensorVal(target)
     return v !== null && v !== undefined ? v : fallback
   }
-  function selSensor(target) { return H.selSensor(host, target) }
-  function selVal(target) { return H.selVal(host, target) }
+  function selSensor(target) { return DH.selSensor(host, target) }
+  function selVal(target) { return DH.selVal(host, target) }
 
-  function dieColor(t) { return H.dieColor(t) }
+  function dieColor(t) { return DH.dieColor(t) }
 
   function rangeStyle(target, value, baseColor, fallbackColor, defLo, defHi) {
-    return H.rangeStyle(host, target, value, baseColor, fallbackColor, defLo, defHi)
+    return DH.rangeStyle(host, target, value, baseColor, fallbackColor, defLo, defHi)
   }
 
   // Fan channels. The two GPU fans are SEPARATE channels — each has its own
@@ -97,7 +97,7 @@ Item {
   readonly property real fanRpmCpuFan: selVal("cpu-fan") || 0
 
   function rangeSpin(target, value, defLo, defHi, minSpin, maxSpin) {
-    return H.rangeSpin(host, target, value, defLo, defHi, minSpin, maxSpin)
+    return DH.rangeSpin(host, target, value, defLo, defHi, minSpin, maxSpin)
   }
 
   // Advance the blades on a fixed cadence. Runs only while the CASE tab is
@@ -250,15 +250,15 @@ Item {
       }
 
       // ---- helpers (shared bodies in DiagramHelpers.js) -------------------
-      function roundRect(x, y, w, h, r) { H.roundRect(ctx, x, y, w, h, r) }
-      function fillStroke(fill, line, lw) { H.fillStroke(ctx, fill, line, lw) }
-      function label(text, x, y, color, align) { H.label(diagram, ctx, text, x, y, color, align) }
-      function fmtT(v) { return H.fmtT(v) }
-      function tempTextCentred(text, cx, y, color) { return H.tempTextCentred(ctx, text, cx, y, color) }
+      function roundRect(x, y, w, h, r) { DH.roundRect(ctx, x, y, w, h, r) }
+      function fillStroke(fill, line, lw) { DH.fillStroke(ctx, fill, line, lw) }
+      function label(text, x, y, color, align) { DH.label(diagram, ctx, text, x, y, color, align) }
+      function fmtT(v) { return DH.fmtT(v) }
+      function tempTextCentred(text, cx, y, color) { return DH.tempTextCentred(ctx, text, cx, y, color) }
       function thermometer(cx, topY, h, value, color, tMin, tMax) {
-        return H.thermometer(diagram, L, ctx, cx, topY, h, value, color, tMin, tMax)
+        return DH.thermometer(diagram, L, ctx, cx, topY, h, value, color, tMin, tMax)
       }
-      function fan(cx, cy, r, angle, bladeColor) { return H.fan(diagram, ctx, cx, cy, r, angle, bladeColor) }
+      function fan(cx, cy, r, angle, bladeColor) { return DH.fan(diagram, ctx, cx, cy, r, angle, bladeColor) }
       // Front side-panel line: solid, 3px inside the case's right edge, same
       // style as CaseDiagram.qml's glass edge.
       function paintFrontLine() {

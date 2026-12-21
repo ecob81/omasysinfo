@@ -1,7 +1,7 @@
 import QtQuick
 import qs.Commons
 import qs.Commons as Commons
-import "DiagramHelpers.js" as H
+import "DiagramHelpers.js" as DH
 
 // Case diagram — schematic of the build inside the Montech KING 95 PRO
 // (side cutaway: front of the case on the right, where the pumps live).
@@ -76,8 +76,8 @@ Item {
     var v = aqVal(target)
     return v !== null && v !== undefined ? v : fallback
   }
-  function selSensor(target) { return H.selSensor(host, target) }
-  function selVal(target) { return H.selVal(host, target) }
+  function selSensor(target) { return DH.selSensor(host, target) }
+  function selVal(target) { return DH.selVal(host, target) }
 
   // Coolant heat → colour. The fluid is what the radiators cool, so its
   // temperature is the rad reading. Scales across [lo, hi] °C (default the
@@ -95,10 +95,10 @@ Item {
     return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)
   }
 
-  function dieColor(t) { return H.dieColor(t) }
+  function dieColor(t) { return DH.dieColor(t) }
 
   function rangeStyle(target, value, baseColor, fallbackColor, defLo, defHi) {
-    return H.rangeStyle(host, target, value, baseColor, fallbackColor, defLo, defHi)
+    return DH.rangeStyle(host, target, value, baseColor, fallbackColor, defLo, defHi)
   }
 
   // Fan groups follow the panel's labels: the bottom (CPU-rad) fans are the
@@ -112,7 +112,7 @@ Item {
   readonly property real pumpRpmGpu: selVal("aq-fan-4") || 0
 
   function rangeSpin(target, value, defLo, defHi, minSpin, maxSpin) {
-    return H.rangeSpin(host, target, value, defLo, defHi, minSpin, maxSpin)
+    return DH.rangeSpin(host, target, value, defLo, defHi, minSpin, maxSpin)
   }
 
   // Advance the blades and impellers on a fixed cadence. Each spinner's step
@@ -327,10 +327,10 @@ Item {
       }
 
       // ---- helpers (shared bodies in DiagramHelpers.js) -------------------
-      function roundRect(x, y, w, h, r) { H.roundRect(ctx, x, y, w, h, r) }
-      function fillStroke(fill, line, lw) { H.fillStroke(ctx, fill, line, lw) }
-      function label(text, x, y, color, align) { H.label(diagram, ctx, text, x, y, color, align) }
-      function fmtT(v) { return H.fmtT(v) }
+      function roundRect(x, y, w, h, r) { DH.roundRect(ctx, x, y, w, h, r) }
+      function fillStroke(fill, line, lw) { DH.fillStroke(ctx, fill, line, lw) }
+      function label(text, x, y, color, align) { DH.label(diagram, ctx, text, x, y, color, align) }
+      function fmtT(v) { return DH.fmtT(v) }
       function tempText(text, x, y, color) {
         ctx.fillStyle = color
         ctx.font = "12px monospace"
@@ -347,11 +347,11 @@ Item {
         ctx.textBaseline = "middle"
         ctx.fillText(text, x, y)
       }
-      function tempTextCentred(text, cx, y, color) { return H.tempTextCentred(ctx, text, cx, y, color) }
+      function tempTextCentred(text, cx, y, color) { return DH.tempTextCentred(ctx, text, cx, y, color) }
       function thermometer(cx, topY, h, value, color, tMin, tMax) {
-        return H.thermometer(diagram, L, ctx, cx, topY, h, value, color, tMin, tMax)
+        return DH.thermometer(diagram, L, ctx, cx, topY, h, value, color, tMin, tMax)
       }
-      function fan(cx, cy, r, angle, bladeColor) { return H.fan(diagram, ctx, cx, cy, r, angle, bladeColor) }
+      function fan(cx, cy, r, angle, bladeColor) { return DH.fan(diagram, ctx, cx, cy, r, angle, bladeColor) }
       // Stroke a polyline through a point list.
       function strokePath(pts) {
         ctx.beginPath()
