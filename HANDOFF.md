@@ -3001,3 +3001,28 @@ Direct hwmon reads remain degraded ~250–420 ms — the post-reboot checklist
 above is still the verification path. Optional manual exercises left open:
 R5-6 single toast at alertTempPct 100, R5-7 fan clamp typo, R5-1 row
 persistence, R6-2/R6-4 failing-sampler exercises, R7-2/R7-3 visual checks.
+
+## Post-reboot verification results — 2026-12-21 ~13:55 GMT
+
+Rebooted (uptime confirmed fresh boot). Checklist outcome:
+
+1. ✅ aquaero hwmon present — hwmon10, same index as before.
+2. ✅ dmesg clean — only probe/enumeration messages (usb 8-8 full-speed,
+   aquacomputer_d5next loaded, taint warning normal for out-of-tree).
+3. ⚠️ Loop runs (pid stable, no watchdog restarts — the 18 log matches for
+   'stalled' were QML source literals in intercept dumps, not events) but
+   cadence is ~2-6 s/tick, not ~1 s.
+4. ❌ Read latency STILL degraded: aquaero attrs 0.25-1.0 s each (repeat
+   reads, no caching); it8792 fans read in 1 ms — slowness is aquaero-specific.
+5. Dashboard: pending user visual check.
+
+**Conclusion: the host reboot did NOT fix the slow reads.** Likely cause:
+the Aquaero 6 is powered from the PSU (SATA/molex); USB is data-only, so a
+host reboot never power-cycles the device — the degraded HID-response state
+lives in the device firmware (the earlier host-side USB reset fixed
+enumeration but not speed). **Next step: power-cycle the Aquaero — shut
+ down, switch off the PSU / unplug, wait ~30 s, power on — then re-measure
+`time cat /sys/class/hwmon/hwmon10/fan2_max` (want ~0-30 ms).**
+
+Interim status is usable: samples flow every 2-6 s, no stall overlay, no
+watchdog fires (ticks under the 15 s floor).
