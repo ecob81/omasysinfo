@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "omasysinfo",
   "name": "Omasysinfo",
-  "version": "1.4.0-alpha.3",
+  "version": "1.4.0-alpha.4",
   "author": "ecob",
   "description": "Full system monitor for the bar: CPU, RAM, GPU, VRAM, disks, fan controller temps and fans, WiFi \u2014 a dashboard with live graphs. Bar shows a plain icon or any sensor's live value.",
   "kinds": [
@@ -26,6 +26,7 @@
       "aiAgent": "",
       "ramSidePsi": false,
       "showCaseDiagram": false,
+      "caseDiagramLayout": "king95",
       "preferCloudAI": false,
       "alertDiskPct": 90,
       "alertRamPct": 95,
@@ -160,6 +161,14 @@
         "label": "Show case diagram tab",
         "defaultValue": false,
         "description": "Adds a CASE tab to the main window with a diagram of the build. Edit via the Window settings tab."
+      },
+      {
+        "key": "caseDiagramLayout",
+        "type": "enum",
+        "label": "Case diagram layout",
+        "options": ["king95", "ridge"],
+        "defaultValue": "king95",
+        "description": "Which build the CASE tab draws: the water-cooled Montech KING 95 PRO or the air-cooled Fractal Ridge (GPU on a top riser, two separately controlled GPU fans). Edit via the Case tab in the settings popup."
       },
       {
         "key": "mainTab",

@@ -72,6 +72,10 @@ Panel {
   // CASE tab: schematic of the build (CaseDiagram.qml). Off by default;
   // the tab row only grows the third entry while it is on.
   readonly property bool showCaseDiagram: setting("showCaseDiagram", false)
+  // CASE tab layout: "king95" (Montech KING 95 PRO, water-cooled — the
+  // original) or "ridge" (Fractal Ridge, air-cooled, GPU on a top riser with
+  // two separately controlled GPU fans). Selected in the settings Case tab.
+  readonly property string caseDiagramLayout: setting("caseDiagramLayout", "king95")
   readonly property int mainTab: {
     var stored = Math.max(0, setting("mainTab", 0))
     if (root.showCaseDiagram)
@@ -3976,10 +3980,27 @@ Panel {
                   color: root.palRule
                 }
               }
-              CaseDiagram {
-                id: caseDiagram
+              // Layout switch (settings Case tab): king95 = the original
+              // water-cooled schematic, ridge = the Fractal Ridge air-cooled
+              // variant. Both take the same host binding.
+              Loader {
                 width: parent.width
-                host: root
+                sourceComponent: root.caseDiagramLayout === "ridge"
+                                 ? caseDiagramRidgeComp : caseDiagramKingComp
+              }
+              Component {
+                id: caseDiagramKingComp
+                CaseDiagram {
+                  width: parent.width
+                  host: root
+                }
+              }
+              Component {
+                id: caseDiagramRidgeComp
+                CaseDiagramRidge {
+                  width: parent.width
+                  host: root
+                }
               }
             }
           }

@@ -28,7 +28,8 @@ KeyboardPanel {
       { id: "sensors", label: "Sensors" },
       { id: "window", label: "Window" },
       { id: "bar", label: "Bar" },
-      { id: "ranges", label: "Ranges" }
+      { id: "ranges", label: "Ranges" },
+      { id: "case", label: "Case" }
     ]
     property int settingsTabIndex: 0
 
@@ -1438,6 +1439,87 @@ KeyboardPanel {
                     }
                   }
                 }
+              }
+            }
+          }
+
+          // ---------- Tab 5: case diagram layout ----------
+          Column {
+            width: parent.width
+            spacing: Style.space(6)
+            visible: settingsPanel.settingsTabIndex === 4
+
+            Text {
+              width: parent.width
+              topPadding: Style.space(10)
+              wrapMode: Text.WordWrap
+              textFormat: Text.PlainText
+              text: "Which build the CASE tab draws. Both layouts follow your bindings and Ranges-tab colours; the Ridge layout's two GPU fans are separate channels (gpu-fan-1 / gpu-fan-2)."
+              color: Commons.Color.muted
+              font.family: host.bar.fontFamily
+              font.pixelSize: Style.font.bodySmall
+            }
+            Text {
+              width: parent.width
+              visible: !host.showCaseDiagram
+              wrapMode: Text.WordWrap
+              textFormat: Text.PlainText
+              text: "The CASE tab is hidden — enable \"Show case diagram tab (CASE)\" in the Window tab."
+              color: Commons.Color.accent
+              font.family: host.bar.fontFamily
+              font.pixelSize: Style.font.bodySmall
+            }
+
+            Row {
+              width: parent.width
+              spacing: Style.space(8)
+              Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Style.space(14)
+                height: Style.space(14)
+                radius: Style.space(3)
+                color: host.caseDiagramLayout === "king95" ? Commons.Color.accent : "transparent"
+                border.width: 1.5
+                border.color: host.caseDiagramLayout === "king95" ? Commons.Color.accent : Commons.Color.muted
+                MouseArea {
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: host.persistSettings({ caseDiagramLayout: "king95" })
+                }
+              }
+              Text {
+                textFormat: Text.PlainText
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Montech KING 95 PRO (water-cooled)"
+                color: Commons.Color.foreground
+                font.family: host.bar.fontFamily
+                font.pixelSize: Style.font.body
+              }
+            }
+            Row {
+              width: parent.width
+              spacing: Style.space(8)
+              Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Style.space(14)
+                height: Style.space(14)
+                radius: Style.space(3)
+                color: host.caseDiagramLayout === "ridge" ? Commons.Color.accent : "transparent"
+                border.width: 1.5
+                border.color: host.caseDiagramLayout === "ridge" ? Commons.Color.accent : Commons.Color.muted
+                MouseArea {
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: host.persistSettings({ caseDiagramLayout: "ridge" })
+                }
+              }
+              Text {
+                textFormat: Text.PlainText
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Fractal Ridge (air-cooled, GPU on top riser)"
+                color: Commons.Color.foreground
+                font.family: host.bar.fontFamily
+                font.pixelSize: Style.font.body
               }
             }
           }
