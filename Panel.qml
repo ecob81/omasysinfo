@@ -260,10 +260,26 @@ Panel {
       if (root.sensorEnabled(list[i].key)) out.push(list[i])
     return out
   }
+  // Dropdown label for a sensor: the Window-tab name of the target it feeds
+  // (so "Temp 1" reads as the user's "CPUrad"), else the Bar-tab rename, else
+  // the raw catalogue name.
+  function sensorOptionLabel(key) {
+    var ts = root.windowTargets
+    for (var i = 0; i < ts.length; i++) {
+      var id = ts[i].id
+      var k = root.windowBindings[id]
+      if (!k) k = root.defaultKeyFor(id)
+      if (k === key && root.windowNames[id]) return root.windowNames[id]
+    }
+    var bn = root.barNames[key]
+    if (bn !== undefined) return bn
+    var s = root.sensorByKey(key)
+    return s ? s.name : key
+  }
   readonly property var enabledSensorOptions: {
     var out = []
     for (var i = 0; i < root.enabledSensors.length; i++)
-      out.push({ value: root.enabledSensors[i].key, label: root.enabledSensors[i].name })
+      out.push({ value: root.enabledSensors[i].key, label: root.sensorOptionLabel(root.enabledSensors[i].key) })
     return out
   }
 
