@@ -1567,11 +1567,9 @@ KeyboardPanel {
                   width: Style.space(170)
                   anchors.verticalCenter: parent.verticalCenter
                   textFormat: Text.PlainText
-                  // Name the row like the diagram names its readouts: the
-                  // user's Window-tab name when set, else the diagram's role
-                  // label — never the bound sensor's catalog name.
-                  text: host.targetName(modelData.target)
-                        || modelData.label
+                  // Hard-coded role label from caseSensorRows — the left
+                  // column never derives names from bindings or renames.
+                  text: modelData.label
                   color: Commons.Color.foreground
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.body
