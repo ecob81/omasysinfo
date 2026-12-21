@@ -53,7 +53,7 @@ this if Panel/SettingsPopup churn continues; otherwise skip.
   draw, health) as flat-catalogue sensors, following the existing
   `sensor()` pattern. Note: new sensors are a feature — confirm first.
 
-### A5. ⬜ Tests & CI
+### A5. ✅ Tests & CI
 Existing: `tests/test_sampler.py` (3/3, black-box CLI). Worth adding:
 - Manifest schema-consistency check: every `setting("key")` read in QML
   exists in `manifest.json` `barWidget.schema`, and vice versa (only
@@ -63,6 +63,10 @@ Existing: `tests/test_sampler.py` (3/3, black-box CLI). Worth adding:
 Deliberately rejected (do not re-open): mock-based tests for the old
 crash-hardening items and any loop-mode test (flaky vs live Aquaero I2C) —
 see HANDOFF Round 5.
+**Done 2026-12-21:** `tests/test_static.py` (schema consistency both
+directions + qmllint gate; qmllint reports everything — even syntax
+errors — as warnings with exit 0, so the gate counts `[syntax]` lines),
+`test_sample_types` in test_sampler.py (4/4), ci.yml runs both files.
 
 ### A6. ⬜ README portability section
 Document the machine assumptions: AMD-first defaults (k10temp/amdgpu),
@@ -85,20 +89,24 @@ process-list pause-on-hover; Icon-mode tooltip summary.
 Ordered smallest/safest first. B1–B4 are quick; B5–B8 are each their own
 session with a backup and a visual pass.
 
-### B1. ⬜ Remove dead settings entries
+### B1. ✅ Remove dead settings entries
 `defaultSectionTitles["AI"]` (Panel.qml) is shadowed by the dynamic
 `defaultSectionTitle("AI")` branch — delete the entry. Sweep for other
 dead literals after the naming rework.
 **Verify:** all section titles render exactly as before (open the
 dashboard; check AI in both agent and local modes).
+**Done 2026-12-21:** entry removed, sweep found no other dead literals;
+visual pass pending.
 
-### B2. ⬜ Python: single source of truth for hwmon categories
+### B2. ✅ Python: single source of truth for hwmon categories
 `HWMON_OVERRIDES` triples repeat the category that `CHIP_CATEGORY` already
 gives. Make the override tuple (name, short) and take category from
 `CHIP_CATEGORY.get(chip_key-base-chip, …)`. Careful: overrides key on
 `(chip_key, base)` since R8-4's suffix fix — keep that keying.
 **Verify:** live sampler output identical (diff sensors before/after —
 keys, names, short, category all unchanged; 121 sensors today).
+**Done 2026-12-21:** tuples now `(name, short)`, category from
+`CHIP_CATEGORY`; 120/120 sensors identical identity before/after.
 
 ### B3. 🔶 Replace `balanceGroups`' exhaustive bitmask search with its own greedy branch
 `Panel.qml` enumerates 2^n subsets (≤65,536 × n) to balance two settings

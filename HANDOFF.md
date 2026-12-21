@@ -3165,3 +3165,46 @@ desktop went black. Restored by launching the shell directly (pid logged,
 IPC ping OK). Follow-up for a convenient moment: one proper
 `omarchy-restart-shell` so the shell runs under the canonical launcher env;
 the manual instance works but some non-critical IPC sockets warn.
+
+## Dock missing after the manual shell relaunch (2026-12-21 ~20:50)
+
+The dock (and Hyprland-integrated features) were dead in the manually
+launched quickshell: it had inherited a STALE HYPRLAND_INSTANCE_SIGNATURE
+(pre-restart `_1797862165…`) from the tool shell env, so the Hyprland IPC
+socket got ConnectionRefused and no layer events flowed. Wayland itself
+still connected (bar/background painted), but the dock layer never mapped.
+
+Fix: relaunch quickshell with the LIVE instance sig
+(`…_1797885104_237178589`, confirmed via hyprland.lock pid == Hyprland pid).
+Verified: `hyprctl layers` shows omarchy-bar + omarchy-dock (bottom,
+autohide per the saved `dock.visibility: "hidden"`) + notifications layers,
+all owned by the new shell pid; zero TypeErrors; IPC ping OK.
+Lesson: any manual quickshell launch MUST carry the live
+HYPRLAND_INSTANCE_SIGNATURE. dock.visibility was already "hidden"
+(autohide) in ~/.config/omarchy/shell.json before the incident.
+
+## B1 + B2 + A5 done; restart-signature gotcha (2026-12-21 ~21:05)
+
+B1: removed the dead `"AI": "LOCAL AI"` entry from Panel.qml's
+`defaultSectionTitles` (shadowed by the dynamic `defaultSectionTitle()`
+branch); sweep found no other dead literals.
+B2: `HWMON_OVERRIDES` tuples are now `(name, short)`; category comes
+from `CHIP_CATEGORY` (single source of truth). Verified: 120/120
+sensors identical identity (key/name/short/category/kind) before/after.
+A5: new `tests/test_static.py` — manifest schema <-> QML `setting()`
+consistency both directions (legacy `barSensor` excluded, defaults vs
+schema) + qmllint gate. qmllint quirk: it reports everything, even
+syntax errors, as "Warning:" with exit code 0, so the gate counts
+`[syntax]` diagnostics instead of the exit code. `test_sample_types`
+added to test_sampler.py (now 4/4); ci.yml runs both test files.
+
+Restart gotcha, second occurrence of the same trap: when
+HYPRLAND_INSTANCE_SIGNATURE is unset, `omarchy-restart-shell` derives
+it from the newest **mtime** dir under /run/user/$UID/hypr — and the
+stale `_1797862165` dir had the newest mtime, so the fresh shell
+attached to a dead instance and "did not become ready". Fix: export
+the live signature first — the dir whose `hyprland.lock` pid equals
+the running Hyprland pid (today: `_1797885104_237178589`).
+
+Deployed Panel.qml + bin/omasysinfo (md5 parity), cleared qmlcache,
+shell restarted (pid 687608), fresh log clean; visual pass pending.
