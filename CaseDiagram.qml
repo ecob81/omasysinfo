@@ -90,15 +90,6 @@ Item {
     var s = selSensor(target)
     return s && s.value !== null && s.value !== undefined ? s.value : null
   }
-  // Display name for a target (the user's panel label, e.g. "CPUfan"), falling
-  // back to a role name when the panel hasn't labelled it.
-  function aqName(target, fallback) {
-    if (host) {
-      var n = host.targetName(target)
-      if (n) return n
-    }
-    return fallback
-  }
 
   // Coolant heat → colour. The fluid is what the radiators cool, so its
   // temperature is the rad reading. Scales across [lo, hi] °C (default the

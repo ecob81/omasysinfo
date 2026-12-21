@@ -286,12 +286,25 @@ Panel {
     var s = root.sensorByKey(key)
     return s ? s.name : key
   }
-  readonly property var caseSensorOptions: {
+  // R8-1: signature-cached like rangesSensors — a fresh array identity every
+  // tick made open Case-tab dropdowns recreate their rows mid-browse.
+  property var caseSensorOptions: []
+  property string caseSensorOptionsSig: ""
+  function noteCaseSensorOptions() {
     var out = []
-    for (var i = 0; i < root.enabledSensors.length; i++)
-      out.push({ value: root.enabledSensors[i].key, label: root.caseSensorOptionLabel(root.enabledSensors[i].key) })
-    return out
+    for (var i = 0; i < root.enabledSensors.length; i++) {
+      var k = root.enabledSensors[i].key
+      out.push({ value: k, label: root.caseSensorOptionLabel(k) })
+    }
+    var sig = JSON.stringify(out)
+    if (sig === root.caseSensorOptionsSig) return
+    root.caseSensorOptionsSig = sig
+    root.caseSensorOptions = out
   }
+  // R8-2: pick-your-own rows get a blank option so an assigned channel can be
+  // unassigned (setBinding("") deletes the binding and hides the readout).
+  readonly property var caseSensorOptionsWithBlank:
+    [{ value: "", label: "— hidden —" }].concat(root.caseSensorOptions)
 
   readonly property var sensorCategoryOrder: ["CPU", "GPU", "Memory", "Disks",
     "Network", "Extra Sensors", "Motherboard", "Other"]
@@ -500,7 +513,16 @@ Panel {
     if (def && root.sensorByKey(def)) return def
     return ""
   }
+  // R8-3: Case-tab-only channels (not Window targets) need display names so
+  // fan-alarm toasts can call them what the Case tab calls them. Sentence
+  // case, kept in sync with SettingsPopup's caseSensorRows.
+  readonly property var caseChannelNames: ({
+    "gpu-fan-1": "GPU fan 1", "gpu-fan-2": "GPU fan 2",
+    "exhaust-fan": "Top exhaust fan", "intake-fan": "Bottom intake fans",
+    "cpu-fan": "CPU fan"
+  })
   function targetName(target) {
+    if (root.caseChannelNames[target]) return root.caseChannelNames[target]
     var name = root.windowNames[target]
     return name !== undefined ? name : root.defaultNameFor(target)
   }
@@ -700,6 +722,12 @@ Panel {
     if (!clean || clean === root.defaultNameFor(target)) delete m[target]
     else m[target] = clean
     root.persistSettings({ windowNames: m })
+    // R8-5: refresh the cached row lists now — the Ranges rows and the
+    // Case-tab option labels embed renames, so they must not lag until the
+    // next sampler tick (indefinitely while the sampler is stalled).
+    root.noteRangesSensors()
+    root.noteRangesGroups()
+    root.noteCaseSensorOptions()
   }
   // Section titles in the main window. Only overrides are stored, so a
   // section that is never renamed keeps its built-in title.
@@ -767,7 +795,6 @@ Panel {
           label: labels[ts[i].info] || ts[i].info })
     return out
   }
-  function infoSectionHas(name) { return root.infoForSection(name).length > 0 }
 
   // Targets offered in the Window tab. Disk targets are appended from the
   // sampler's current disk list.
@@ -1720,6 +1747,7 @@ Panel {
     root.noteCatalog(doc.sensors)
     root.noteRangesSensors()
     root.noteRangesGroups()
+    root.noteCaseSensorOptions()
     latestSensors = doc.sensors || []
     // The process table is transient (live processes only — there is no
     // "minutes ago" proc view), so rebuilding ~500 hidden delegates every
@@ -1802,6 +1830,12 @@ Panel {
     var ts = root.windowTargets
     for (var i = 0; i < ts.length; i++)
       if (root.boundKey(ts[i].id) === key) return ts[i].id
+    // R8-3: Case-tab-only channels (Ridge fan rows) are not window targets —
+    // check their bindings too so a stalled fan through one still gets a
+    // proper name instead of the key-derived "Aquaero fanN" fallback.
+    var chans = ["gpu-fan-1", "gpu-fan-2", "exhaust-fan", "intake-fan", "cpu-fan"]
+    for (var c = 0; c < chans.length; c++)
+      if (root.windowBindings[chans[c]] === key) return chans[c]
     return ""
   }
 

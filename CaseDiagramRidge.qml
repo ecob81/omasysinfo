@@ -90,15 +90,6 @@ Item {
     var s = selSensor(target)
     return s && s.value !== null && s.value !== undefined ? s.value : null
   }
-  // Display name for a target (the user's panel label), falling back to a role
-  // name when the panel hasn't labelled it.
-  function targetName(target, fallback) {
-    if (host) {
-      var n = host.targetName(target)
-      if (n) return n
-    }
-    return fallback
-  }
 
   // Component (die) heat → colour, for the CPU/GPU block outlines. Die temps
   // run hotter than ambient, so this maps ~30°C (idle → cool blue) to ~90°C
@@ -351,13 +342,6 @@ Item {
       function fmtT(v) {
         return (v === null || v === undefined) ? "—" : Math.round(v) + "°"
       }
-      function tempText(text, x, y, color) {
-        ctx.fillStyle = color
-        ctx.font = "12px monospace"
-        ctx.textAlign = "left"
-        ctx.textBaseline = "middle"
-        ctx.fillText(text, x, y)
-      }
       // Centred variant that measures only the numeric part (text before a
       // trailing "°"), so the degree symbol doesn't push the digits left of
       // the thermometer's centre.
@@ -457,7 +441,7 @@ Item {
                 diagram.rangeStyle("vram-temp", R.vramT, diagram.coolBlue, diagram.dieColor(R.vramT), 30, 90).color, "left")
 
         // The two GPU fans — separately controlled channels, each spinning on
-        // its own RPM. Captions show each fan's live speed + panel label.
+        // its own RPM. Captions show each fan's live speed.
         var g1 = diagram.rangeStyle("gpu-fan-1", diagram.fanRpmGpu1, diagram.fanBlade, diagram.fanBlade).color
         var g2 = diagram.rangeStyle("gpu-fan-2", diagram.fanRpmGpu2, diagram.fanBlade, diagram.fanBlade).color
         fan(L.gpuFan1X, L.gpuFanY, L.gpuFanR, diagram.fanAngleGpu1, g1)
@@ -535,8 +519,9 @@ Item {
         // it; temp centred below the bulb. 30–90 die window.
         var gpuS = diagram.rangeStyle("gpu-temp", R.gpuT, diagram.coolBlue, diagram.dieColor(R.gpuT), 30, 90)
         var gpuThermoY = L.gpuY + L.gpuH / 2 - 23   // centres the tube+bulb on the GPU
-        thermometer(560, gpuThermoY, L.thermoBarH, R.gpuT, gpuS.color, gpuS.lo, gpuS.hi)
-        tempTextCentred(fmtT(R.gpuT), 560, gpuThermoY + L.blockThermoTextDy, gpuS.color)
+        var gpuThermoX = L.gpuX + L.gpuW + L.blockThermoDx
+        thermometer(gpuThermoX, gpuThermoY, L.thermoBarH, R.gpuT, gpuS.color, gpuS.lo, gpuS.hi)
+        tempTextCentred(fmtT(R.gpuT), gpuThermoX, gpuThermoY + L.blockThermoTextDy, gpuS.color)
 
         // CPU thermometer — right of the low-profile cooler.
         var cpuS = diagram.rangeStyle("cpu-temp", R.cpuT, diagram.coolBlue, diagram.dieColor(R.cpuT), 30, 90)

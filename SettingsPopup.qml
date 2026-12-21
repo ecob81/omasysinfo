@@ -43,9 +43,9 @@ KeyboardPanel {
       { label: "Case temperature", target: "case-temp" },
       { label: "GPU fan 1", target: "gpu-fan-1" },
       { label: "GPU fan 2", target: "gpu-fan-2" },
-      { label: "Top Exhaust Fan", target: "exhaust-fan" },
-      { label: "Bottom Intake Fans", target: "intake-fan" },
-      { label: "CPU Fan", target: "cpu-fan" }
+      { label: "Top exhaust fan", target: "exhaust-fan" },
+      { label: "Bottom intake fans", target: "intake-fan" },
+      { label: "CPU fan", target: "cpu-fan" }
     ] : [
       { label: "CPU temperature", target: "cpu-temp" },
       { label: "GPU temperature", target: "gpu-temp" },
@@ -1555,7 +1555,7 @@ KeyboardPanel {
               topPadding: Style.space(10)
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
-              text: "Pick which sensor feeds each readout in the case diagram. CPU and GPU temps are automatic; every other readout stays hidden until you assign it a sensor here."
+              text: "Pick which sensor feeds each readout in the case diagram. CPU and GPU temps default to their usual sensors; every other readout shows the sensor feeding it automatically and stays hidden in the diagram until you assign it one here. Choosing “— hidden —” turns a readout off."
               color: Commons.Color.muted
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
@@ -1582,13 +1582,16 @@ KeyboardPanel {
                   rowHeight: Style.space(20)
                   showLabel: false
                   placeholderText: "select sensor"
-                  options: host.caseSensorOptions
-                  // CPU and GPU keep their automatic default sensor; every
-                  // other channel starts blank and stays blank until picked
-                  // (the diagram hides those readouts until then).
-                  value: (modelData.target === "cpu-temp" || modelData.target === "gpu-temp")
-                         ? host.boundKey(modelData.target)
-                         : (host.windowBindings[modelData.target] || "")
+                  // R8-2: pick-your-own rows (no automatic default) get a
+                  // blank "— hidden —" option so an assigned channel can be
+                  // unassigned; defaulted rows always show their effective
+                  // sensor (R8-7: consistent with the Window tab).
+                  options: host.defaultKeyFor(modelData.target)
+                           ? host.caseSensorOptions
+                           : host.caseSensorOptionsWithBlank
+                  // boundKey falls back to the target's automatic default, so
+                  // the trigger shows the effective sensor even before a pick.
+                  value: host.boundKey(modelData.target)
                   onChanged: function(v) { host.setBinding(modelData.target, v) }
                 }
               }

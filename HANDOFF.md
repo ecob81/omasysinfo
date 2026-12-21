@@ -3093,3 +3093,53 @@ legacy-read tick). Deployed (bin 4719caf1), shell restarted, loop pid 13605.
 The aquaero's individual HID round-trips are still ~0.2-0.5 s (device-
 internal, host ruled out by the USB isolation retest above) — but ticks no
 longer pay them per attribute.
+
+## Post-reboot verification (second boot, 2026-12-21 ~14:30 GMT)
+
+Second reboot (14:09). Checklist outcome:
+
+1. ✅ aquaero hwmon10 present; dmesg clean (0 aquaero/0c70/unable-to-enumerate hits).
+2. ✅ **Read latency recovered**: fan2_max 45 ms, temp2_input/fan1_input ~2 ms
+   (was 250–1000 ms on the first reboot's verification). The earlier slowness
+   was transient, not a wedged firmware state — no PSU power-cycle needed.
+3. ✅ Loop healthy: `Sl` state, CPU advancing (~0.035 s per 1 s tick), no
+   watchdog events — the two 'stalled/error' log matches are QML source
+   literals in intercept dumps, not runtime events.
+4. ✅ One-shot sampler 0.97–1.95 s (1.95 s = contention with the live loop,
+   known), 121 sensors, aquaero temps/fans sane, stderr empty.
+5. ✅ Tests 3/3, py_compile OK, deployed md5s match, tree clean at `28300c9`.
+
+Conclusion: system healthy after the second reboot; no further Aquaero action.
+
+
+## Ridge case diagram + Case-tab rework — 2026-12-21 (commits 825fd37..185e9a0)
+
+Pointer section — details live in the commit messages and docs/CODE-REVIEW.md
+(Round 8):
+
+- `825fd37` new `CaseDiagramRidge.qml` (Fractal Ridge air-cooled layout, GPU
+  on top riser) + `caseDiagramLayout` schema key (king95/ridge) with a Case
+  tab radio picker (`11109d0`).
+- `b9730a5` Case-tab dropdown labels derive from the automatic default
+  binding only (`defaultKeyFor` + that target's Window name), never from live
+  `windowBindings` — the old path let one mis-pick re-label every option
+  (five targets ended up bound to `cpu.power`).
+- `185e9a0` the single Ridge `case-fan` channel split into three independent
+  pick-your-own rows: `exhaust-fan` (Top exhaust fan), `intake-fan` (Bottom
+  intake fans), `cpu-fan` (CPU fan); each spins/colours on its own binding.
+- Case-tab dropdowns: signature-cached options (open dropdowns no longer
+  reset mid-browse), "— hidden —" blank option on pick-your-own rows so an
+  assignment can be undone, triggers show the effective default sensor.
+- Fan-alarm toasts now name Ridge-only channels via `caseChannelNames`
+  (`targetForSensor` checks case-channel bindings too).
+- hwmon display names/overrides key on the suffixed `chip_key`, so duplicate
+  chips (two spd5118 DIMMs etc.) stay distinguishable in pickers.
+
+### fan_max staleness (known consequence, by design)
+
+`_AQUA_FAN_MAX_CACHE` is per-process and intentionally not cleared per tick:
+the aquaero fan limits are a configured device property, not a measurement.
+Consequence: changing fan limits in Aquasuite mid-session updates the RPM%
+text and the `max_value` sensor field only after a shell restart (or a
+one-shot sampler run). The ~1.8 s warmup is paid once per process; every
+fresh one-shot run re-pays it.

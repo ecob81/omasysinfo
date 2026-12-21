@@ -160,7 +160,9 @@ def aquaero_fan_max(channel):
     """Max RPM for an Aquaero channel from hwmon, or 0 when the driver does
     not report one (the panel then auto-scales the graph). Cached per process:
     the value is the channel's configured limit, and the driver does not cache
-    it — every read pays a ~200 ms control-report throttle."""
+    it — every read pays a ~200 ms control-report throttle. The cache is
+    per-process, so every fresh one-shot sampler run re-pays the ~1.8 s
+    warmup for all four channels; --loop mode pays it once."""
     if channel in _AQUA_FAN_MAX_CACHE:
         return _AQUA_FAN_MAX_CACHE[channel]
     d = hwmon_dir("aquaero")
@@ -182,6 +184,9 @@ RAPL_PATH = "/sys/class/powercap/intel-rapl:0/energy_uj"
 # across samples — run_tick() clears them at the start of every tick, which
 # --loop mode (one long-lived process) requires. No delta counter is read twice
 # through these — CPU/disk/wifi/proc deltas keep the previous value in state.
+# Deliberate exception: _AQUA_FAN_MAX_CACHE is NOT cleared per tick — the
+# aquaero fan limits are a configured device property, not a measurement, so
+# they persist for the process lifetime (see aquaero_fan_max()).
 _READ_CACHE = {}
 _HWMON_DIR_CACHE = {}
 
@@ -1392,13 +1397,16 @@ def hwmon_sensors():
                     raw = avg
 
             label = read_str(os.path.join(directory, base + "_label"))
-            override = HWMON_OVERRIDES.get((chip, base))
+            # R8-4: overrides and display names key on the suffixed chip_key,
+            # so duplicate chips (e.g. two spd5118 DIMMs) stay distinguishable
+            # in every picker instead of sharing one "chip temp1" identity.
+            override = HWMON_OVERRIDES.get((chip_key, base))
             if override:
                 name, short, category = override
             else:
                 desc = label or base
-                name = f"{chip} {desc}"
-                short = f"{chip} {desc}"
+                name = f"{chip_key} {desc}"
+                short = f"{chip_key} {desc}"
                 category = CHIP_CATEGORY.get(chip, "Extra Sensors")
 
             maximum = 0
@@ -1538,7 +1546,7 @@ def build_sensors(cpu_usage_pct, cpu_power_w, cpu_freq_ghz, mem, gpu_row,
         out.append(used_sensor)
         for direction, key, name in (("read", "R", "read"), ("write", "W", "write")):
             value = row.get(direction + "_mbs")
-            # MB/s input: scale to G past 1024 (netShort() is for KiB inputs).
+            # MB/s input: scale to G past 1024.
             compact = "—" if value is None else (
                 f"{value / 1024:.1f}G" if value >= 1024 else f"{value:.0f}M")
             out.append(sensor(f"{base}:{direction}", f"{row['label']} {name} MB/s",
@@ -1561,12 +1569,6 @@ def build_sensors(cpu_usage_pct, cpu_power_w, cpu_freq_ghz, mem, gpu_row,
 
     out.extend(hwmon_sensors())
     return out
-
-
-def netShort(kibs):
-    if kibs is None:
-        return "—"
-    return f"{kibs / 1024:.1f}" if kibs >= 1024 else f"{kibs:.0f}"
 
 
 def build_defaults(sensors, disk_rows, wifi_iface, models):

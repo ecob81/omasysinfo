@@ -9,14 +9,26 @@ Status at review time: `python3 -m py_compile bin/omasysinfo` OK,
 `block-scope-var-declaration` warnings). A live run of `bin/omasysinfo` on this
 machine took ~2.5–3.1 s and printed a ROCm-SMI deprecation warning to stderr.
 
-**Seven rounds are recorded here.** Rounds 1–3 (original + post-fix reviews),
-Round 4 (post-ProcTable split + efficiency), Round 5 (hidden-sample-rate,
-alarms, --loop sampler), Round 6 (review of the R5 fixes) — all fixed and
-committed. **Round 7** (`R7-*`, 2026-12-21 late) re-reviews the R6 fixes:
-everything verified present and correct on both the sampler and QML sides;
-the findings below are all minor/cosmetic (a cadence-drift edge, a counter
-reset nit, a clipped error message, and two pre-existing observations). This
-is the closest to a clean pass so far — the loop is converging.
+**Eight rounds are recorded here.** Rounds 1–3 (original + post-fix reviews),
+Round 4 (post-ProcTable split + efficiency), Rounds 5–7 (hidden sampling,
+alarms, --loop sampler, and their re-reviews) — all fixed and committed.
+**Round 8** (`R8-*`, 2026-12-21 evening) reviews the naming/label rework and
+the Ridge case diagram (`CaseDiagramRidge.qml`, `caseDiagramLayout` setting,
+fan_max cache fix, v1.4.0-alpha.4). Verdict: the rework's intent landed
+correctly — Case-tab dropdown labels are stable and default-derived (no
+self-referential relabelling), Ranges rows use catalogue/rename names with a
+correctly-invalidating cache, Window tab keeps raw catalogue names, the
+Ridge channels are clean pick-your-own targets, and no wrong-source label is
+reachable on this hardware. The findings below are follow-ups; R8-1 and R8-2
+are the user-visible ones.
+
+**How to work this round:** R8-1 and R8-2 first (both touch the Case-tab
+dropdown rows — do them together, backup + visual pass). Then R8-3, R8-4,
+R8-5, R8-6 in any order. R8-7 needs an answer from the user before touching
+anything (two explicit questions listed there). R8-8 is safe deletions;
+R8-9's helper extraction is its own separate task (like the ProcTable
+split); R8-10 is doc-only. Everything here is QML/Python-level — no feature
+changes anywhere.
 
 How to use this document: items are ordered by seriousness (Section 1 first).
 Each item gives file/line anchors, the defect, why it matters, and a suggested
@@ -2028,6 +2040,177 @@ non-exact-max case the old derived comparison missed); R6-6 documented.
 
 ---
 
+# Round 8 — naming/label rework + Ridge case diagram (2026-12-21 evening)
+
+Snapshot: commit `185e9a0` (v1.4.0-alpha.4), `Panel.qml` 5,181 lines,
+`SettingsPopup.qml` 1,601, new `CaseDiagramRidge.qml` 579,
+`CaseDiagram.qml` 806, `bin/omasysinfo` 2,203, manifest 35 schema keys.
+`py_compile` OK, tests 3/3, `qmllint` 0 errors on all seven QML files.
+
+**Verified sound (do not re-litigate):** `caseSensorOptionLabel()` reads only
+`windowNames` + `defaultKeyFor` (no `windowBindings` anywhere in the
+option-label path — the b9730a5 self-referential relabel loop is gone); on
+this machine no two targets share an automatic default key, so no
+cross-target rename collision is reachable; `setBinding` stores
+default-equal picks and `boundKey` resolves identically either way (no
+snap-back); Case-tab left labels are hard-coded literals matching the
+diagram captions one-to-one; Ranges rows render the rename-else-catalogue
+name and their group signatures include it (renames invalidate the row
+cache once it runs); Window tab keeps raw catalogue names and no Bar renames
+leak into pickers; Ridge's `host.*` contract fully resolves, its fan
+channels are generic pick-your-own targets with no aquaero index
+assumptions, spinners gated on `host.opened && mainTab === 2` with
+unassigned channels staying still, and geometry has no NaN/overlap issues;
+`_AQUA_FAN_MAX_CACHE` keys on channel, never caches `None`, is correctly
+*not* cleared by `run_tick` (configured limit, not a measurement), and the
+RPM% text derives from the same call; `caseDiagramLayout` is in schema
+(enum king95/ridge), defaults, and both radio values agree with the code.
+
+## R8-1 (S2) — Case-tab dropdown options rebuild every sampler tick
+
+- **Where:** `Panel.qml:289–294` (`caseSensorOptions`), via
+  `caseSensorOptionLabel()` → `defaultKeyFor()` → `defaultBindings` →
+  `metrics` (reassigned every sample); FlatDropdown's option Repeater
+  (FlatDropdown.qml:165).
+- **What:** The options array gets a new identity each sample, so an open
+  Case-tab dropdown recreates its rows every 1–4 s tick — hover highlight and
+  `currentIndex` reset mid-browse. The Window tab avoided this by reading the
+  signature-gated `sensorCatalog` cache; the Case tab reintroduced the live
+  `metrics` dependency through the label function.
+- **Fix:** Cache `caseSensorOptions` by signature (catalog sig + rendered
+  label string + enabled-set), same pattern as `rangesSensors`/`rangesGroups`
+  — or have `caseSensorOptionLabel` read the cached catalog/default-snapshot
+  instead of live `metrics.defaults`.
+- **Verify:** Open a Case dropdown, wait 10 s while hovering → rows keep
+  identity, highlight stays.
+
+## R8-2 (S2) — Case pick-your-own channels can never be unassigned
+
+- **Where:** `setBinding()` (`Panel.qml:687–696`, deletes only on empty pick)
+  + no sensor dropdown offers a blank option (only the AI-agent list does).
+- **What:** Once a Ridge channel (VRAM/case/RAM temp, fans) is assigned there
+  is no way back to hidden — but the intro text promises "stays hidden until
+  you assign it" (`SettingsPopup.qml:1558`). Also, a stale stored binding
+  whose sensor disappears shows the raw key in the Case trigger (FlatDropdown
+  `currentLabel` falls back to `value`) while the Window tab silently falls
+  back to the default.
+- **Fix:** Give the Case-channel dropdowns a blank "— hidden —" option
+  (value `""`) for the pick-your-own rows, or a small clear button. The
+  existing `setBinding("")` deletion path then becomes reachable as
+  designed.
+- **Verify:** Assign a channel, clear it → dropdown blank, diagram element
+  hidden; intro text matches behaviour.
+
+## R8-3 (S3) — Fan-alarm toasts can't name Ridge-only channels
+
+- **Where:** `targetForSensor()` (`Panel.qml:1801–1806`) scans only
+  `windowTargets`; the Ridge channels (`gpu-fan-1/2`, `exhaust-fan`,
+  `intake-fan`, `cpu-fan`) aren't there, so a stalled fan bound through one
+  toasts with the key-derived `fanLabel()` ("Aquaero fan1") while the Case
+  tab calls it "GPU fan 1"/"Top Exhaust Fan". Also `targetForSensor` returns
+  the *first* window target bound to a key, so a sensor shared between an
+  Extra-Sensors slot and a Case channel wears whichever comes first.
+- **Fix:** Include the Case-only channel names in the lookup (a small
+  channel-id → display-name table shared with `caseSensorRows`), or prefer
+  the user's Window rename over the first-target default.
+- **Verify:** Stall a fan bound through a Ridge channel → toast uses the
+  Case-tab name.
+
+## R8-4 (S3) — Duplicate-chip sensors are indistinguishable in lists
+
+- **Where:** `bin/omasysinfo:1370–1402`: duplicate chips get a `#N` key
+  suffix but `name`/`short` stay identical (two spd5118 DIMMs → two
+  "spd5118 temp1" rows in every picker with the same label); also
+  `HWMON_OVERRIDES` keys on `(chip, base)`, so a hypothetical second
+  aquaero would masquerade as "Fan 1 RPM".
+- **Fix:** Append the `#N` suffix to `name`/`short` for duplicate chips (or
+  their DIMM slot labels from `dmi`/`label`), and key overrides on
+  `(chip_key, base)` including the suffix.
+- **Verify:** Simulate two same-name hwmon chips → picker shows
+  distinguishable labels.
+
+## R8-5 (S3) — Ranges-row labels lag a Window-tab rename by up to one tick
+
+- **Where:** `noteRangesSensors()`/`noteRangesGroups()` run only from
+  `applySample` (`Panel.qml:1720–1722`); `setName()` (`:697`) doesn't call
+  them.
+- **What:** A renamed Ranges row shows the old label until the next sample
+  (2–4 s at current cadence; indefinitely while the sampler is stalled).
+  The signature machinery is correct once it runs.
+- **Fix:** Call `noteRangesSensors()` + `noteRangesGroups()` at the end of
+  `setName()` (and any other rename path).
+- **Verify:** Rename a Window target → Ranges row updates immediately.
+
+## R8-6 (S3) — Case-tab intro text contradicts the dropdowns
+
+- **Where:** `SettingsPopup.qml:1558` ("CPU and GPU temps are automatic")
+  vs the live dropdowns on those rows whose picks change the diagram
+  (`CaseDiagramRidge.qml:320–321` follows `boundVal("cpu-temp")`).
+- **Fix (default direction):** update the text to match the code — e.g. "CPU
+  and GPU temps default to their usual sensors; pick another if you like" —
+  unless the user prefers locking those rows (bigger change, ask first).
+- **Verify:** Intro text no longer claims the two rows are unpickable.
+
+## R8-7 (S4) — Casing + blank-state asymmetry (needs a user decision — do not guess)
+
+Two design choices, both cosmetic; ask the user, then apply whichever is
+picked:
+1. **Casing:** `SettingsPopup.qml:39–61` mixes Title Case ("Top Exhaust Fan",
+   "CPU Fan") with sentence case ("CPU temperature", "GPU fan 1") in one
+   column. Pick one convention for the Case-tab labels and apply it to the
+   rows + the diagram captions so they stay in sync.
+2. **Blank-state asymmetry:** Case-tab aq-fan rows read
+   `windowBindings[target] || ""` (blank) even though `aq-fan-1..4` have
+   automatic defaults feeding the Extra Sensors section — the same target
+   shows "bound" on the Window tab and "blank" on the Case tab. This matches
+   commit 7022cf5's design ("dropdowns start blank except CPU/GPU"), so
+   either keep it and document it, or show the effective default like the
+   Window tab does. Either is acceptable; consistency is the goal.
+
+## R8-8 (S4) — Dead code + stale comments from the revert cycle (straight deletions)
+
+Delete, then re-run `qmllint` + one sampler run to confirm nothing broke:
+- Unused functions: `targetName()` (CaseDiagramRidge.qml:95–101), `aqName()`
+  (CaseDiagram.qml:95–101), `tempText()` (CaseDiagramRidge.qml:354),
+  `infoSectionHas()` (Panel.qml:770), `netShort()` (bin/omasysinfo:1566,
+  comment at 1541 still references it — remove the reference too).
+- Stale comments: CaseDiagramRidge.qml:459–460 (captions show the hard-coded
+  role name + RPM, not the "panel label"); sampler memo comment
+  (bin:179–183) says "these memos live for exactly one sample" — add a note
+  that `_AQUA_FAN_MAX_CACHE` is the deliberate exception (configured limit,
+  persists across loop ticks).
+
+## R8-9 (S4) — Structure/polish (each independent, listed smallest first)
+
+- Ridge GPU thermometer x hardcoded `560` (CaseDiagramRidge.qml:538) — use
+  `L.gpuX + L.gpuW + L.blockThermoDx` (=558); visual-diff the CASE tab after.
+- The layout radio hardcodes the two options (SettingsPopup.qml:1514/1540)
+  instead of iterating the manifest enum — only worth doing if a third
+  layout is planned; otherwise leave.
+- Every fresh one-shot sampler invocation re-pays the ~1.8 s `fan_max`
+  warmup (cache is per-process) — fine; add one sentence to the
+  `aquaero_fan_max()` docstring.
+- ~90 lines of helpers duplicated verbatim between CaseDiagram.qml and
+  CaseDiagramRidge.qml (`sensorVal`/`boundVal`/`selSensor`/`selVal`/
+  `dieColor`/`rangeStyle`/`rangeSpin` + palette). Extract the shared
+  plumbing into one file both diagrams consume — do this as its own focused
+  task with the usual backup + visual pass, since it touches every CASE
+  colour/rate path (a future one-side fix like R2-2 currently has to be
+  applied twice and can silently miss).
+
+## R8-10 (S4) — Docs
+
+- HANDOFF.md has no entries for the Ridge diagram, the
+  `caseSensorOptionLabel` relabelling fix, or the exhaust/intake/CPU-fan
+  channel split (they live only in commit messages) — add a short section
+  pointing at the commit range.
+- Document the fan_max staleness consequence: the RPM% text and the
+  `max_value` sensor field are frozen per process, so changing fan limits in
+  Aquasuite mid-session updates only after a shell restart (or a one-shot
+  run).
+
+---
+
 ## Quick verification checklist for the fixing session
 
 1. `python3 -m py_compile bin/omasysinfo` and `python3 tests/test_sampler.py` (3/3
@@ -2039,12 +2222,12 @@ non-exact-max case the old derived comparison missed); R6-6 documented.
 4. Deploy changed files to `~/.config/omarchy/plugins/omasysinfo/`, verify md5s,
    `rm -rf ~/.cache/quickshell/qmlcache && omarchy-restart-shell`, check the
    newest quickshell log for errors.
-5. Manually exercise (Round 7, all optional): R7-1 scratch loop, permanent
-   raise + "now" spam → cadence resyncs within one rate after recovery;
-   R7-2 restart during errors → counter reset; R7-3 long error text wraps.
-   Earlier outstanding manual items: R5-6 single toast at alertTempPct 100,
-   R5-7 fan clamp on typo 50000, R5-1 hiddenSampleRate row persistence,
-   alarm-naming toasts, R6-2 error text on a failing loop.
+5. Manually exercise (Round 8): R8-1 Case dropdown held open across ticks
+   (no row reset); R8-2 assign then unassign a Ridge channel; R8-3 stall a
+   fan bound through a Ridge channel (toast name); R8-5 rename a Window
+   target → Ranges row updates immediately; R8-6 intro text vs dropdowns.
+   Earlier outstanding: R5-6 single toast at alertTempPct 100, R5-7 fan
+   clamp, R5-1 hiddenSampleRate persistence, alarm-naming toasts.
 
 ---
 
