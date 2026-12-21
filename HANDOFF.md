@@ -2820,3 +2820,15 @@ idle temps, voltage rails; same set as healthy one-shot runs). Tests 3/3;
 one-shot doc unchanged (15 keys, 122 sensors). Deployed to both sides
 (md5 `3493c2c1...`), shell restarted clean (log `pw0t9f4eqt`), live loop
 ticking at the user's 1s cadence.
+
+
+### Batch committed and pushed (2026-12-21)
+
+The full working batch (CODE-REVIEW rounds 2-4, ProcTable extraction, hidden
+sampling, threshold alarms, R4-O8 loop sampler + cache fix, docs, upstream
+patches) is commit `d1ca43e` on `main`, pushed to origin
+(ecob81/omasysinfo). Clarification for future sessions: the "PR #23862"
+referenced in earlier notes is omacom/omarchy#23862 — the upstream
+KeyboardPanel keyboardWhenYielding PR (its base branch is `quattro`); it is
+unrelated to this repo's batch and was already open/mergeable. This repo's
+`main` had no PRs; earlier "all work UNCOMMITTED" notes are superseded.
