@@ -73,8 +73,13 @@ Item {
   // Value for a target via its bound sensor, falling back to the raw sampler
   // field when the bound key has no catalog entry.
   function boundVal(target, fallback) {
+    if (host && host.targetSensorDisabled && host.targetSensorDisabled(target))
+      return null
     var v = sensorVal(target)
     return v !== null && v !== undefined ? v : fallback
+  }
+  function tempVisible(target) {
+    return !(host && host.targetSensorDisabled && host.targetSensorDisabled(target))
   }
   function selSensor(target) { return DH.selSensor(host, target) }
   function selVal(target) { return DH.selVal(host, target) }
@@ -374,16 +379,20 @@ Item {
       function paintThermometers() {
         // GPU block thermometer — right of the GPU box, vertically centred on
         // it; temp centred below the bulb. 30–90 die window.
-        var gpuS = diagram.rangeStyle("gpu-temp", R.gpuT, diagram.coolBlue, diagram.dieColor(R.gpuT), 30, 90)
-        var gpuThermoY = L.gpuY + L.gpuH / 2 - 23   // centres the tube+bulb on the GPU
-        var gpuThermoX = L.gpuX + L.gpuW + L.blockThermoDx
-        thermometer(gpuThermoX, gpuThermoY, L.thermoBarH, R.gpuT, gpuS.color, gpuS.lo, gpuS.hi)
-        tempTextCentred(fmtT(R.gpuT), gpuThermoX, gpuThermoY + L.blockThermoTextDy, gpuS.color)
+        if (diagram.tempVisible("gpu-temp")) {
+          var gpuS = diagram.rangeStyle("gpu-temp", R.gpuT, diagram.coolBlue, diagram.dieColor(R.gpuT), 30, 90)
+          var gpuThermoY = L.gpuY + L.gpuH / 2 - 23   // centres the tube+bulb on the GPU
+          var gpuThermoX = L.gpuX + L.gpuW + L.blockThermoDx
+          thermometer(gpuThermoX, gpuThermoY, L.thermoBarH, R.gpuT, gpuS.color, gpuS.lo, gpuS.hi)
+          tempTextCentred(fmtT(R.gpuT), gpuThermoX, gpuThermoY + L.blockThermoTextDy, gpuS.color)
+        }
 
         // CPU thermometer — right of the low-profile cooler.
-        var cpuS = diagram.rangeStyle("cpu-temp", R.cpuT, diagram.coolBlue, diagram.dieColor(R.cpuT), 30, 90)
-        thermometer(L.lpCpuX + L.lpCpuW + L.blockThermoDx, L.lpCpuY, L.thermoBarH, R.cpuT, cpuS.color, cpuS.lo, cpuS.hi)
-        tempTextCentred(fmtT(R.cpuT), L.lpCpuX + L.lpCpuW + L.blockThermoDx, L.lpCpuY + L.blockThermoTextDy, cpuS.color)
+        if (diagram.tempVisible("cpu-temp")) {
+          var cpuS = diagram.rangeStyle("cpu-temp", R.cpuT, diagram.coolBlue, diagram.dieColor(R.cpuT), 30, 90)
+          thermometer(L.lpCpuX + L.lpCpuW + L.blockThermoDx, L.lpCpuY, L.thermoBarH, R.cpuT, cpuS.color, cpuS.lo, cpuS.hi)
+          tempTextCentred(fmtT(R.cpuT), L.lpCpuX + L.lpCpuW + L.blockThermoDx, L.lpCpuY + L.blockThermoTextDy, cpuS.color)
+        }
 
         // RAM thermometer — right of the RAM sticks. Pick-your-own: hidden
         // until a sensor is assigned in the Case tab.

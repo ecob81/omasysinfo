@@ -76,10 +76,14 @@ def test_sample_types():
                   "display", "text"):
             assert isinstance(s[k], str), "sensor %s not str: %r" % (k, s[k])
         assert s["value"] is None or isinstance(s["value"], num)
+        assert "max" not in s, "sensor %s exposes sampler max" % s["key"]
     for p in doc["procs"]:
         assert isinstance(p["pid"], int) and isinstance(p["name"], str)
     for d in doc["disks"]:
         assert isinstance(d["mount"], str) and isinstance(d["used_frac"], num)
+        # Disk temp carries the hwmon sensor key the QML checks against the
+        # Sensors-tab checkboxes (empty string when the disk has no temp).
+        assert isinstance(d.get("temp_key", ""), str)
 
 
 def test_sample_second_tick():
@@ -90,6 +94,103 @@ def test_sample_second_tick():
     assert r.returncode == 0, r.stderr[-500:]
     doc = json.loads(r.stdout)
     assert "procs" in doc and len(doc["procs"]) > 0
+
+
+def _sampler_module():
+    """The sampler as an importable module (it has no .py extension)."""
+    import importlib.machinery
+    import importlib.util
+    loader = importlib.machinery.SourceFileLoader("omasysinfo_sampler", CLI)
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def _gpu_fan_sensors(mod, gpu_row):
+    """The gpu.fan* sensors for a fake NVIDIA row, whatever the test machine."""
+    mod.hwmon_dir = lambda name: None
+    out = mod.build_sensors(None, None, None, {}, gpu_row, {}, [], None, None)
+    return [s for s in out if s["key"].startswith("gpu.fan")]
+
+
+def test_gpu_fans_one_sensor_per_fan():
+    # A dual-fan card: NVML reports both fans. gpu.fan stays the first fan
+    # (saved ranges and bindings keep their key); the second gets gpu.fan2.
+    mod = _sampler_module()
+    fans = _gpu_fan_sensors(mod, {"busy_pct": 5, "fan_pct": 40,
+                                  "fan_rpms": [1234, 1180]})
+    assert [s["key"] for s in fans] == ["gpu.fan", "gpu.fan2", "gpu.fan_pct"]
+    assert [s["value"] for s in fans[:2]] == [1234, 1180]
+    assert [s["name"] for s in fans[:2]] == ["GPU fan 1 RPM", "GPU fan 2 RPM"]
+
+
+def test_gpu_fans_single_fan_unchanged():
+    mod = _sampler_module()
+    fans = _gpu_fan_sensors(mod, {"fan_pct": 40, "fan_rpms": [900]})
+    assert [(s["key"], s["name"], s["value"]) for s in fans] == [
+        ("gpu.fan", "GPU fan RPM", 900), ("gpu.fan_pct", "GPU fan %", 40)]
+    # No RPM API (older driver): the percentage is still the gpu.fan sensor.
+    fans = _gpu_fan_sensors(mod, {"fan_pct": 40, "fan_rpms": None})
+    assert [(s["key"], s["name"], s["value"]) for s in fans] == [
+        ("gpu.fan", "GPU fan %", 40)]
+
+
+def test_gpu_fans_per_fan_percentage():
+    mod = _sampler_module()
+    # NVML's per-fan speed (v2) gives one percentage per fan, numbered like
+    # the RPM sensors. gpu.fan_pct keeps the first fan's key.
+    fans = _gpu_fan_sensors(mod, {"fan_pct": 40, "fan_rpms": [1234, 1180],
+                                  "fan_pcts": [38, 35]})
+    assert [(s["key"], s["name"], s["value"]) for s in fans] == [
+        ("gpu.fan", "GPU fan 1 RPM", 1234),
+        ("gpu.fan2", "GPU fan 2 RPM", 1180),
+        ("gpu.fan_pct", "GPU fan 1 %", 38),
+        ("gpu.fan_pct2", "GPU fan 2 %", 35)]
+    # No per-fan percentages: nvidia-smi's single figure stays as before.
+    fans = _gpu_fan_sensors(mod, {"fan_pct": 40, "fan_rpms": [1234, 1180],
+                                  "fan_pcts": None})
+    assert [s["key"] for s in fans] == ["gpu.fan", "gpu.fan2", "gpu.fan_pct"]
+    assert fans[2]["name"] == "GPU fan %"
+    # A single-fan card keeps the unnumbered labels.
+    fans = _gpu_fan_sensors(mod, {"fan_pct": 40, "fan_rpms": [900],
+                                  "fan_pcts": [40]})
+    assert [(s["key"], s["name"], s["value"]) for s in fans] == [
+        ("gpu.fan", "GPU fan RPM", 900), ("gpu.fan_pct", "GPU fan %", 40)]
+
+
+def test_gpu_fans_fan_slot_defaults():
+    # Without an Aquaero the Extra Sensors fan slots take the board headers
+    # first and the GPU fans last, so the fourth slot keeps defaulting to the
+    # GPU's first fan on a board with three headers.
+    mod = _sampler_module()
+
+    def sensors(fan_keys):
+        names = {"gpu.fan": "GPU fan 1 RPM", "gpu.fan2": "GPU fan 2 RPM"}
+        return [{"key": k, "kind": "fan",
+                 "category": "GPU" if k.startswith("gpu.") else "Extra Sensors",
+                 "name": names.get(k, k)} for k in fan_keys]
+
+    board = ["hwmon.x.fan1", "hwmon.x.fan2", "hwmon.x.fan3", "gpu.fan", "gpu.fan2"]
+    d = mod.build_defaults(sensors(board), [], None, {})
+    assert [d[f"aq-fan-{i}"]["key"] for i in range(1, 6)] == [
+        "hwmon.x.fan1", "hwmon.x.fan2", "hwmon.x.fan3", "gpu.fan", "gpu.fan2"]
+    assert d["aq-fan-4"]["name"] == "GPU fan 1"
+    assert d["aq-fan-5"]["name"] == "GPU fan 2"
+    # A fifth board header also gets a slot; a missing sixth is left empty.
+    board = ["hwmon.x.fan1", "hwmon.x.fan2", "hwmon.x.fan3", "hwmon.x.fan4",
+             "hwmon.x.fan5", "gpu.fan", "gpu.fan2"]
+    d = mod.build_defaults(sensors(board), [], None, {})
+    assert [d[f"aq-fan-{i}"]["key"] for i in range(1, 6)] == [
+        "hwmon.x.fan1", "hwmon.x.fan2", "hwmon.x.fan3", "hwmon.x.fan4",
+        "hwmon.x.fan5"]
+    # Two headers: the GPU's two fans fill the remaining slots, each named
+    # after its sensor instead of "Fan 3" / "Fan 4".
+    board = ["hwmon.x.fan1", "hwmon.x.fan2", "gpu.fan", "gpu.fan2"]
+    d = mod.build_defaults(sensors(board), [], None, {})
+    assert [(d[f"aq-fan-{i}"]["key"], d[f"aq-fan-{i}"]["name"]) for i in (3, 4)] == [
+        ("gpu.fan", "GPU fan 1"), ("gpu.fan2", "GPU fan 2")]
+    assert d["aq-fan-5"]["key"] == ""
 
 
 def test_settings_backup_roundtrip():

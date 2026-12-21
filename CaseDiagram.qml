@@ -73,8 +73,15 @@ Item {
   // sampler field when the bound key has no catalog entry (e.g. no RAM temp
   // sensor). Keeps a rebound target's number in sync with its colour/scale.
   function boundVal(target, fallback) {
+    // A disabled sensor is absent, not a missing binding: don't fall back to
+    // the raw sampler field (it would keep showing the unticked reading).
+    if (host && host.targetSensorDisabled && host.targetSensorDisabled(target))
+      return null
     var v = aqVal(target)
     return v !== null && v !== undefined ? v : fallback
+  }
+  function tempVisible(target) {
+    return !(host && host.targetSensorDisabled && host.targetSensorDisabled(target))
   }
   function selSensor(target) { return DH.selSensor(host, target) }
   function selVal(target) { return DH.selVal(host, target) }
@@ -560,12 +567,16 @@ Item {
         // element each thermometer belongs to (R2-17): CPU/GPU use their block's
         // 30–90 die window, so block and thermometer read the same colour at the
         // same temperature.
-        var cpuS = diagram.rangeStyle("cpu-temp", R.cpuT, diagram.coolBlue, diagram.dieColor(R.cpuT), 30, 90)
-        thermometer(372, 206, L.thermoBarH, R.cpuT, cpuS.color, cpuS.lo, cpuS.hi)
-        tempTextCentred(fmtT(R.cpuT), 372, 266, cpuS.color)
-        var gpuS = diagram.rangeStyle("gpu-temp", R.gpuT, diagram.coolBlue, diagram.dieColor(R.gpuT), 30, 90)
-        thermometer(488, 326, L.thermoBarH, R.gpuT, gpuS.color, gpuS.lo, gpuS.hi)
-        tempTextCentred(fmtT(R.gpuT), 488, 386, gpuS.color)
+        if (diagram.tempVisible("cpu-temp")) {
+          var cpuS = diagram.rangeStyle("cpu-temp", R.cpuT, diagram.coolBlue, diagram.dieColor(R.cpuT), 30, 90)
+          thermometer(372, 206, L.thermoBarH, R.cpuT, cpuS.color, cpuS.lo, cpuS.hi)
+          tempTextCentred(fmtT(R.cpuT), 372, 266, cpuS.color)
+        }
+        if (diagram.tempVisible("gpu-temp")) {
+          var gpuS = diagram.rangeStyle("gpu-temp", R.gpuT, diagram.coolBlue, diagram.dieColor(R.gpuT), 30, 90)
+          thermometer(488, 326, L.thermoBarH, R.gpuT, gpuS.color, gpuS.lo, gpuS.hi)
+          tempTextCentred(fmtT(R.gpuT), 488, 386, gpuS.color)
+        }
         // RAM thermometer — pick-your-own: hidden until assigned in the Case tab.
         if (diagram.selSensor("ram-temp")) {
           var ramS = diagram.rangeStyle("ram-temp", R.ramTemp, diagram.coolBlue, diagram.coolantColor(R.ramTemp, 30, 70), 30, 70)

@@ -90,13 +90,14 @@ Panel {
   readonly property int graphRange: root.rangeClamped(setting("graphRange", 1))
   // Threshold alerts. Temperature alerts are driven by the Ranges tab: each
   // temperature source (CPU/GPU/RAM/Aquaero 1-4) alerts when it climbs past
-  // the max of its bound sensor's saved range — auto-range peaks don't count
-  // (#11), and a source with no explicit max never alerts. Disk % and RAM %
-  // have no Ranges-tab sensors, so they keep their user-tunable settings
-  // (0 disables a check).
+  // the max of its bound sensor's saved range, else its fixed per-kind
+  // default range max — auto-range peaks don't count (#11), and an unbound or
+  // disabled source never alerts. Disk % and RAM % have no Ranges-tab
+  // sensors, so they keep their user-tunable settings (0 disables a check).
   readonly property int alertDiskPct: setting("alertDiskPct", 90)
   readonly property int alertRamPct: setting("alertRamPct", 95)
-  // Independent temp alarm as a % of each source's Ranges-tab max (0 = off)
+  // Independent temp alarm as a % of each source's Ranges-tab max (saved or
+  // fixed default; 0 = off)
   // and global fan lower bound (0 = off, inverted: a fan alarms when it drops
   // BELOW the bound).
   readonly property int alertTempPct: setting("alertTempPct", 80)
@@ -226,19 +227,24 @@ Panel {
   function sensorName(key) { var s = root.sensorByKey(key); return s ? s.name : "" }
   function sensorShort(key) { var s = root.sensorByKey(key); return s ? s.short : "" }
   // Fraction 0..1 for a sensor: the sampler's frac when it sets one (memory/
-  // disk-used sensors), else value/100 for percent-kind sensors or value/max
-  // (R2-10) — so a rebound ram-used/disk target reads its real level instead
-  // of a flat 0%. null when there's no usable value.
+  // disk-used sensors), else value/100 for percent-kind sensors — so a
+  // rebound ram-used/disk target reads its real level instead of a flat 0%.
+  // Other kinds have no fraction: their readouts fade by raw value against
+  // the range. null when there's no usable value.
   function fracOf(s) {
     if (!s) return null
     if (s.frac !== null && s.frac !== undefined) return s.frac
     if (s.value === null || s.value === undefined || isNaN(s.value)) return null
     if (s.kind === "percent") return Math.max(0, Math.min(1, s.value / 100))
-    if (s.max > 0) return Math.max(0, Math.min(1, s.value / s.max))
     return null
   }
   function sensorFrac(key) { var f = root.fracOf(root.sensorByKey(key)); return f !== null ? f : 0 }
-  function sensorMax(key) { var s = root.sensorByKey(key); return s && s.max > 0 ? s.max : 0 }
+  // Default full-scale for a bound sensor from the fixed per-kind table
+  // (defaultMaxForSensor) — never the sampler's own max.
+  function sensorMax(key) {
+    var s = root.sensorByKey(key)
+    return s ? root.defaultMaxForSensor(s) : 0
+  }
 
   // Checked in the Sensors tab. Only unchecked keys are stored, so newly
   // discovered hardware shows up enabled without any migration.
@@ -353,7 +359,7 @@ Panel {
       var t = ts[i]
       var k = root.windowBindings[t.id]
       if (!k) k = root.defaultKeyFor(t.id)
-      if (!k || seen[k]) continue
+      if (!k || !root.sensorEnabled(k) || seen[k]) continue
       var sensor = null
       for (var j = 0; j < rs.length; j++)
         if (rs[j].key === k) { sensor = rs[j]; break }
@@ -393,7 +399,7 @@ Panel {
       var id = ts[i].id
       var k = root.windowBindings[id]
       if (!k) k = root.defaultKeyFor(id)
-      if (!k) continue
+      if (!k || !root.sensorEnabled(k)) continue
       keys[k] = true
       // A target renamed on the Window tab names its Ranges row too, so
       // "Fan 1" reads as the user's "CPUfan" instead of the catalog label.
@@ -512,12 +518,31 @@ Panel {
     var d = root.defaultBindings[target]
     return d ? String(d.name) : ""
   }
-  function boundKey(target) {
+  // Resolve the sensor key a target points at, ignoring the Sensors-tab
+  // checkbox. Used by windowTargetVisible() and the Case diagrams to tell a
+  // disabled sensor apart from an unbound target.
+  function rawBoundKey(target) {
     var key = root.windowBindings[target]
     if (key && root.sensorByKey(key)) return key
     var def = root.defaultKeyFor(target)
     if (def && root.sensorByKey(def)) return def
     return ""
+  }
+  // True when the target's resolved sensor exists but is unticked in the
+  // Sensors tab. Callers that fall back to raw sampler fields use this to
+  // hide instead of falling back.
+  function targetSensorDisabled(target) {
+    var key = root.rawBoundKey(target)
+    return key !== "" && !root.sensorEnabled(key)
+  }
+  // The sensor feeding a target, or "" when unbound or unticked in the
+  // Sensors tab. Keeping the checkbox in this single resolver makes an
+  // unticked sensor disappear from every bound readout, graph, range row,
+  // Case diagram channel and alert threshold.
+  function boundKey(target) {
+    var key = root.rawBoundKey(target)
+    if (key && !root.sensorEnabled(key)) return ""
+    return key
   }
   // R8-3: Case-tab-only channels (not Window targets) need display names so
   // fan-alarm toasts can call them what the Case tab calls them. Sentence
@@ -601,7 +626,7 @@ Panel {
     // Also show the section when its rows are bound to other sensors
     // (motherboard headers, GPU fan) even without an Aquaero card.
     var ids = ["aq-temp-1", "aq-temp-2", "aq-temp-3", "aq-temp-4",
-               "aq-fan-1", "aq-fan-2", "aq-fan-3", "aq-fan-4"]
+               "aq-fan-1", "aq-fan-2", "aq-fan-3", "aq-fan-4", "aq-fan-5"]
     for (var j = 0; j < ids.length; j++)
       if (root.boundKey(ids[j]) !== "") return true
     return false
@@ -610,6 +635,32 @@ Panel {
   // unbound slots would otherwise render as dashes.
   function aqRowVisible(id) {
     return root.windowTargetVisible(id) && root.boundKey(id) !== ""
+  }
+  // Extra Sensors section: hide the whole block when every slot is hidden
+  // (unticked in the Sensors tab, toggled off, or unbound) so no empty header
+  // remains on the dashboard.
+  function anyAqRowVisible() {
+    var ids = ["aq-temp-1", "aq-temp-2", "aq-temp-3", "aq-temp-4",
+               "aq-fan-1", "aq-fan-2", "aq-fan-3", "aq-fan-4", "aq-fan-5"]
+    for (var i = 0; i < ids.length; i++)
+      if (root.aqRowVisible(ids[i])) return true
+    return false
+  }
+  function extraSensorsVisible() {
+    return root.windowSectionEnabled("Extra Sensors")
+        && root.aquaeroPresent() && root.anyAqRowVisible()
+  }
+  // Extra Sensors fan graphs share one row: count the visible fan slots and
+  // size each column so up to five sit side by side across the full width.
+  function aqFanCount() {
+    var n = 0
+    for (var i = 1; i <= 5; i++)
+      if (root.aqRowVisible("aq-fan-" + i)) n++
+    return n
+  }
+  function aqFanColWidth(rowWidth) {
+    var n = Math.max(1, root.aqFanCount())
+    return (rowWidth - Style.space(8) * (n - 1)) / n
   }
   // The AI section shows local llama-server details when one is running, and
   // falls back to the usage records written by the built-in omarchy.agents
@@ -661,7 +712,8 @@ Panel {
       parts.push(root.targetName("cpu-model") || "—")
     if (root.metrics && root.metrics.cpu) {
       parts.push(root.metrics.cpu.cores + "C/" + root.metrics.cpu.threads + "T")
-      parts.push(fmt(root.metrics.cpu.freq_ghz, "GHz", 2) + "/" + fmt(root.metrics.cpu.max_freq_ghz, "GHz", 2))
+      if (root.sensorEnabled("cpu.freq"))
+        parts.push(fmt(root.metrics.cpu.freq_ghz, "GHz", 2) + "/" + fmt(root.metrics.cpu.max_freq_ghz, "GHz", 2))
     }
     return parts.join(" - ")
   }
@@ -671,7 +723,7 @@ Panel {
     var parts = []
     if (root.windowTargetVisible("gpu-model"))
       parts.push(root.targetName("gpu-model") || "—")
-    if (root.metrics && root.metrics.gpu)
+    if (root.metrics && root.metrics.gpu && root.sensorEnabled("gpu.sclk"))
       parts.push(fmt(root.metrics.gpu.sclk_mhz, "MHz") + "/" + fmt(root.metrics.gpu.max_sclk_mhz, "MHz"))
     return parts.join(" - ")
   }
@@ -680,10 +732,10 @@ Panel {
   function vramSummaryLine() {
     var parts = []
     if (root.metrics && root.metrics.vram) {
-      if (root.windowTargetVisible("vram-mclk"))
+      if (root.windowTargetVisible("vram-mclk") && root.sensorEnabled("vram.mclk"))
         parts.push(fmt(root.metrics.vram.mclk_mhz, "MHz") + "/" + fmt(root.metrics.vram.max_mclk_mhz, "MHz"))
     }
-    return parts.length ? parts.join(" - ") : "—"
+    return parts.length ? parts.join(" - ") : ""
   }
   // Label for the VRAM temp graph: mem temp and/or junction, whichever of the
   // two targets is on. Names in white, values in their line colours.
@@ -832,6 +884,7 @@ Panel {
       { section: "Extra Sensors", id: "aq-fan-2", desc: "text + graph" },
       { section: "Extra Sensors", id: "aq-fan-3", desc: "text + graph" },
       { section: "Extra Sensors", id: "aq-fan-4", desc: "text + graph" },
+      { section: "Extra Sensors", id: "aq-fan-5", desc: "text + graph" },
       { section: "WiFi", id: "wifi-essid", desc: "essid · text", info: "wifi-essid" },
       { section: "WiFi", id: "wifi-ip", desc: "ip · text", info: "wifi-ip" },
       { section: "WiFi", id: "wifi-temp", desc: "temperature · text" },
@@ -902,8 +955,33 @@ Panel {
   // (model names, mclk) follow the toggle alone.
   function windowTargetVisible(id) {
     if (!root.windowTargetEnabled(id)) return false
-    var k = root.boundKey(id)
+    var k = root.rawBoundKey(id)
     return k === "" || root.sensorEnabled(k)
+  }
+  // A dashboard section is shown only when its Window-tab switch is on and at
+  // least one of its targets is visible, so unticking every sensor in a
+  // section (or hiding all its rows) removes the header too instead of
+  // leaving an empty block behind.
+  function sectionHasVisibleTarget(name) {
+    var ts = root.windowTargets
+    for (var i = 0; i < ts.length; i++)
+      if (ts[i].section === name && root.windowTargetVisible(ts[i].id)) return true
+    return false
+  }
+  function cpuSectionVisible() {
+    return root.windowSectionEnabled("CPU") && root.sectionHasVisibleTarget("CPU")
+  }
+  function ramSectionVisible() {
+    return root.windowSectionEnabled("RAM") && root.sectionHasVisibleTarget("RAM")
+  }
+  function gpuSectionVisible() {
+    return root.windowSectionEnabled("GPU") && root.sectionHasVisibleTarget("GPU")
+  }
+  function vramSectionVisible() {
+    return root.windowSectionEnabled("VRAM") && root.sectionHasVisibleTarget("VRAM")
+  }
+  function wifiSectionVisible() {
+    return root.windowSectionEnabled("WiFi") && root.sectionHasVisibleTarget("WiFi")
   }
   // Per-disk on/off for the main window. Stores disabled mount points, so
   // disks that appear later default to on.
@@ -964,6 +1042,9 @@ Panel {
       else if (idx >= 0) dis.splice(idx, 1)
     }
     root.persistSettings({ disabledSensors: dis })
+    root.noteCaseSensorOptions()
+    root.noteRangesSensors()
+    root.noteRangesGroups()
   }
   // ---- Bar sensor selection ----------------------------------------------
   readonly property var barNames: objectFrom(setting("barNames", ({})))
@@ -1066,12 +1147,21 @@ Panel {
     return { min: (r.min !== undefined && r.min !== null) ? Number(r.min) : 0,
              max: Number(r.max) }
   }
-  // Scale a sensor falls back to with no manual range: its own max when it
-  // has one (percent = 100, aquaero fans = hardware max RPM), else 0-100
-  // like the graphs' default canvas. Shown in the Ranges-tab placeholders.
+  // Scale a sensor falls back to with no manual range: a fixed per-kind
+  // default (0-100 %/°C, 0-2000 RPM, ...), never the sampler's per-sensor
+  // max. Shown in the Ranges-tab placeholders and used for fades and graph
+  // scales until a range is saved.
+  readonly property var defaultRangeMaxByKind: ({
+    temp: 100, percent: 100, memory: 100, fan: 2000, rate: 100,
+    power: 200, clock: 3000, freq: 5, in: 12, curr: 10
+  })
+  function defaultMaxForSensor(s) {
+    if (!s) return 100
+    var m = root.defaultRangeMaxByKind[s.kind]
+    return m > 0 ? m : 100
+  }
   function defaultRangeOf(key) {
-    var s = root.sensorByKey(key)
-    return { min: 0, max: (s && s.max > 0) ? Number(s.max) : 100 }
+    return { min: 0, max: root.defaultMaxForSensor(root.sensorByKey(key)) }
   }
   // Unit suffix for the Ranges page min/max fields, from the sensor kind,
   // so it is obvious what to type in (°C, %, RPM, MB/s, …).
@@ -1257,8 +1347,8 @@ Panel {
     // user-set range are a percentage — compare the displayed used/total
     // percent (frac*100), not the GiB figure, or the fade never triggers.
     // fracOf (R2-10) covers rebound percent sensors with no frac; sensors
-    // with neither frac nor max (temp/fan/power/clock — R3-2) fade by their
-    // raw value's position in the effective range instead of a flat 0%.
+    // with no frac (temp/fan/power/clock — R3-2) fade by their raw value's
+    // position in the effective range instead of a flat 0%.
     var f = root.fracOf(s)
     var val = (pct && f !== null) ? f * 100 : s.value
     return root.fadeColor(base, val, rng)
@@ -1468,14 +1558,26 @@ Panel {
            + caseSec.implicitHeight + Style.space(12)
     var h = headerRow.implicitHeight + Style.space(14)
           + tabBar.implicitHeight + Style.space(14)
-          + Math.max(cpuSec.implicitHeight, ramSec.implicitHeight) + Style.space(12) + Style.space(14)
-          + Math.max(gpuSec.implicitHeight, vramSec.implicitHeight) + Style.space(12) + Style.space(14)
+    var cpuVis = root.cpuSectionVisible()
+    var ramVis = root.ramSectionVisible()
+    if (cpuVis || ramVis) {
+      var cpuRamH = (cpuVis && ramVis) ? Math.max(cpuSec.implicitHeight, ramSec.implicitHeight)
+                    : (cpuVis ? cpuSec.implicitHeight : ramSec.implicitHeight)
+      h += cpuRamH + Style.space(12) + Style.space(14)
+    }
+    var gpuVis = root.gpuSectionVisible()
+    var vramVis = root.vramSectionVisible()
+    if (gpuVis || vramVis) {
+      var gpuVramH = (gpuVis && vramVis) ? Math.max(gpuSec.implicitHeight, vramSec.implicitHeight)
+                     : (gpuVis ? gpuSec.implicitHeight : vramSec.implicitHeight)
+      h += gpuVramH + Style.space(12) + Style.space(14)
+    }
     if (root.procsInMain) h += procTableSec.implicitHeight + Style.space(14)
-    if (root.aquaeroPresent()) h += extraSec.implicitHeight + Style.space(12) + Style.space(14)
-    h += disksSec.implicitHeight + Style.space(12) + Style.space(14)
+    if (root.extraSensorsVisible()) h += extraSec.implicitHeight + Style.space(12) + Style.space(14)
+    if (root.disksSectionVisible()) h += disksSec.implicitHeight + Style.space(12) + Style.space(14)
     // WiFi and AI sit side by side: the row takes the taller of the visible
     // ones, and only exists when at least one is shown.
-    var wifiVis = root.windowSectionEnabled("WiFi")
+    var wifiVis = root.wifiSectionVisible()
     var aiVis = root.windowSectionEnabled("AI") && root.aiPresent()
     if (wifiVis || aiVis) {
       var rowH = (wifiVis && aiVis) ? Math.max(wifiSec.implicitHeight, aiSec.implicitHeight)
@@ -1720,6 +1822,32 @@ Panel {
       if (all[i].mount === mount) return all[i]
     return null
   }
+  // Disk-card visibility follows the Sensors tab too: a card disappears when
+  // all three disk targets are hidden and its temp sensor is disabled (or
+  // absent). Temp comes from the NVMe hwmon sensor key the sampler publishes
+  // as temp_key so unticking that sensor hides the card's temp readout.
+  function diskTempVisible(mount) {
+    var live = root.diskRowFor(mount)
+    if (!live || live.temp_c === null || live.temp_c === undefined) return false
+    if (live.temp_key && !root.sensorEnabled(live.temp_key)) return false
+    return true
+  }
+  function diskCardVisible(mount) {
+    var base = "disk:" + mount
+    return root.windowTargetVisible(base + ":used")
+        || root.windowTargetVisible(base + ":read")
+        || root.windowTargetVisible(base + ":write")
+        || root.diskTempVisible(mount)
+  }
+  function anyDiskCardVisible() {
+    var rows = root.diskRows || []
+    for (var i = 0; i < rows.length; i++)
+      if (root.diskCardVisible(rows[i].mount)) return true
+    return false
+  }
+  function disksSectionVisible() {
+    return root.windowSectionEnabled("Disks") && root.anyDiskCardVisible()
+  }
 
   // Rebuild the whole history object so QML bindings on hist[...] re-evaluate.
   function applySample(text) {
@@ -1770,10 +1898,11 @@ Panel {
   // ---- Threshold alerts (improvement #6) --------------------------------
   // Temperature alerts are driven by the Ranges tab: each source (CPU/GPU/
   // RAM/Aquaero 1-4) latches on the rising edge past the max of its bound
-  // sensor's saved range (auto-range peaks excluded, #11) and fires one
-  // desktop notification; the latch clears only when the value drops
-  // ALERT_HYSTERESIS below that max. A source with no explicit max never
-  // alerts. Disk % and RAM % keep their own thresholds.
+  // sensor's saved range, else its fixed per-kind default range max
+  // (auto-range peaks excluded, #11), and fires one desktop notification;
+  // the latch clears only when the value drops ALERT_HYSTERESIS below that
+  // max. An unbound or disabled source never alerts. Disk % and RAM % keep
+  // their own thresholds.
   // Latches are per-source so one hot sensor doesn't mask another's clear.
   property bool alertDisk: false
   property bool alertRam: false
@@ -1784,7 +1913,8 @@ Panel {
     return false
   }
   // Percentage-of-range temp alarms: per-source latches, threshold = pct% of
-  // each source's explicit Ranges-tab max (early warning below the 100% alert).
+  // each source's effective Ranges-tab max (saved or fixed default; early
+  // warning below the 100% alert).
   property var alertTempPctLatches: ({})
   readonly property bool alertTempPctActive: {
     var l = root.alertTempPctLatches
@@ -1857,9 +1987,10 @@ Panel {
       if (f * 100 > diskPct) { diskPct = f * 100; diskMount = disks[i].mount }
     }
     // Temperature: per-source thresholds from the Ranges tab. Each source is
-    // checked against the max of its bound sensor's saved range — auto-range
-    // peaks are excluded (#11); a source with no explicit max never alerts
-    // (threshold 0 disables it in alertLevel).
+    // checked against the max of its bound sensor's saved range, else its
+    // fixed per-kind default range max — auto-range peaks are excluded (#11);
+    // an unbound or disabled source never alerts (threshold 0 disables it in
+    // alertLevel).
     var tsrc = [
       ["CPU", "cpu-temp", m.cpu ? m.cpu.temp_c : null],
       ["GPU", "gpu-temp", m.gpu ? m.gpu.temp_c : null],
@@ -1884,11 +2015,16 @@ Panel {
       var dn = root.targetName(target)
       if (!dn) dn = label
       else dn = dn.charAt(0).toUpperCase() + dn.slice(1)
-      // Threshold from the user's explicit saved max only: an auto-range peak
-      // is a graph scale, not an alarm limit — and it would re-fire on every
-      // new session high (#11). No explicit max → threshold 0 → never alerts.
+      // Threshold from the user's explicit saved max, else the bound sensor's
+      // fixed per-kind default range max: an auto-range peak is a graph scale,
+      // not an alarm limit — and it would re-fire on every new session high
+      // (#11). Unbound/disabled (key or bs missing) → threshold 0 → never alerts.
       var r = key ? root.sensorRanges[key] : null
-      var threshold = (r && r.max !== undefined && r.max !== null) ? Number(r.max) : 0
+      var threshold = 0
+      if (r && r.max !== undefined && r.max !== null)
+        threshold = Number(r.max)
+      else if (bs)
+        threshold = root.defaultMaxForSensor(bs)
       var prev = !!root.alertTempLatches[label]
       var now = alertLevel(tv === null || tv === undefined ? -1 : tv, threshold, prev)
       latches[label] = now
@@ -1896,8 +2032,9 @@ Panel {
         root.sendAlert(dn + " temperature above " + threshold + "°C",
           dn + " at " + Math.round(tv) + "°C")
       // Percentage-of-range alarm: fires at alertTempPct% of this source's
-      // explicit range max — an early warning below the 100% alert above.
-      // No explicit max (or 0%) → threshold 0 → never alerts. At 100% the
+      // effective range max (saved or fixed default) — an early warning below
+      // the 100% alert above. Unbound/disabled or 0% → threshold 0 → never
+      // alerts. At 100% the
       // pct threshold equals the range max, so it's suppressed as a duplicate
       // of the alarm above (R5-6): one crossing, one notification.
       var pctThreshold = threshold * root.alertTempPct / 100
@@ -1937,6 +2074,7 @@ Panel {
     var fanLatches = {}
     var spun = root.fanSpun
     for (var fk in root.sensorMap) {
+      if (!root.sensorEnabled(fk)) continue
       var fs = root.sensorMap[fk]
       if (!fs || fs.kind !== "fan") continue
       var fv = fs.value
@@ -2126,10 +2264,10 @@ Panel {
     }
     // Full-manual scaling: a user-set {min,max} range for this sensor wins and
     // is plotted exactly (no auto-scale headroom/hold on top of it). With no
-    // range set, the canvas keeps its own fixed maxValue — or the old
-    // peak+hold auto-scale for graphs that never had one — so nothing moves
-    // until a range is configured.
-    var rng = root.rangeOf(key)
+    // saved range, the fixed per-kind default range (defaultRangeOf) gives
+    // the graph the same scale its readout/colour fade uses; canvas.maxValue
+    // and peak+hold remain only as a last resort when no sensor key is known.
+    var rng = key ? (root.rangeOf(key) || root.defaultRangeOf(key)) : null
     var posMax
     if (rng && rng.max > 0) posMax = rng.max
     else if (canvas.maxValue > 0) posMax = canvas.maxValue
@@ -2137,8 +2275,13 @@ Panel {
         (root.heldMax[key + "-pos"] = holdMax(pts, root.heldMax[key + "-pos"] || 0))))
     var negMax
     if (twoWay) {
-      negMax = (rng && rng.min < 0) ? Math.abs(rng.min)
-        : scaleMax(negPts, (root.heldMax[key + "-neg"] = holdMax(negPts, root.heldMax[key + "-neg"] || 0)))
+      // Each direction uses its own sensor's effective range (saved, else
+      // fixed default); the positive key's range is the fallback when no
+      // extraKey was supplied.
+      var negRng = extraKey ? (root.rangeOf(extraKey) || root.defaultRangeOf(extraKey)) : rng
+      if (negRng && negRng.min < 0) negMax = Math.abs(negRng.min)
+      else if (negRng && negRng.max > 0) negMax = negRng.max
+      else negMax = scaleMax(negPts, (root.heldMax[key + "-neg"] = holdMax(negPts, root.heldMax[key + "-neg"] || 0)))
     } else negMax = 0
     // One-way graphs with a manual floor plot from min, not zero, so the trace
     // height agrees with fadeColor/thermometer (which span the full [min,max]).
@@ -2209,16 +2352,15 @@ Panel {
     var lineCol = rc ? Qt.color(rc) : canvas.lineColor
     series(pts, posMax, lineCol, true, posBase, false, true, posLo)
     if (twoWay) series(negPts, negMax, canvas.negLineColor || lineCol, false, negBase, false, true)
-    // Optional overlay (e.g. power on a load graph): scaled to canvas.overlayMax,
-    // which defaults to the fixed 0-100 °C axis so temperature reads the same on
-    // every graph even when the main series is in GiB rather than percent.
-    // Drawn on top, no fill.
+    // Optional overlay (e.g. power on a load graph): scaled to the overlay
+    // sensor's effective range (saved, else fixed per-kind default), falling
+    // back to canvas.overlayMax (default 0-100 °C). Drawn on top, no fill.
     var ov = canvas.overlayPts || []
     if (ov.length > 1) {
       // Manual range/colour for the overlay too (e.g. CPU/GPU power on a load
       // graph): the overlay's own key drives its scale + line, falling back to
       // the canvas's fixed overlayMax/overlayColor when unset.
-      var ovRng = extraKey ? root.rangeOf(extraKey) : null
+      var ovRng = extraKey ? (root.rangeOf(extraKey) || root.defaultRangeOf(extraKey)) : null
       var ovMax = (ovRng && ovRng.max > 0) ? ovRng.max : (canvas.overlayMax || 100)
       var ovLo = (!twoWay && ovRng && ovRng.min !== 0 && ovRng.min != null) ? ovRng.min : 0
       var ovCol = extraKey ? root.rangeColor(extraKey) : ""
@@ -2227,7 +2369,7 @@ Panel {
     // Second overlay (e.g. junction temp on the VRAM graph).
     var ov2 = canvas.overlay2Pts || []
     if (ov2.length > 1) {
-      var ov2Rng = extraKey2 ? root.rangeOf(extraKey2) : null
+      var ov2Rng = extraKey2 ? (root.rangeOf(extraKey2) || root.defaultRangeOf(extraKey2)) : null
       var ov2Max = (ov2Rng && ov2Rng.max > 0) ? ov2Rng.max : (canvas.overlay2Max || 100)
       var ov2Lo = (!twoWay && ov2Rng && ov2Rng.min !== 0 && ov2Rng.min != null) ? ov2Rng.min : 0
       var ov2Col = extraKey2 ? root.rangeColor(extraKey2) : ""
@@ -2955,15 +3097,15 @@ Panel {
           // ---------- CPU + SYSTEM MEMORY (side by side) ----------
           Row {
             id: cpuRamRow
-            visible: root.mainTab === 0 && (root.windowSectionEnabled("CPU") || root.windowSectionEnabled("RAM"))
+            visible: root.mainTab === 0 && (root.cpuSectionVisible() || root.ramSectionVisible())
             width: parent.width
             spacing: Style.space(14)
 
             // ---------- CPU ----------
             Rectangle {
-              visible: root.mainTab === 0 && root.windowSectionEnabled("CPU")
+              visible: root.mainTab === 0 && root.cpuSectionVisible()
               // Half width next to SYSTEM MEMORY; full width if it's disabled.
-              width: (root.windowSectionEnabled("CPU") && root.windowSectionEnabled("RAM")) ? (parent.width - Style.space(14)) / 2 : parent.width
+              width: (root.cpuSectionVisible() && root.ramSectionVisible()) ? (parent.width - Style.space(14)) / 2 : parent.width
               color: "transparent"
               implicitHeight: cpuSec.implicitHeight + Style.space(12)
               Column {
@@ -3006,6 +3148,7 @@ Panel {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 width: parent.width
+                visible: text !== ""
                 text: root.cpuSummaryLine()
                 color: Commons.Color.foreground
                 font.family: root.bar.fontFamily
@@ -3507,9 +3650,9 @@ Panel {
 
             // ---------- RAM ----------
             Rectangle {
-              visible: root.mainTab === 0 && root.windowSectionEnabled("RAM")
+              visible: root.mainTab === 0 && root.ramSectionVisible()
               // Half width next to CPU; full width if it's disabled.
-              width: (root.windowSectionEnabled("CPU") && root.windowSectionEnabled("RAM")) ? (parent.width - Style.space(14)) / 2 : parent.width
+              width: (root.cpuSectionVisible() && root.ramSectionVisible()) ? (parent.width - Style.space(14)) / 2 : parent.width
               color: "transparent"
               implicitHeight: ramSec.implicitHeight + Style.space(12)
               Column {
@@ -3722,15 +3865,15 @@ Panel {
           // ---------- GPU + VRAM (side by side) ----------
           Row {
             id: gpuVramRow
-            visible: root.mainTab === 0 && (root.windowSectionEnabled("GPU") || root.windowSectionEnabled("VRAM"))
+            visible: root.mainTab === 0 && (root.gpuSectionVisible() || root.vramSectionVisible())
             width: parent.width
             spacing: Style.space(14)
 
             // ---------- GPU ----------
             Rectangle {
-              visible: root.mainTab === 0 && root.windowSectionEnabled("GPU")
+              visible: root.mainTab === 0 && root.gpuSectionVisible()
               // Half width next to VRAM; full width if it's disabled.
-              width: (root.windowSectionEnabled("GPU") && root.windowSectionEnabled("VRAM")) ? (parent.width - Style.space(14)) / 2 : parent.width
+              width: (root.gpuSectionVisible() && root.vramSectionVisible()) ? (parent.width - Style.space(14)) / 2 : parent.width
               color: "transparent"
               implicitHeight: gpuSec.implicitHeight + Style.space(12)
               Column {
@@ -3772,7 +3915,7 @@ Panel {
 
                 // Summary line: model · sclk/max_sclk · temp.
                 Text {
-                  visible: root.windowSectionEnabled("GPU")
+                  visible: root.windowSectionEnabled("GPU") && text !== ""
                   textFormat: Text.PlainText
                   elide: Text.ElideRight
                   width: parent.width
@@ -3866,9 +4009,9 @@ Panel {
 
             // ---------- VRAM ----------
             Rectangle {
-              visible: root.mainTab === 0 && root.windowSectionEnabled("VRAM")
+              visible: root.mainTab === 0 && root.vramSectionVisible()
               // Half width next to GPU; full width if it's disabled.
-              width: (root.windowSectionEnabled("GPU") && root.windowSectionEnabled("VRAM")) ? (parent.width - Style.space(14)) / 2 : parent.width
+              width: (root.gpuSectionVisible() && root.vramSectionVisible()) ? (parent.width - Style.space(14)) / 2 : parent.width
               color: "transparent"
               implicitHeight: vramSec.implicitHeight + Style.space(12)
               Column {
@@ -3914,7 +4057,7 @@ Panel {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 width: parent.width
-                visible: root.metrics && root.metrics.vram
+                visible: root.metrics && root.metrics.vram && text !== ""
                 text: root.vramSummaryLine()
                 color: Commons.Color.foreground
                 font.family: root.bar.fontFamily
@@ -4077,8 +4220,7 @@ Panel {
 
           // ---------- Extra Sensors ----------
           Rectangle {
-            visible: root.mainTab === 0 && root.windowSectionEnabled("Extra Sensors")
-                     && root.aquaeroPresent()
+            visible: root.mainTab === 0 && root.extraSensorsVisible()
             width: parent.width
             color: "transparent"
             implicitHeight: extraSec.implicitHeight + Style.space(12)
@@ -4226,7 +4368,8 @@ Panel {
                 width: parent.width
                 spacing: Style.space(8)
                 Column {
-                  width: (parent.width - Style.space(8) * 3) / 4
+                  visible: root.aqRowVisible("aq-fan-1")
+                  width: root.aqFanColWidth(parent.width)
                   spacing: root.textGraphGap
                   Text {
                     textFormat: Text.RichText
@@ -4250,7 +4393,8 @@ Panel {
                 }
 
                 Column {
-                  width: (parent.width - Style.space(8) * 3) / 4
+                  visible: root.aqRowVisible("aq-fan-2")
+                  width: root.aqFanColWidth(parent.width)
                   spacing: root.textGraphGap
                   Text {
                     textFormat: Text.RichText
@@ -4274,7 +4418,8 @@ Panel {
                 }
 
                 Column {
-                  width: (parent.width - Style.space(8) * 3) / 4
+                  visible: root.aqRowVisible("aq-fan-3")
+                  width: root.aqFanColWidth(parent.width)
                   spacing: root.textGraphGap
                   Text {
                     textFormat: Text.RichText
@@ -4298,7 +4443,8 @@ Panel {
                 }
 
                 Column {
-                  width: (parent.width - Style.space(8) * 3) / 4
+                  visible: root.aqRowVisible("aq-fan-4")
+                  width: root.aqFanColWidth(parent.width)
                   spacing: root.textGraphGap
                   Text {
                     textFormat: Text.RichText
@@ -4320,6 +4466,31 @@ Panel {
                     onPaint: root.paintGraph(gAqF4, root.boundKey("aq-fan-4"))
                   }
                 }
+
+                Column {
+                  visible: root.aqRowVisible("aq-fan-5")
+                  width: root.aqFanColWidth(parent.width)
+                  spacing: root.textGraphGap
+                  Text {
+                    textFormat: Text.RichText
+                    visible: root.aqRowVisible("aq-fan-5")
+                    text: root.aqRowText("aq-fan-5", root.palAqFan)
+                    font.family: root.bar.fontFamily
+                    font.pixelSize: Style.font.body
+                  }
+                  Canvas {
+                    id: gAqF5
+                    visible: root.aqRowVisible("aq-fan-5")
+                    width: parent.width
+                    height: root.sectionGraphH
+                    renderStrategy: Canvas.Cooperative
+                    property var pts: root.hist[root.boundKey("aq-fan-5")] || []
+                    property real maxValue: 0
+                    property color lineColor: root.palAqFan
+                    onPtsChanged: requestPaint()
+                    onPaint: root.paintGraph(gAqF5, root.boundKey("aq-fan-5"))
+                  }
+                }
               }
             }
           }
@@ -4327,7 +4498,7 @@ Panel {
 
           // ---------- Disks ----------
           Rectangle {
-            visible: root.mainTab === 0 && root.windowSectionEnabled("Disks")
+            visible: root.mainTab === 0 && root.disksSectionVisible()
             width: parent.width
             color: "transparent"
             implicitHeight: disksSec.implicitHeight + Style.space(12)
@@ -4380,6 +4551,7 @@ Panel {
                   readonly property string readTarget: "disk:" + modelData.mount + ":read"
                   readonly property string writeTarget: "disk:" + modelData.mount + ":write"
                   property var live: root.diskRowFor(modelData.mount)
+                  visible: root.diskCardVisible(modelData.mount)
                   width: (parent.width - Style.space(8)) / 2
                   implicitHeight: diskCardBody.implicitHeight + 2 * Style.space(6) + 2
                   radius: Style.space(6)
@@ -4449,6 +4621,7 @@ Panel {
                           Text {
                             textFormat: Text.PlainText
                             anchors.verticalCenter: parent.verticalCenter
+                            visible: root.windowTargetVisible(usedTarget)
                             // Zero-pad single-digit percentages so the temp after it lines up across cards.
                             text: root.usedChip(usedTarget)
                             color: root.diskStatColor(usedTarget)
@@ -4458,14 +4631,17 @@ Panel {
                           Text {
                             textFormat: Text.PlainText
                             anchors.verticalCenter: parent.verticalCenter
-                            visible: live && live.temp_c !== null
+                            visible: root.diskTempVisible(modelData.mount)
                             // R2-13: guard the bindings too — visible: doesn't
                             // stop them evaluating, and a vanished mount makes
                             // `live` null mid-sample (TypeError per disk).
                             text: (live && live.temp_c !== null) ? " - " + live.temp_c + "°C" : ""
-                            // No sensor key of its own, so no Ranges-tab entry:
-                            // fade over the default 0-100 temp scale.
-                            color: live ? root.fadeColor(Commons.Color.foreground, live.temp_c, { min: 0, max: 100 }) : Commons.Color.foreground
+                            // Disk temp has no Ranges-tab row, so use the temp
+                            // sensor's saved range if any, else its fixed
+                            // default (0-100 °C).
+                            color: live ? root.fadeColor(Commons.Color.foreground, live.temp_c,
+                              (live.temp_key ? root.rangeOf(live.temp_key) : null)
+                              || root.defaultRangeOf(live.temp_key)) : Commons.Color.foreground
                             font.family: root.bar.fontFamily
                             font.pixelSize: Style.font.body
                           }
@@ -4593,7 +4769,7 @@ Panel {
 
           // ---------- WiFi ----------
           Rectangle {
-            visible: root.mainTab === 0 && root.windowSectionEnabled("WiFi")
+            visible: root.mainTab === 0 && root.wifiSectionVisible()
             // Full width when the AI section is hidden (no server / disabled).
             width: (root.windowSectionEnabled("AI") && root.aiPresent()) ? (parent.width - Style.space(8)) / 2 : parent.width
             color: "transparent"
@@ -4814,7 +4990,7 @@ Panel {
           Rectangle {
             visible: root.mainTab === 0 && root.windowSectionEnabled("AI") && root.aiPresent()
             // Full width when the WiFi section is disabled.
-            width: root.windowSectionEnabled("WiFi") ? (parent.width - Style.space(8)) / 2 : parent.width
+            width: root.wifiSectionVisible() ? (parent.width - Style.space(8)) / 2 : parent.width
             color: "transparent"
             implicitHeight: aiSec.implicitHeight + Style.space(12)
 

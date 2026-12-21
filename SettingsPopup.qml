@@ -1072,7 +1072,7 @@ KeyboardPanel {
               topPadding: Style.space(10)
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
-              text: "Manual min/max per sensor — graphs plot against this range instead of auto-scaling, and readouts colour against it. Clear both fields to fall back to the default scale. Click a swatch to set that sensor's graph-line and readout colour."
+              text: "Manual min/max per sensor — graphs plot against this range instead of the default scale, and readouts, graph redline and Case diagram colour against it. Clear both fields to fall back to the sensor kind's default range (shown as placeholders). Click a swatch to set that sensor's graph-line and readout colour."
               color: Commons.Color.muted
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
@@ -1209,7 +1209,7 @@ KeyboardPanel {
               width: parent.width
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
-              text: "0 disables an alarm. Temp alarm fires when a main source (CPU/GPU/RAM/Aquaero) rises above this percentage of its Ranges-tab max — an early warning below the 100% alert. Fan alarm is inverted — it fires when a fan drops below the bound; only fans seen spinning are checked, so dead headers and zero-RPM-idle fans stay silent."
+              text: "0 disables an alarm. Temp alarm fires when a main source (CPU/GPU/RAM/Aquaero) rises above this percentage of its Ranges-tab max (the saved range, or the sensor's fixed default range when none is saved) — an early warning below the 100% alert. Fan alarm is inverted — it fires when a fan drops below the bound; only fans seen spinning are checked, so dead headers and zero-RPM-idle fans stay silent."
               color: Commons.Color.muted
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
@@ -1392,8 +1392,8 @@ KeyboardPanel {
                         }
                         var v = parseFloat(rangeMaxF.text)
                         // Same R2-6 rule as Min: a typed Max equal to the
-                        // default max must still save — that explicit range is
-                        // what arms the temperature alert at the default max.
+                        // default max must still save, so the saved range is
+                        // shown/kept and can be edited later.
                         if (!isNaN(v) && !(saved !== null && v === saved.max)) {
                           // Same as the Min field: a blank Min means "use the
                           // default", not 0 — fall back to the current (or

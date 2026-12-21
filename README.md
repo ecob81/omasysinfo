@@ -54,6 +54,12 @@ shell (or log out and back in):
 The gear icon in the dashboard header opens the settings popup:
 
 - **Bar tab** — widget mode (Value/Icon), which sensors the bar shows, labels
+- **Sensors tab** — tick which sensors appear everywhere in the plugin
+  (dashboard, bar, Ranges tab, Case diagrams and alerts); unticked sensors are
+  hidden from those surfaces but stay listed here to be re-enabled
+- **Ranges tab** — per-sensor min/max, gradual colouring and threshold alerts;
+  unset ranges fall back to the fixed per-kind defaults (e.g. 0–100 °C, 0–2000
+  RPM) for graphs, readout colours, Case diagrams and temperature alerts
 - **Window tab** — rename sections, enable/disable sections, targets and disks,
   disk order
 - **Other tab** — stay-open mode, refresh rate (1–10 s), graph range (1–30 min),
@@ -75,7 +81,12 @@ Settings persist in `shell.json` with a backup at
   junction reading.
 - The GPU fan is reported in RPM via NVML, falling back to the `nvidia-smi`
   percentage where the RPM API is unavailable; the percentage is also kept as
-  a separate GPU sensor. Settings group it with the other GPU sensors; the
+  a separate GPU sensor. A card that reports several fans gets one RPM sensor
+  per fan (`gpu.fan` is the first, `gpu.fan2` the second) and one percentage
+  sensor per fan (`gpu.fan_pct` first, `gpu.fan_pct2` second) from NVML's
+  per-fan speed call, falling back to `nvidia-smi`'s single percentage when
+  that call has nothing. Settings group them
+  with the other GPU sensors; the
   dashboard shows it in the Extra Sensors fan row with the motherboard
   headers. Without an Aquaero card the Extra Sensors fan slots fall back to
   the machine's other fans.

@@ -9,6 +9,11 @@ semantic versioning. The plugin is pre-release: development builds carry an
 
 ### Added
 
+- A fifth Extra Sensors fan graph slot (`aq-fan-5`). The fan graphs share one
+  row sized to the number of visible slots, so up to five fans — for example
+  three motherboard headers plus both GPU fans — sit side by side across the
+  full width. Without an Aquaero card the sampler fills the fifth slot with
+  the next fan it finds (a two-fan GPU now fills slots 4 and 5).
 - Process table keyboard navigation and kill: arrow keys move the row
   selection, `t` or Delete sends SIGTERM and `K` sends SIGKILL to the
   selected process; right-clicking a row offers both in a menu. The
@@ -46,6 +51,34 @@ semantic versioning. The plugin is pre-release: development builds carry an
 
 ### Changed
 
+- Colour fading and temperature alerts now use the fixed per-kind default
+  ranges when a sensor has no saved manual range, instead of hardcoded
+  per-element windows (Case diagram colours/thermometers) or staying silent
+  (temperature alerts). Graph scales and redline gradients also fall back to
+  the default range, including both directions of two-way graphs and
+  overlays. Auto-range session peaks still never arm alarms.
+- Unticking a sensor in the **Sensors** tab now hides it everywhere in the
+  plugin, not only in the main-window rows: bound dashboard readouts and
+  graphs, CPU/GPU/VRAM summary clocks, disk-card temperatures, section headers
+  with nothing left to show, the Ranges tab, Case-diagram channels and
+  thermometers, the bar's Value mode, and temperature/fan alerts. Sensors can
+  still be re-enabled or rebound from the Sensors and Window/Case pickers.
+- Default sensor ranges come from a fixed per-kind table instead of the
+  sampler's per-sensor `max`: percent/memory 0–100, temp 0–100 °C, fan
+  0–2000 RPM, rate 0–100 MB/s, power 0–200 W, clock 0–3000 MHz, freq 0–5
+  GHz, in 0–12 V, curr 0–10 A. These apply to the Ranges-tab placeholders,
+  fade colours and default graph scales until a range is saved. The sampler
+  no longer emits a `max` field on sensors.
+- NVIDIA GPUs that report more than one fan (dual-fan coolers) now expose one
+  RPM sensor per fan instead of a single merged reading: `gpu.fan` is the
+  first fan (same key, so saved ranges, bindings and the Extra Sensors default
+  slot keep working) and `gpu.fan2`, `gpu.fan3`… follow, numbered in the
+  Sensors tab as **GPU fan 1 RPM**, **GPU fan 2 RPM**. Percentages are split
+  per fan too via NVML's per-fan speed call (`gpu.fan_pct` for fan 1,
+  `gpu.fan_pct2` for fan 2 — **GPU fan 1 %**, **GPU fan 2 %**), falling back
+  to `nvidia-smi`'s single percentage when per-fan values aren't available.
+  Single-fan cards are unchanged. This lets the Case tab's two GPU fan
+  channels follow each fan separately.
 - Choosing an agent in **AI agent** now shows that agent in the main window
   even while a local llama-server is running; Auto keeps the local-first
   behaviour.

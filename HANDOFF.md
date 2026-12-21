@@ -3208,3 +3208,144 @@ the running Hyprland pid (today: `_1797885104_237178589`).
 
 Deployed Panel.qml + bin/omasysinfo (md5 parity), cleared qmlcache,
 shell restarted (pid 687608), fresh log clean; visual pass pending.
+
+## Default ranges fixed per kind; sampler max removed (2026-12-21)
+
+User: "nothing should use the sensors own max value they should all use
+the default values on first run" — fixed per-kind table chosen:
+percent/memory 0-100, temp 0-100, fan 0-2000, rate 0-100, power 0-200,
+clock 0-3000, freq 0-5, in 0-12, curr 0-10 (fallback 100 for unknown
+kinds). `Panel.qml`: `defaultRangeMaxByKind` + `defaultMaxForSensor`;
+`defaultRangeOf`, `sensorMax` (graph maxValue via `targetMax`) and
+`fracOf` no longer read `s.max` (`fracOf` now only frac/percent).
+`bin/omasysinfo`: `sensor()` dropped `max_value` and the `max` field;
+aquaero fan max still feeds the RPM (%) text. Fallback only — nothing is
+written to `sensorRanges`. Tests: test_sample_types asserts no `max` key;
+test_static asserts Panel.qml has no `s.max`.
+
+## Fifth fan graph slot + dynamic fan row (2026-12-21 ~23:00)
+
+User wanted up to 5 fan graphs side by side. Added `aq-fan-5`:
+- `bin/omasysinfo`: fan slots loop 1..5 (`aq-fans` includes "Fan 5");
+  without Aquaero the fifth fallback slot takes the next other fan (3
+  headers + 2 GPU fans now fill slots 1-5); with Aquaero 4 fans, slot 5
+  takes the first non-Aquaero fan. `aq-temp-1..4` unchanged.
+- `Panel.qml`: `aq-fan-5` in `aquaeroPresent()` ids and `windowTargets`;
+  new `aqFanCount()`/`aqFanColWidth(rowWidth)` size each fan column to
+  `(rowWidth - 8*(n-1))/n`; each fan Column now has `visible:
+  aqRowVisible(...)` so Row skips unbound slots (gAqF5 canvas added).
+  Temp row stays 4 fixed columns.
+- `tests/test_sampler.py`: fan-slot defaults test covers 5 slots.
+- `CHANGELOG.md` Added entry.
+Verified: sampler 7/7, static 3/3, py_compile OK; cleared qmlcache +
+`omarchy-restart-shell` (auto-reload doesn't recompile changed QML),
+log clean, sampler running. Live defaults: aq-fan-4 -> gpu.fan (GPU fan
+1), aq-fan-5 -> gpu.fan2 (GPU fan 2); user's saved aq-fan-1..3 names
+CPU/Top/Bottom unchanged.
+
+## Per-fan GPU fan percentages (2026-12-21 ~23:05)
+
+User asked why GPU 1 / GPU 2 had RPM graphs but no percentages. NVML's
+`nvmlDeviceGetFanSpeed_v2(handle, fan, &pct)` gives per-fan percentages
+(verified on this 2-fan card). `bin/omasysinfo`: `nvidia_fan_rpms()`
+became `nvidia_fan_readings()` returning `(rpms, pcts)` from one NVML
+session; `nvidia_smi()` stores `fan_pcts`; `build_sensors` emits
+`gpu.fan_pct` ("GPU fan 1 %") and `gpu.fan_pct2` ("GPU fan 2 %") for
+multi-fan cards, keeping the old single `gpu.fan_pct` "GPU fan %" when
+per-fan pcts are unavailable; single-fan cards unchanged. They show up
+in the Settings sensor picker / Sensors tab / Ranges and can be bound
+to any window target (no new default slot — the 5 fan slots are RPM).
+Tests: new test_gpu_fans_per_fan_percentage; sampler 8/8, static 3/3.
+README + CHANGELOG updated. No QML change, so no shell restart needed.
+
+
+## Unticked sensors hidden everywhere (2026-12-21)
+
+User: "any sensor not ticked in the sensors tab disappears from the system
+tab/main display windows and from every where else in the plugin".
+- `Panel.qml`: split `boundKey()` into `rawBoundKey()` (override/default
+  lookup) + `boundKey()` (returns "" when `!sensorEnabled(key)`), so
+  `targetForSensor`, `statColor`, `targetText`, `targetField`, `rangeSpin`,
+  `rangeStyle` and `checkAlerts` all treat a disabled sensor as unbound;
+  `targetSensorDisabled(target)` lets the Case diagrams hide instead of
+  falling back to raw sampler fields. `windowTargetVisible()` tests
+  `rawBoundKey()` so a disabled sensor still hides its target.
+- Ranges rows/groups skip disabled keys (`noteRangesSensors`/
+  `noteRangesGroups`); `toggleCategory` now refreshes the same caches as
+  `toggleSensorEnabled`. Fan alerts skip disabled sensors; temp alerts lose
+  their threshold because `boundKey` is "".
+- Summary clocks (`cpu.freq`, `gpu.sclk`, `vram.mclk`) and disk-card temp
+  follow their sensors; sampler disks() now emits `temp_key` (same
+  `hwmon.<chip_key>.temp1` naming as `hwmon_sensors()` via shared
+  `hwmon_chip_keys()`), and `diskTempVisible()`/`diskCardVisible()` hide the
+  temp readout/card accordingly. Disk used chip is gated on its target.
+- Dashboard sections hide when they have no visible targets:
+  `sectionHasVisibleTarget(name)` + `cpu/ram/gpu/vram/wifiSectionVisible()`;
+  Extra Sensors uses `extraSensorsVisible()` (section on, aquaero present,
+  any `aqRowVisible`), Disks uses `disksSectionVisible()`; `tabBaseHeight`
+  matches. WiFi link bars/ESSID/IP and System kernel/uptime are info, not
+  sensor-backed.
+- `DiagramHelpers.js`: `selSensor()` returns null when the picked sensor is
+  unticked; `CaseDiagram.qml`/`CaseDiagramRidge.qml` add `tempVisible()` and
+  hide CPU/GPU thermometers when their bound sensor is disabled; `boundVal()`
+  returns null instead of raw fallback.
+- Tests: `test_static.py` new `test_disabled_sensors_hidden_everywhere`;
+  `test_sampler.py` checks disk `temp_key` is a string. sampler 8/8,
+  static 4/4, `omarchy plugin validate .` clean. Cleared qmlcache +
+  `omarchy-restart-shell`; checked dashboard with extra sensors disabled and
+  restored settings (verified `disabledSensors` restored byte-for-byte).
+
+
+## Default ranges now drive all colour fades, graphs and temp alarms (2026-12-21)
+
+User: "I don't think the colour changing feature is using the default values
+assigned. Maybe the alarms aren't either." Clarified: "I meant the default
+range values". Audit found the fixed per-kind table was only used by
+`statColor`/`coreStatColor`/`keyStatColor`/`targetMax`; other consumers still
+used hardcoded bands or required a saved range:
+- `DiagramHelpers.js` `rangeStyle()`/`rangeSpin()` now use
+  `host.rangeOf(key) || host.defaultRangeOf(key)` (saved/manual wins, Auto
+  peak still wins when on). Case diagram temperatures now scale/fade over
+  0-100 °C and fans/pumps over 0-2000 RPM like the dashboard, instead of
+  30-90 / 20-40 / 30-40 / 0-50 hardcoded windows or identity-colour fans.
+  `defLo/defHi` remain last-resort fallbacks only when no host/default exists.
+- `Panel.qml` `paintGraph()` now uses the effective range (saved/Auto else
+  fixed default) for `posMax`/`posLo`, graph redline scale, overlays
+  (`ovRng`/`ov2Rng`) and both directions of two-way graphs (negative side
+  uses `extraKey`'s own range, else the positive key's). `canvas.maxValue`
+  and peak-hold remain fallbacks for unknown keys only.
+- `checkAlerts()` temperature thresholds now use saved `sensorRanges[key].max`
+  when present, else `defaultMaxForSensor(bs)` for the bound sensor. Auto
+  peaks still excluded (#11); unbound/disabled targets (boundKey "") still
+  have threshold 0 so they never alert. Both the 100% alarm and
+  `alertTempPct` % alarm follow this.
+- Disk temp fade now uses its sensor's effective/default range instead of a
+  hardcoded 0-100 (same value today, future-proof).
+- `SettingsPopup.qml` alarm/range notes updated.
+- Tests: `tests/test_static.py` new `test_colour_and_alarms_use_default_ranges`;
+  static 5/5, sampler 8/8, `omarchy plugin validate .` clean.
+
+## KNOWN ISSUE for next session: GPU2 "temperature above 2000°C" alert (2026-12-21)
+
+User report: "I'm getting GPU2 temp alarms above 2000 degrees." Do not forget;
+left unfixed at user's request so the current work could be committed.
+
+Likely cause: `checkAlerts()` builds `tsrc` for Aquaero temps (`aq-temp-N`)
+and then overrides the value with the BOUND sensor's value. In the live
+`shell.json`, `aq-temp-2` (window name "GPU2") is bound to `gpu.fan2` — an
+RPM sensor (kind `fan`, value ~0-2000) — not a temperature sensor. The
+threshold fallback added in this commit then uses
+`defaultMaxForSensor(bs)` = 2000 for that fan kind, while the alert text
+always appends "°C", producing e.g. "GPU2 temperature above 2000°C" /
+"GPU2 at <RPM>°C". Also note `aq-temp-1`/`aq-temp-2` are in
+`disabledWindowTargets`, yet the alert loop still processes their bindings.
+
+Suggested fix for next session:
+- Temperature alerts should only use a bound sensor whose `kind === "temp"`
+  (otherwise fall back to the raw Aquaero temperature field, or skip the
+  source if that is unavailable/disabled).
+- Consider skipping alert sources whose window target is disabled
+  (`windowTargetEnabled(target)`), matching the hidden readouts.
+- Use the source's semantic kind/unit for threshold and notification text,
+  not the bound sensor's kind blindly.
+- Re-test CPU/GPU/RAM/Aquaero temp alarms plus the default-range fallback.

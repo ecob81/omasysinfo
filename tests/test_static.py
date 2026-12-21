@@ -50,6 +50,83 @@ def test_manifest_schema_matches_qml():
         "barWidget.defaults keys not in schema: %s" % extra_defaults
 
 
+def test_ranges_use_fixed_defaults_not_sampler_max():
+    # Range defaults come from the fixed per-kind table; nothing reads the
+    # sampler's old per-sensor max field.
+    panel = (ROOT / "Panel.qml").read_text()
+    assert "defaultRangeMaxByKind" in panel
+    assert not re.search(r"\bs\.max\b", panel), \
+        "Panel.qml still reads the sampler max"
+
+
+def test_disabled_sensors_hidden_everywhere():
+    # Unticked Sensors-tab sensors must disappear from every surface, not
+    # just the main-window rows: boundKey() filters them centrally, Ranges
+    # rows skip them, the Case diagrams hide their readouts, alerts ignore
+    # them, and non-target summary/disk fields follow their sensor.
+    panel = (ROOT / "Panel.qml").read_text()
+    m = re.search(r"function boundKey\(target\) \{.*?\n  \}", panel, re.S)
+    assert m and "sensorEnabled" in m.group(0), \
+        "boundKey() does not honour sensorEnabled"
+    assert "function rawBoundKey(target)" in panel
+    assert "function targetSensorDisabled(target)" in panel
+    assert panel.count("!root.sensorEnabled(k)") >= 2, \
+        "Ranges rows/groups do not skip disabled sensors"
+    assert "if (!root.sensorEnabled(fk)) continue" in panel, \
+        "fan alerts do not skip disabled sensors"
+    assert 'sensorEnabled("cpu.freq")' in panel
+    assert 'sensorEnabled("gpu.sclk")' in panel
+    assert 'sensorEnabled("vram.mclk")' in panel
+    assert "diskTempVisible" in panel and "temp_key" in panel
+    # Dashboard section headers disappear when all their targets are hidden.
+    for helper in ("sectionHasVisibleTarget", "cpuSectionVisible",
+                   "ramSectionVisible", "gpuSectionVisible",
+                   "vramSectionVisible", "wifiSectionVisible",
+                   "extraSensorsVisible", "disksSectionVisible"):
+        assert helper in panel, helper + " missing"
+    assert panel.count("root.windowSectionEnabled(\"CPU\")") == 2, \
+        "CPU section still renders with all targets hidden"
+    for helper in ("cpuSectionVisible", "ramSectionVisible",
+                   "gpuSectionVisible", "vramSectionVisible",
+                   "wifiSectionVisible"):
+        assert "root.mainTab === 0 && root." + helper + "()" in panel, \
+            helper + " not used for section visibility"
+    assert "root.cpuSectionVisible() || root.ramSectionVisible()" in panel
+    assert "root.gpuSectionVisible() || root.vramSectionVisible()" in panel
+    helpers = (ROOT / "DiagramHelpers.js").read_text()
+    sel = re.search(r"function selSensor\(host, target\) \{.*?\n\}", helpers, re.S)
+    assert sel and "sensorEnabled" in sel.group(0), \
+        "Case diagram pick-your-own channels ignore disabled sensors"
+    for name in ("CaseDiagram.qml", "CaseDiagramRidge.qml"):
+        qml = (ROOT / name).read_text()
+        assert "targetSensorDisabled" in qml, \
+            name + " falls back to raw readings for disabled sensors"
+        assert "tempVisible" in qml, \
+            name + " still draws disabled CPU/GPU thermometers"
+
+
+def test_colour_and_alarms_use_default_ranges():
+    # Colour fading (dashboard, bar, graphs, Case diagrams) and temperature
+    # alerts fall back to the fixed per-kind default ranges when no manual
+    # range is saved, not to hardcoded per-element windows or "never alert".
+    panel = (ROOT / "Panel.qml").read_text()
+    assert "root.rangeOf(key) || root.defaultRangeOf(key)" in panel, \
+        "paintGraph does not fall back to default ranges"
+    assert "root.rangeOf(extraKey) || root.defaultRangeOf(extraKey)" in panel, \
+        "graph overlay/negative series does not fall back to default ranges"
+    assert "root.rangeOf(extraKey2) || root.defaultRangeOf(extraKey2)" in panel, \
+        "graph second overlay does not fall back to default ranges"
+    alerts = re.search(r"function checkAlerts\(\) \{.*?\n  \}", panel, re.S)
+    assert alerts and "root.defaultMaxForSensor(bs)" in alerts.group(0), \
+        "temperature alerts ignore default ranges"
+    assert "saved max only" not in panel and "no explicit max never alerts" not in panel
+    helpers = (ROOT / "DiagramHelpers.js").read_text()
+    for fn in ("rangeSpin", "rangeStyle"):
+        m = re.search(r"function " + fn + r"\(.*?\n\}", helpers, re.S)
+        assert m and "defaultRangeOf" in m.group(0), \
+            "Case diagram " + fn + " ignores default ranges"
+
+
 def find_qmllint():
     for cand in (shutil.which("qmllint"), "/usr/lib/qt6/bin/qmllint"):
         if cand and Path(cand).exists():

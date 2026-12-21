@@ -142,6 +142,9 @@ function selSensor(host, target) {
   if (!host) return null
   var key = host.windowBindings[target]
   if (!key) return null
+  // Unticked in the Sensors tab: the channel reads as unassigned (readout
+  // hidden, blades idle), matching the Window-tab targets.
+  if (host.sensorEnabled && !host.sensorEnabled(key)) return null
   return host.sensorByKey(key) || null
 }
 
@@ -151,15 +154,17 @@ function selVal(host, target) {
 }
 
 // Spin rate (radians per 50 ms tick) for a rotating element, normalised to
-// its channel's Ranges-tab range when one is set: range-min spins at
-// `minSpin`, range-max at `maxSpin`, linear between and clamped. With no
-// range set the element keeps its fallback scale (the defLo–defHi window
-// through the same envelope).
+// its channel's effective range (saved Ranges-tab range, else the fixed
+// per-kind default): range-min spins at `minSpin`, range-max at `maxSpin`,
+// linear between and clamped. Only when no range exists at all does the
+// element keep its fallback scale (the defLo–defHi window through the same
+// envelope).
 function rangeSpin(host, target, value, defLo, defHi, minSpin, maxSpin) {
   var lo = defLo, hi = defHi
   if (host) {
     var key = host.boundKey(target)
-    var rng = key ? host.rangeOf(key) : null
+    var rng = key ? (host.rangeOf(key)
+                     || (host.defaultRangeOf ? host.defaultRangeOf(key) : null)) : null
     if (rng && rng.max > rng.min) { lo = rng.min; hi = rng.max }
   }
   var f = 0
@@ -173,12 +178,13 @@ function rangeSpin(host, target, value, defLo, defHi, minSpin, maxSpin) {
 
 // Ranges-tab integration: one helper every live-coloured element goes
 // through. When the sensor bound to `target` has a manual range in the
-// Ranges tab, the element takes that range — fills scale to [min, max] and
-// the colour fades base→red across it. With no range set the element keeps
-// its own default scale, but a picked swatch or gradual-off still applies;
-// with no binding it keeps its own hardcoded heat gradient. Returns
-// { color, lo, hi }; `baseColor` is the element's identity colour used as
-// the fade base when no swatch is picked.
+// Ranges tab, the element takes that range; otherwise it uses the fixed
+// per-kind default range (defaultRangeOf) — fills scale to [min, max] and
+// the colour fades base→red across it, matching the panel's statColor. A
+// picked swatch or gradual-off still applies; only when no range exists at
+// all does the element fall back to its own defLo/defHi window, or its
+// identity colour. Returns { color, lo, hi }; `baseColor` is the element's
+// identity colour used as the fade base when no swatch is picked.
 function rangeStyle(host, target, value, baseColor, fallbackColor, defLo, defHi) {
   var out = { color: fallbackColor,
               lo: defLo !== undefined ? defLo : 0,
@@ -187,6 +193,7 @@ function rangeStyle(host, target, value, baseColor, fallbackColor, defLo, defHi)
   var key = host.boundKey(target)
   if (!key) return out
   var rng = host.rangeOf(key)
+    || (host.defaultRangeOf ? host.defaultRangeOf(key) : null)
   if (rng) {
     out.lo = rng.min
     out.hi = rng.max
@@ -197,12 +204,6 @@ function rangeStyle(host, target, value, baseColor, fallbackColor, defLo, defHi)
     out.color = host.hexColor(base)
     return out
   }
-  // Fade across the manual range when one is set, else across the element's
-  // own default window — so a picked swatch or gradual-off still applies
-  // without a manual range, matching the panel's statColor. Elements with
-  // no default window (the fan/pump sites) keep their identity colour until
-  // a manual range is set (R2-2): the old {0,1} fallback window made any
-  // RPM ≥ 1 fade fully red.
   if (rng)
     out.color = host.fadeColor(base, value, rng)
   else if (defLo !== undefined && defHi !== undefined)

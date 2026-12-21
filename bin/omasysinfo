@@ -86,16 +86,27 @@ def _resolve_block_dev(dev):
     return dev
 
 
-def disk_temp_c(dev):
-    """Disk temperature in °C via the NVMe controller's hwmon, or None."""
+def disk_temp(dev):
+    """(temperature °C, hwmon sensor key) via the NVMe controller's hwmon.
+
+    The key matches the `hwmon.<chip_key>.temp1` sensor hwmon_sensors()
+    publishes (same chip-name de-duplication), so the QML can hide the disk
+    card's temperature when that sensor is unticked in the Sensors tab.
+    """
     m = re.match(r"nvme(\d+)", _resolve_block_dev(dev) or "")
     if not m:
-        return None
+        return None, ""
     for link in glob.glob(f"/sys/class/nvme/nvme{m.group(1)}/hwmon*"):
         v = read_int(os.path.join(link, "temp1_input"))
         if v is not None:
-            return v // 1000
-    return None
+            chip_key = hwmon_chip_keys().get(os.path.realpath(link), "")
+            return v // 1000, (f"hwmon.{chip_key}.temp1" if chip_key else "")
+    return None, ""
+
+
+def disk_temp_c(dev):
+    """Disk temperature in °C via the NVMe controller's hwmon, or None."""
+    return disk_temp(dev)[0]
 
 
 def discover_disks():
@@ -855,44 +866,65 @@ def gddr6_temps():
 
 _nv_cache = {}
 
-def nvidia_fan_rpm():
-    """Maximum current fan RPM across the first NVIDIA GPU's fans, or None.
+def nvidia_fan_readings():
+    """Per-fan (rpms, pcts) for the first NVIDIA GPU, or (None, None).
 
-    nvidia-smi only reports a percentage. NVML's nvmlDeviceGetFanSpeedRPM
-    (the newer struct-based call) returns RPM and works without root on the
-    driver that supports it.
+    One entry per fan the driver reports, in NVML's fan order (None for a
+    fan whose reading failed), so a dual-fan card stays two separately
+    readable fans instead of one merged number: rpms from the struct-based
+    nvmlDeviceGetFanSpeedRPM, percentages from nvmlDeviceGetFanSpeed_v2
+    (one value per fan). Either list is None when its API, the fan count or
+    the device handle is unavailable; nvidia-smi alone only reports a
+    single percentage.
     """
     try:
         nv = ctypes.CDLL("libnvidia-ml.so.1")
     except OSError:
-        return None
-    if not hasattr(nv, "nvmlDeviceGetFanSpeedRPM"):
-        return None
+        return None, None
+    has_rpm = hasattr(nv, "nvmlDeviceGetFanSpeedRPM")
+    has_pct = hasattr(nv, "nvmlDeviceGetFanSpeed_v2")
+    if not has_rpm and not has_pct:
+        return None, None
 
     class FanInfo(ctypes.Structure):
         _fields_ = [("version", ctypes.c_uint), ("fan", ctypes.c_uint),
                     ("speed", ctypes.c_uint)]
 
     if nv.nvmlInit_v2() != 0:
-        return None
+        return None, None
     try:
         handle = ctypes.c_void_p()
         if nv.nvmlDeviceGetHandleByIndex_v2(0, ctypes.byref(handle)) != 0:
-            return None
+            return None, None
         nv.nvmlDeviceGetNumFans.argtypes = [ctypes.c_void_p,
                                             ctypes.POINTER(ctypes.c_uint)]
         count = ctypes.c_uint(1)
         if nv.nvmlDeviceGetNumFans(handle, ctypes.byref(count)) != 0:
-            return None
-        nv.nvmlDeviceGetFanSpeedRPM.argtypes = [ctypes.c_void_p,
-                                                ctypes.POINTER(FanInfo)]
-        version = ctypes.sizeof(FanInfo) | (1 << 24)
-        speeds = []
-        for fan in range(max(1, count.value)):
-            info = FanInfo(version=version, fan=fan, speed=0)
-            if nv.nvmlDeviceGetFanSpeedRPM(handle, ctypes.byref(info)) == 0:
-                speeds.append(int(info.speed))
-        return max(speeds) if speeds else None
+            return None, None
+        n = max(1, count.value)
+        rpms = None
+        if has_rpm:
+            nv.nvmlDeviceGetFanSpeedRPM.argtypes = [ctypes.c_void_p,
+                                                    ctypes.POINTER(FanInfo)]
+            version = ctypes.sizeof(FanInfo) | (1 << 24)
+            speeds = []
+            for fan in range(n):
+                info = FanInfo(version=version, fan=fan, speed=0)
+                ok = nv.nvmlDeviceGetFanSpeedRPM(handle, ctypes.byref(info)) == 0
+                speeds.append(int(info.speed) if ok else None)
+            # No fan answered: report "no RPM" rather than a list of Nones.
+            rpms = speeds if any(s is not None for s in speeds) else None
+        pcts = None
+        if has_pct:
+            nv.nvmlDeviceGetFanSpeed_v2.argtypes = [
+                ctypes.c_void_p, ctypes.c_uint, ctypes.POINTER(ctypes.c_uint)]
+            speeds = []
+            for fan in range(n):
+                pct = ctypes.c_uint(0)
+                ok = nv.nvmlDeviceGetFanSpeed_v2(handle, fan, ctypes.byref(pct)) == 0
+                speeds.append(int(pct.value) if ok else None)
+            pcts = speeds if any(s is not None for s in speeds) else None
+        return rpms, pcts
     finally:
         nv.nvmlShutdown()
 
@@ -921,6 +953,7 @@ def nvidia_smi():
                             return None
                     busy, power, temp, sclk = (num(i) for i in range(1, 5))
                     used, total = num(5), num(6)
+                    fan_rpms, fan_pcts = nvidia_fan_readings()
                     row = {
                         "model": parts[0],
                         "busy_pct": int(busy) if busy is not None else None,
@@ -932,7 +965,13 @@ def nvidia_smi():
                         "max_mclk_mhz": int(num(9)) if num(9) is not None else None,
                         "mem_temp_c": int(num(10)) if num(10) is not None else None,
                         "fan_pct": int(num(11)) if num(11) is not None else None,
-                        "fan_rpm": nvidia_fan_rpm(),
+                        "fan_rpms": fan_rpms,
+                        "fan_pcts": fan_pcts,
+                        # Single-figure view of the fans (the fastest one) for
+                        # consumers of the raw gpu block; the per-fan sensors
+                        # below read fan_rpms.
+                        "fan_rpm": max(r for r in fan_rpms if r is not None)
+                                   if fan_rpms else None,
                         "mem_used_gib": round(used / 1024, 1) if used is not None else None,
                         "mem_total_gib": round(total / 1024, 1) if total is not None else None,
                     }
@@ -1054,7 +1093,8 @@ def gpu(cached_model=None):
         nv = nvidia_smi()
         if nv:
             for k in ("model", "sclk_mhz", "max_sclk_mhz", "temp_c",
-                      "busy_pct", "power_w", "fan_pct", "fan_rpm"):
+                      "busy_pct", "power_w", "fan_pct", "fan_rpms",
+                      "fan_pcts", "fan_rpm"):
                 if nv.get(k) is not None:
                     row[k] = nv[k]
             # A real nvidia-smi model name is cacheable even when
@@ -1151,6 +1191,7 @@ def disks(prev, prev_ts, now):
                 read_mbs = round(r * 512 / 1e6, 1)
             if w is not None:
                 write_mbs = round(w * 512 / 1e6, 1)
+        temp_c, temp_key = disk_temp(dev)
         rows.append({
             "label": label,
             "mount": mount,
@@ -1161,7 +1202,8 @@ def disks(prev, prev_ts, now):
             "used_frac": round(used_b / total_b, 3) if total_b else None,
             "read_mbs": read_mbs,
             "write_mbs": write_mbs,
-            "temp_c": disk_temp_c(dev),
+            "temp_c": temp_c,
+            "temp_key": temp_key,
         })
     return rows
 
@@ -1324,7 +1366,7 @@ def uptime_short():
 # value and two preformatted strings (bar = compact, text = dashboard).
 
 def sensor(key, name, short, category, kind, value, display, text,
-           frac=None, max_value=0):
+           frac=None):
     return {
         "key": key,
         "name": name,
@@ -1335,7 +1377,6 @@ def sensor(key, name, short, category, kind, value, display, text,
         "display": display,
         "text": text,
         "frac": frac,
-        "max": max_value,
     }
 
 
@@ -1368,15 +1409,29 @@ HWMON_OVERRIDES = {
 }
 
 
-def hwmon_sensors():
-    """Every numeric channel exposed by /sys/class/hwmon."""
-    out = []
+def hwmon_chip_keys():
+    """Map each /sys/class/hwmon/hwmon* realpath to its sensor chip key.
+
+    Duplicate chip names get #2, #3… suffixes in sorted hwmon order, the same
+    naming hwmon_sensors() uses for sensor keys.
+    """
+    keys = {}
     seen_chips = {}
     for directory in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
         chip = read_str(os.path.join(directory, "name")) or os.path.basename(directory)
         seen_chips[chip] = seen_chips.get(chip, 0) + 1
         suffix = "" if seen_chips[chip] == 1 else f"#{seen_chips[chip]}"
-        chip_key = chip + suffix
+        keys[os.path.realpath(directory)] = chip + suffix
+    return keys
+
+
+def hwmon_sensors():
+    """Every numeric channel exposed by /sys/class/hwmon."""
+    out = []
+    chip_keys = hwmon_chip_keys()
+    for directory in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
+        chip = read_str(os.path.join(directory, "name")) or os.path.basename(directory)
+        chip_key = chip_keys.get(os.path.realpath(directory), chip)
         for path in sorted(glob.glob(os.path.join(directory, "*_input"))):
             base = os.path.basename(path)[:-len("_input")]
             m = re.fullmatch(r"([a-z]+)(\d+)", base)
@@ -1437,7 +1492,7 @@ def hwmon_sensors():
 
             out.append(sensor(
                 f"hwmon.{chip_key}.{base}", name, short, category, kind,
-                value, display, text, max_value=maximum,
+                value, display, text,
             ))
     return out
 
@@ -1449,7 +1504,7 @@ def build_sensors(cpu_usage_pct, cpu_power_w, cpu_freq_ghz, mem, gpu_row,
     if cpu_usage_pct is not None:
         out.append(sensor("cpu.usage", "CPU load %", "CPUload", "CPU", "percent",
                           cpu_usage_pct, f"{round(cpu_usage_pct)}%",
-                          f"{round(cpu_usage_pct)}%", max_value=100))
+                          f"{round(cpu_usage_pct)}%"))
     if cpu_power_w is not None:
         out.append(sensor("cpu.power", "CPU power W", "CPUPwr", "CPU", "power",
                           cpu_power_w, f"{cpu_power_w:.0f}W",
@@ -1469,8 +1524,7 @@ def build_sensors(cpu_usage_pct, cpu_power_w, cpu_freq_ghz, mem, gpu_row,
     if mem.get("psi_some") is not None:
         out.append(sensor("ram.psi", "Memory pressure %", "MemPSI", "Memory",
                           "percent", mem["psi_some"],
-                          f"{mem['psi_some']:.1f}%", f"{mem['psi_some']:.1f}%",
-                          max_value=100))
+                          f"{mem['psi_some']:.1f}%", f"{mem['psi_some']:.1f}%"))
 
     if mem.get("ram_temp_c") is not None:
         out.append(sensor("ram.temp", "RAM temp °C", "RAMtemp", "Memory",
@@ -1480,7 +1534,7 @@ def build_sensors(cpu_usage_pct, cpu_power_w, cpu_freq_ghz, mem, gpu_row,
     if gpu_row.get("busy_pct") is not None:
         out.append(sensor("gpu.busy", "GPU load %", "GPUload", "GPU", "percent",
                           gpu_row["busy_pct"], f"{gpu_row['busy_pct']}%",
-                          f"{gpu_row['busy_pct']}%", max_value=100))
+                          f"{gpu_row['busy_pct']}%"))
     if gpu_row.get("power_w") is not None:
         out.append(sensor("gpu.power", "GPU power W", "GPUPwr", "GPU", "power",
                           gpu_row["power_w"], f"{gpu_row['power_w']:.0f}W",
@@ -1496,21 +1550,53 @@ def build_sensors(cpu_usage_pct, cpu_power_w, cpu_freq_ghz, mem, gpu_row,
                           gpu_row["temp_c"], f"{gpu_row['temp_c']}°",
                           f"{gpu_row['temp_c']}°C"))
 
-    # GPU fan (NVIDIA): prefer RPM from NVML. nvidia-smi only exposes a
-    # percentage, kept as a separate sensor for the bar.
-    if gpu_row.get("fan_rpm") is not None and hwmon_dir("amdgpu") is None:
-        rpm = int(gpu_row["fan_rpm"])
-        out.append(sensor("gpu.fan", "GPU fan RPM", "GPUFan", "GPU", "fan",
-                          rpm, f"{rpm}RPM", f"{rpm}RPM"))
-        if gpu_row.get("fan_pct") is not None:
+    # GPU fans (NVIDIA): prefer RPM from NVML, one sensor per fan the driver
+    # reports. gpu.fan is the first fan — the key saved ranges, bindings and
+    # the Extra Sensors fallback slot already refer to — and gpu.fan2, fan3…
+    # follow, so a dual-fan card can feed the Case tab's two GPU fan channels
+    # separately. nvidia-smi only exposes a percentage, kept as a separate
+    # sensor for the bar.
+    fan_rpms = gpu_row.get("fan_rpms")
+    fan_pcts = gpu_row.get("fan_pcts")
+    if fan_rpms and hwmon_dir("amdgpu") is None:
+        many = (len(fan_rpms) > 1
+                or (fan_pcts is not None and len(fan_pcts) > 1))
+        for i, raw in enumerate(fan_rpms):
+            if raw is None:
+                continue
+            n = i + 1
+            # Fans are numbered only when the card has several, so a
+            # single-fan card keeps its original "GPU fan RPM" label.
+            tag = str(n) if many else ""
+            rpm = int(raw)
+            label = ("GPU fan " + tag).rstrip()
+            out.append(sensor("gpu.fan" if n == 1 else f"gpu.fan{n}",
+                              label + " RPM", "GPUFan" + tag, "GPU", "fan",
+                              rpm, f"{rpm}RPM", f"{rpm}RPM"))
+        # Percentages: one sensor per fan from NVML's per-fan speed (v2),
+        # matching the RPM sensors; fall back to nvidia-smi's single
+        # percentage when the per-fan API has nothing.
+        pairs = []
+        if fan_pcts:
+            for i, raw in enumerate(fan_pcts):
+                if raw is not None:
+                    pairs.append((i + 1, int(raw)))
+        if pairs:
+            for n, pct in pairs:
+                tag = str(n) if many else ""
+                label = ("GPU fan " + tag).rstrip()
+                out.append(sensor(
+                    "gpu.fan_pct" if n == 1 else f"gpu.fan_pct{n}",
+                    label + " %", "GPUFan" + tag + "%", "GPU", "percent",
+                    pct, f"{pct}%", f"{pct}%"))
+        elif gpu_row.get("fan_pct") is not None:
             pct = gpu_row["fan_pct"]
             out.append(sensor("gpu.fan_pct", "GPU fan %", "GPUFan%", "GPU",
-                              "percent", pct, f"{pct}%", f"{pct}%",
-                              max_value=100))
+                              "percent", pct, f"{pct}%", f"{pct}%"))
     elif gpu_row.get("fan_pct") is not None and hwmon_dir("amdgpu") is None:
         pct = gpu_row["fan_pct"]
         out.append(sensor("gpu.fan", "GPU fan %", "GPUFan", "GPU", "fan",
-                          pct, f"{pct}%", f"{pct}%", max_value=100))
+                          pct, f"{pct}%", f"{pct}%"))
 
     # Same for VRAM (memory) temp on NVIDIA cards.
     if vram_row.get("temp_c") is not None and hwmon_dir("amdgpu") is None:
@@ -1543,7 +1629,7 @@ def build_sensors(cpu_usage_pct, cpu_power_w, cpu_freq_ghz, mem, gpu_row,
                              "Disks", "percent", used_pct,
                              "—" if used_pct is None else f"{used_pct}%",
                              f"{row['used']}/{row['size']}",
-                             frac=row["used_frac"], max_value=100)
+                             frac=row["used_frac"])
         used_sensor["used_amt"] = row["used"]
         used_sensor["total_amt"] = row["size"]
         out.append(used_sensor)
@@ -1560,15 +1646,14 @@ def build_sensors(cpu_usage_pct, cpu_power_w, cpu_freq_ghz, mem, gpu_row,
         net_base = f"net:{wifi_iface}"
         # Rates in decimal MB/s like the disk rate sensors, so the Ranges-tab
         # values are MB too; the display always reads MB (no KiB/GiB
-        # autoscale). max_value=10 feeds defaultRangeOf -> {0, 10} defaults.
+        # autoscale).
         for direction, arrow in (("down", "\u2193"), ("up", "\u2191")):
             kibs = wifi_row.get(direction + "_kibs")
             value = None if kibs is None else round(kibs * 1024 / 1e6, 1)
             shown = "—" if value is None else f"{value:.1f}MB/s"
             out.append(sensor(net_base + ":" + direction,
                               f"WiFi {direction} MB/s", "Net" + arrow,
-                              "Network", "rate", value, shown, shown,
-                              max_value=10))
+                              "Network", "rate", value, shown, shown))
 
     out.extend(hwmon_sensors())
     return out
@@ -1624,24 +1709,33 @@ def build_defaults(sensors, disk_rows, wifi_iface, models):
     }
 
     aq_temps = {1: "Temp 1", 2: "Temp 2", 3: "Temp 3", 4: "Temp 4"}
-    aq_fans = {1: "Fan 1", 2: "Fan 2", 3: "Fan 3", 4: "Fan 4"}
+    aq_fans = {1: "Fan 1", 2: "Fan 2", 3: "Fan 3", 4: "Fan 4", 5: "Fan 5"}
     # Without an Aquaero card, fill the Extra Sensors fan slots with the
-    # machine's other fans (motherboard headers first, GPU fan last) so the
-    # section shows real fans instead of four dashes.
+    # machine's other fans (motherboard headers first, GPU fans last) so the
+    # section shows real fans instead of dashes. Five slots let a board with
+    # three headers and a two-fan GPU show every fan side by side.
     has_aquaero_fans = any(f"hwmon.aquaero.fan{i}" in keys for i in range(1, 5))
     other_fans = [s["key"] for s in sensors
                   if s["kind"] == "fan"
                   and not s["key"].startswith("hwmon.aquaero.")]
-    if "gpu.fan" in other_fans:
-        other_fans.remove("gpu.fan")
-        other_fans.append("gpu.fan")
+    # GPU fans go last, gpu.fan first, so a board with three working headers
+    # keeps the GPU's first fan in the fourth slot — the default that saved
+    # settings and the "GPU fan" slot name refer to.
+    gpu_fans = [k for k in other_fans if k.startswith("gpu.fan")]
+    other_fans = [k for k in other_fans if not k.startswith("gpu.fan")] + gpu_fans
     for i in range(1, 5):
         defaults[f"aq-temp-{i}"] = {"key": f"hwmon.aquaero.temp{i}", "name": aq_temps[i]}
-        if has_aquaero_fans:
+    other_idx = 0
+    for i in range(1, 6):
+        if has_aquaero_fans and i <= 4:
             key, name = f"hwmon.aquaero.fan{i}", aq_fans[i]
         else:
-            key = other_fans[i - 1] if i - 1 < len(other_fans) else ""
-            name = "GPU fan" if key == "gpu.fan" else aq_fans[i]
+            key = other_fans[other_idx] if other_idx < len(other_fans) else ""
+            other_idx += 1
+            # A GPU fan in a fallback slot keeps the sensor's own name
+            # ("GPU fan", "GPU fan 2"); the number lives in the sensor name.
+            name = (re.sub(r" (RPM|%)$", "", keys[key]["name"])
+                    if key.startswith("gpu.fan") else aq_fans[i])
         defaults[f"aq-fan-{i}"] = {"key": key, "name": name}
 
     if wifi_iface:
