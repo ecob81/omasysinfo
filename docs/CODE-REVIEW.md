@@ -2045,3 +2045,37 @@ non-exact-max case the old derived comparison missed); R6-6 documented.
    Earlier outstanding manual items: R5-6 single toast at alertTempPct 100,
    R5-7 fan clamp on typo 50000, R5-1 hiddenSampleRate row persistence,
    alarm-naming toasts, R6-2 error text on a failing loop.
+
+---
+
+## Post-Round-7 field finding — 2026-12-21 (fan_max cache fix, commit 4b45cf2) ✅ done, deployed, user-verified
+
+Context for reviewers: the aquaero cadence complaint (ticks at 2-4 s instead
+of ~1 s) was tracked from Round 5 onward. A reboot and a USB-isolation retest
+(minimal USB config: mouse + soundcard + one keyboard; Keychron and hubs
+unplugged; PSU power-cycle; fresh boot) are documented in HANDOFF.md.
+Findings:
+
+- The aquaero's individual HID round-trips are ~0.2-0.5 s per attribute
+  (healthy: ~1-10 ms) and are **device-internal** — the isolation retest
+  changed nothing. Host side fully ruled out.
+- **Root cause of the tick cadence:** `aquaero_fan_max()` (bin/omasysinfo)
+  read `fan{N}_max` for every aquaero fan channel on every sample, for the
+  RPM% display. The aquacomputer_d5next driver does **not** cache `_max`
+  attributes (unlike `_input`, which uses the 2 s STATUS_UPDATE_INTERVAL
+  sensor-report cache — re-reads are 0 ms). Each `_max` read pays
+  CTRL_REPORT_DELAY (200 ms, shared across processes) plus the slow HID
+  round-trip → 4 channels ≈ 1-2 s per tick.
+- **Fix:** `_AQUA_FAN_MAX_CACHE` — cached per process. The value is the
+  channel's configured limit, not a live measurement. Read failures (None)
+  are not cached, so transient errors retry next tick. First tick after
+  start pays a one-time ~1.8-2 s warmup.
+- **Verification:** 17 samples/25 s (was 6), mean gap ~1.2 s at rate=1. The
+  bimodal 0.1 s/2.0 s gap pattern is expected — the driver's 2 s cache
+  window (fast cached tick alternating with slow legacy-read tick). User
+  confirmed the dashboard updates noticeably faster.
+- **Reviewer notes:** the cache is intentional — do not remove it or
+  re-read fan_max per tick. Trade-off: if the user changes an aquaero max
+  RPM setting, the panel keeps the old scaling hint until the plugin
+  restarts (acceptable; it is only a scaling hint, and the panel
+  auto-scales when the value is 0).
