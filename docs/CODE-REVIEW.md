@@ -2262,3 +2262,14 @@ Findings:
   RPM setting, the panel keeps the old scaling hint until the plugin
   restarts (acceptable; it is only a scaling hint, and the panel
   auto-scales when the value is 0).
+
+
+### Fixing session outcome (2026-12-21, commit f4938f1)
+
+All ten findings fixed per the plan above (R8-7 applied as decided:
+sentence-case labels + triggers show the effective default). R8-9's large
+item — extracting the ~90 duplicated helper functions shared by
+CaseDiagramRidge/CaseDiagram — is deliberately left for its own focused
+task. py_compile OK, tests 3/3, qmllint 0 errors, deployed + shell
+restarted, log clean, settings intact. User manually verified: "looks
+good".
