@@ -1582,7 +1582,7 @@ KeyboardPanel {
                   rowHeight: Style.space(20)
                   showLabel: false
                   placeholderText: "select sensor"
-                  options: host.enabledSensorOptions
+                  options: host.caseSensorOptions
                   // CPU and GPU keep their automatic default sensor; every
                   // other channel starts blank and stays blank until picked
                   // (the diagram hides those readouts until then).
