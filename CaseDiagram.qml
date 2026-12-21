@@ -75,21 +75,8 @@ Item {
     var v = aqVal(target)
     return v !== null && v !== undefined ? v : fallback
   }
-  // Opt-in resolution for the RAM temp and every aquaero channel: these targets
-  // resolve ONLY through the sensor picked in the Case tab — the sampler's
-  // default aquaero/RAM bindings are ignored — so an unassigned channel reads
-  // null and its readout stays hidden until the user selects one. selSensor()
-  // doubles as the "is it assigned?" check for the draw code.
-  function selSensor(target) {
-    if (!host) return null
-    var key = host.windowBindings[target]
-    if (!key) return null
-    return host.sensorByKey(key) || null
-  }
-  function selVal(target) {
-    var s = selSensor(target)
-    return s && s.value !== null && s.value !== undefined ? s.value : null
-  }
+  function selSensor(target) { return H.selSensor(host, target) }
+  function selVal(target) { return H.selVal(host, target) }
 
   // Coolant heat → colour. The fluid is what the radiators cool, so its
   // temperature is the rad reading. Scales across [lo, hi] °C (default the
@@ -107,59 +94,10 @@ Item {
     return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)
   }
 
-  // Component (die) heat → colour, for the CPU/GPU block outlines. Die temps run
-  // hotter than the coolant, so this maps ~30°C (idle → cool blue) to ~90°C (max
-  // → hot red), linear between and clamped at both ends. Same gradient endpoints
-  // as coolantColor, so the whole diagram shares one blue→red palette.
-  function dieColor(t) {
-    var f = Math.max(0, Math.min(1, ((t || 0) - 30) / (90 - 30)))
-    var r = Math.round(0x7d + (0xf7 - 0x7d) * f)
-    var g = Math.round(0xcf + (0x76 - 0xcf) * f)
-    var b = Math.round(0xff + (0x8e - 0xff) * f)
-    return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)
-  }
+  function dieColor(t) { return H.dieColor(t) }
 
-  // Ranges-tab integration: one helper every live-coloured element goes
-  // through. When the sensor bound to `target` has a manual range in the
-  // Ranges tab, the element takes that range — thermometer fills scale to
-  // [min, max] and the colour fades base→red across it with the same curve
-  // the panel's readouts use (honouring the gradual tick and the picked
-  // colour swatch). With no range set the element keeps its own default
-  // scale, but a picked swatch or gradual-off still applies (the fade runs
-  // across the default window); with no binding it keeps its own hardcoded
-  // heat gradient. Returns { color, lo, hi }; `baseColor` is the element's
-  // identity colour used as the fade base when no swatch is picked.
   function rangeStyle(target, value, baseColor, fallbackColor, defLo, defHi) {
-    var out = { color: fallbackColor,
-                lo: defLo !== undefined ? defLo : 0,
-                hi: defHi !== undefined ? defHi : 1 }
-    if (!diagram.host) return out
-    var key = diagram.host.boundKey(target)
-    if (!key) return out
-    var rng = diagram.host.rangeOf(key)
-    if (rng) {
-      out.lo = rng.min
-      out.hi = rng.max
-    }
-    var rc = diagram.host.rangeColor(key)
-    var base = rc ? Qt.color(rc) : baseColor
-    if (diagram.host.gradualOff(key)) {
-      out.color = diagram.host.hexColor(base)
-      return out
-    }
-    // Fade across the manual range when one is set, else across the element's
-    // own default window — so a picked swatch or gradual-off still applies
-    // without a manual range, matching the panel's statColor. Elements with
-    // no default window (the fan/pump sites) keep their identity colour until
-    // a manual range is set (R2-2): the old {0,1} fallback window made any
-    // RPM ≥ 1 fade fully red.
-    if (rng)
-      out.color = diagram.host.fadeColor(base, value, rng)
-    else if (defLo !== undefined && defHi !== undefined)
-      out.color = diagram.host.fadeColor(base, value, { min: defLo, max: defHi })
-    else
-      out.color = diagram.host.hexColor(base)
-    return out
+    return H.rangeStyle(host, target, value, baseColor, fallbackColor, defLo, defHi)
   }
 
   // Fan groups follow the panel's labels: the bottom (CPU-rad) fans are the
@@ -172,29 +110,8 @@ Item {
   readonly property real pumpRpmCpu: selVal("aq-fan-2") || 0
   readonly property real pumpRpmGpu: selVal("aq-fan-4") || 0
 
-  // Spin rate (radians per 50 ms tick) for a rotating element, normalised to
-  // its channel's Ranges-tab range when one is set: range-min spins at
-  // `minSpin`, range-max at `maxSpin`, linear between and clamped at both
-  // ends — the same "position within the configured range" idea the
-  // thermometer fills and colour fades use. With no range set the element
-  // keeps its own fallback scale (the `defLo`–`defHi` window through the same
-  // envelope), so nothing changes until a range is configured. The fallbacks
-  // reproduce the old behaviour exactly: fans ran a 0–2500 RPM window through
-  // 0–0.5 rad/tick, pumps a 1800–4000 window through 0.12–0.5.
   function rangeSpin(target, value, defLo, defHi, minSpin, maxSpin) {
-    var lo = defLo, hi = defHi
-    if (diagram.host) {
-      var key = diagram.host.boundKey(target)
-      var rng = key ? diagram.host.rangeOf(key) : null
-      if (rng && rng.max > rng.min) { lo = rng.min; hi = rng.max }
-    }
-    var f = 0
-    if (value !== null && value !== undefined && hi > lo) {
-      f = (value - lo) / (hi - lo)
-      if (f < 0) f = 0
-      if (f > 1) f = 1
-    }
-    return minSpin + f * (maxSpin - minSpin)
+    return H.rangeSpin(host, target, value, defLo, defHi, minSpin, maxSpin)
   }
 
   // Advance the blades and impellers on a fixed cadence. Each spinner's step
@@ -408,33 +325,11 @@ Item {
         vramT: diagram.selVal("vram-temp")      // pick-your-own: hidden until assigned
       }
 
-      // ---- helpers -------------------------------------------------------
-      function roundRect(x, y, w, h, r) {
-        ctx.beginPath()
-        ctx.moveTo(x + r, y)
-        ctx.arcTo(x + w, y, x + w, y + h, r)
-        ctx.arcTo(x + w, y + h, x, y + h, r)
-        ctx.arcTo(x, y + h, x, y, r)
-        ctx.arcTo(x, y, x + w, y, r)
-        ctx.closePath()
-      }
-      function fillStroke(fill, line, lw) {
-        ctx.fillStyle = fill
-        ctx.fill()
-        ctx.strokeStyle = line
-        ctx.lineWidth = lw || 1.5
-        ctx.stroke()
-      }
-      function label(text, x, y, color, align) {
-        ctx.fillStyle = color || diagram.label
-        ctx.font = "12px monospace"
-        ctx.textAlign = align || "left"
-        ctx.textBaseline = "middle"
-        ctx.fillText(text, x, y)
-      }
-      function fmtT(v) {
-        return (v === null || v === undefined) ? "—" : Math.round(v) + "°"
-      }
+      // ---- helpers (shared bodies in DiagramHelpers.js) -------------------
+      function roundRect(x, y, w, h, r) { H.roundRect(ctx, x, y, w, h, r) }
+      function fillStroke(fill, line, lw) { H.fillStroke(ctx, fill, line, lw) }
+      function label(text, x, y, color, align) { H.label(diagram, ctx, text, x, y, color, align) }
+      function fmtT(v) { return H.fmtT(v) }
       function tempText(text, x, y, color) {
         ctx.fillStyle = color
         ctx.font = "12px monospace"
@@ -451,71 +346,11 @@ Item {
         ctx.textBaseline = "middle"
         ctx.fillText(text, x, y)
       }
-      // Centred variant that measures only the numeric part (text before a
-      // trailing "°"), so the degree symbol doesn't push the digits left of the
-      // thermometer's centre. The ° hangs off to the right.
-      function tempTextCentred(text, cx, y, color) {
-        ctx.fillStyle = color
-        ctx.font = "12px monospace"
-        ctx.textBaseline = "middle"
-        ctx.textAlign = "left"
-        var deg = text.endsWith("°")
-        var core = deg ? text.slice(0, -1) : text
-        ctx.fillText(text, cx - ctx.measureText(core).width / 2, y)
-      }
-      // Small vertical thermometer: glass tube + round bulb, coloured fill
-      // rising from the bulb. The fill is scaled to [tMin, tMax] °C (default
-      // 0–90) so each reading sits at a meaningful height instead of bunching
-      // up near the bottom.
+      function tempTextCentred(text, cx, y, color) { return H.tempTextCentred(ctx, text, cx, y, color) }
       function thermometer(cx, topY, h, value, color, tMin, tMax) {
-        var tw = L.thermoTubeW, br = L.thermoBulbR
-        var bulbCy = topY + h + br
-        var lo = tMin !== undefined ? tMin : 0
-        var hi = tMax !== undefined ? tMax : 90
-        var frac = 0
-        if (value !== null && value !== undefined) {
-          frac = (value - lo) / (hi - lo)
-          if (frac < 0) frac = 0
-          if (frac > 1) frac = 1
-        }
-        ctx.strokeStyle = diagram.partLine
-        ctx.lineWidth = 1.5
-        roundRect(cx - tw / 2, topY, tw, h + br, tw / 2)
-        ctx.stroke()
-        ctx.beginPath()
-        ctx.arc(cx, bulbCy, br, 0, 2 * Math.PI)
-        ctx.stroke()
-        ctx.fillStyle = color
-        ctx.beginPath()
-        ctx.arc(cx, bulbCy, br - 1.5, 0, 2 * Math.PI)
-        ctx.fill()
-        var fillH = frac * h
-        if (fillH > 1) ctx.fillRect(cx - (tw - 3) / 2, bulbCy - fillH, tw - 3, fillH + 2)
+        return H.thermometer(diagram, L, ctx, cx, topY, h, value, color, tMin, tMax)
       }
-      // Fan ring + hub + 5 blades, rotated by `angle` so the group spins.
-      // `bladeColor` lets the caller fade the blades with the fan channel's
-      // Ranges-tab range (the caption does the same); falls back to the
-      // identity blue when nothing is passed.
-      function fan(cx, cy, r, angle, bladeColor) {
-        ctx.beginPath()
-        ctx.arc(cx, cy, r, 0, 2 * Math.PI)
-        fillStroke(diagram.partFill, diagram.partLine, 1.5)
-        ctx.strokeStyle = bladeColor || diagram.fanBlade
-        ctx.lineWidth = 2
-        for (var b = 0; b < 5; b++) {
-          var a = angle + b * (2 * Math.PI / 5) - Math.PI / 2
-          ctx.beginPath()
-          ctx.moveTo(cx + Math.cos(a) * r * 0.25, cy + Math.sin(a) * r * 0.25)
-          ctx.quadraticCurveTo(
-            cx + Math.cos(a + 0.5) * r * 0.7, cy + Math.sin(a + 0.5) * r * 0.7,
-            cx + Math.cos(a + 0.9) * r * 0.85, cy + Math.sin(a + 0.9) * r * 0.85)
-          ctx.stroke()
-        }
-        ctx.beginPath()
-        ctx.arc(cx, cy, r * 0.22, 0, 2 * Math.PI)
-        ctx.fillStyle = diagram.partLine
-        ctx.fill()
-      }
+      function fan(cx, cy, r, angle, bladeColor) { return H.fan(diagram, ctx, cx, cy, r, angle, bladeColor) }
       // Stroke a polyline through a point list.
       function strokePath(pts) {
         ctx.beginPath()
