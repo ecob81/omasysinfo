@@ -22,6 +22,7 @@ files. Line numbers below are approximate anchors as of 2026-12-21 — verify wi
 | `contrib/vram-temp/` | Optional NVIDIA GDDR6/GDDR6X VRAM-temperature helper + installer. Docs: `docs/nvidia-gddr6x-vram-temperature.md`. |
 | `docs/nvidia-gddr6x-vram-temperature.md` | Setup/security/troubleshooting for that helper; only relevant when touching `vram-temp`/VRAM memory temperature. |
 | `docs/CODE-REVIEW.md` | 2026-12-20 read-only code review findings, ordered S1 (critical) → S4 (docs); use as the fix worklist. |
+| `docs/IMPROVEMENTS.md` | Improvement & streamlining plan (product ideas + same-behaviour code reductions), with per-task instructions and status. |
 | `scripts/outline.sh` | Lists headings, QML sections/properties/functions, Python defs/classes and Markdown headings with line numbers. |
 | `README.md` / `CHANGELOG.md` | User-facing overview / release notes. |
 | `HANDOFF.md` | Long historical session log; do not read whole. Read the top ~60 lines and `rg -n '^## ' HANDOFF.md` for current state. |

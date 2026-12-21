@@ -3143,3 +3143,25 @@ Consequence: changing fan limits in Aquasuite mid-session updates the RPM%
 text and the `max_value` sensor field only after a shell restart (or a
 one-shot sampler run). The ~1.8 s warmup is paid once per process; every
 fresh one-shot run re-pays it.
+
+## Case diagrams blank — DiagramHelpers `H` shadowing fixed (2026-12-21 ~20:40)
+
+User report: both CASE diagrams rendered nothing. Live log:
+`TypeError: Property 'roundRect' of object 616 is not a function` in
+CaseDiagram.qml:330 / CaseDiagramRidge.qml:253 — the B4 helper extraction
+added `import "DiagramHelpers.js" as H`, but `onPaint` declares
+`var H = diagram.logicalHeight` (616), which shadows the alias inside
+onPaint; every H.* wrapper threw and onPaint aborted after clearRect.
+
+Fix: import alias renamed to `DH` and all 12 H.* helper calls per file
+updated (file-level + onPaint wrappers). Backup of pre-fix files:
+`.tmp/pre-diagramhelpers-backup/`. Deployed (md5 both sides), qmllint 0
+errors, zero TypeErrors in the fresh shell log.
+
+Incident during the deploy restart: quickshell crash-looped (SIGABRT in
+QGuiApplicationPrivate::createEventDispatcher — pre-QML, an environment
+issue during the 20:31 Hyprland restart churn, NOT the QML rename) and the
+desktop went black. Restored by launching the shell directly (pid logged,
+IPC ping OK). Follow-up for a convenient moment: one proper
+`omarchy-restart-shell` so the shell runs under the canonical launcher env;
+the manual instance works but some non-critical IPC sockets warn.
