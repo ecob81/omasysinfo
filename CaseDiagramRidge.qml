@@ -143,10 +143,11 @@ Item {
   // Fan channels. The two GPU fans are SEPARATE channels — each has its own
   // angle, RPM, caption and spin rate, so one can ramp while the other stays
   // put (zero-RPM / stop mode shows a stationary blade set). Case intake fans
-  // follow the case-fan channel.
-  readonly property real fanRpmGpu1: sensorVal("gpu-fan-1") || 0
-  readonly property real fanRpmGpu2: sensorVal("gpu-fan-2") || 0
-  readonly property real fanRpmCase: sensorVal("case-fan") || 0
+  // follow the case-fan channel. All three are pick-your-own: unassigned,
+  // they read 0 and stay still.
+  readonly property real fanRpmGpu1: selVal("gpu-fan-1") || 0
+  readonly property real fanRpmGpu2: selVal("gpu-fan-2") || 0
+  readonly property real fanRpmCase: selVal("case-fan") || 0
 
   // Spin rate (radians per 50 ms tick) for a rotating element, normalised to
   // its channel's Ranges-tab range when one is set: range-min spins at
@@ -179,13 +180,16 @@ Item {
     onTriggered: {
       var twoPi = 2 * Math.PI
       // Fans: 0–2500 RPM fallback window, 0–0.5 rad/tick envelope. Each GPU
-      // fan steps on its own channel's RPM.
-      diagram.fanAngleGpu1 = (diagram.fanAngleGpu1
-          + diagram.rangeSpin("gpu-fan-1", diagram.fanRpmGpu1, 0, 2500, 0, 0.5)) % twoPi
-      diagram.fanAngleGpu2 = (diagram.fanAngleGpu2
-          + diagram.rangeSpin("gpu-fan-2", diagram.fanRpmGpu2, 0, 2500, 0, 0.5)) % twoPi
-      diagram.fanAngleCase = (diagram.fanAngleCase
-          + diagram.rangeSpin("case-fan", diagram.fanRpmCase, 0, 2500, 0, 0.5)) % twoPi
+      // fan steps on its own channel's RPM; unassigned channels don't spin.
+      if (diagram.selSensor("gpu-fan-1"))
+        diagram.fanAngleGpu1 = (diagram.fanAngleGpu1
+            + diagram.rangeSpin("gpu-fan-1", diagram.fanRpmGpu1, 0, 2500, 0, 0.5)) % twoPi
+      if (diagram.selSensor("gpu-fan-2"))
+        diagram.fanAngleGpu2 = (diagram.fanAngleGpu2
+            + diagram.rangeSpin("gpu-fan-2", diagram.fanRpmGpu2, 0, 2500, 0, 0.5)) % twoPi
+      if (diagram.selSensor("case-fan"))
+        diagram.fanAngleCase = (diagram.fanAngleCase
+            + diagram.rangeSpin("case-fan", diagram.fanRpmCase, 0, 2500, 0, 0.5)) % twoPi
     }
   }
 
@@ -305,7 +309,7 @@ Item {
         gpuT: diagram.boundVal("gpu-temp", d && d.gpu ? d.gpu.temp_c : null),
         ramTemp: diagram.selVal("ram-temp"),   // pick-your-own: hidden until assigned
         caseT: diagram.selVal("case-temp"),     // pick-your-own: hidden until assigned
-        vramT: diagram.boundVal("vram-temp", d && d.vram ? d.vram.temp_c : null)
+        vramT: diagram.selVal("vram-temp")      // pick-your-own: hidden until assigned
       }
 
       // ---- helpers -------------------------------------------------------
@@ -435,8 +439,10 @@ Item {
         fillStroke(diagram.partFill, diagram.rangeStyle("gpu-temp", R.gpuT, diagram.coolBlue, diagram.dieColor(R.gpuT), 30, 90).color, 2)
         label("GPU", L.gpuX + L.gpuW / 2, L.gpuY + 16, diagram.label, "center")
         // Small VRAM reading in the GPU's top-left corner (vram-temp target).
-        label("VRAM " + fmtT(R.vramT), L.gpuX + 10, L.gpuY + 16,
-              diagram.rangeStyle("vram-temp", R.vramT, diagram.coolBlue, diagram.dieColor(R.vramT), 30, 90).color, "left")
+        // Pick-your-own: hidden until assigned in the Case tab.
+        if (diagram.selSensor("vram-temp"))
+          label("VRAM " + fmtT(R.vramT), L.gpuX + 10, L.gpuY + 16,
+                diagram.rangeStyle("vram-temp", R.vramT, diagram.coolBlue, diagram.dieColor(R.vramT), 30, 90).color, "left")
 
         // The two GPU fans — separately controlled channels, each spinning on
         // its own RPM. Captions show each fan's live speed + panel label.

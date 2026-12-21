@@ -221,17 +221,23 @@ Item {
     repeat: true
     onTriggered: {
       var twoPi = 2 * Math.PI
+      // Unassigned channels don't spin at all — the pump idle floor below only
+      // keeps a SELECTED pump that reads near zero looking alive.
       // Fan groups: 0–2500 RPM fallback window, 0–0.5 rad/tick envelope.
-      diagram.fanAngleBottom = (diagram.fanAngleBottom
-          + diagram.rangeSpin("aq-fan-1", diagram.fanRpmBottom, 0, 2500, 0, 0.5)) % twoPi
-      diagram.fanAngleTop = (diagram.fanAngleTop
-          + diagram.rangeSpin("aq-fan-3", diagram.fanRpmTop, 0, 2500, 0, 0.5)) % twoPi
+      if (diagram.selSensor("aq-fan-1"))
+        diagram.fanAngleBottom = (diagram.fanAngleBottom
+            + diagram.rangeSpin("aq-fan-1", diagram.fanRpmBottom, 0, 2500, 0, 0.5)) % twoPi
+      if (diagram.selSensor("aq-fan-3"))
+        diagram.fanAngleTop = (diagram.fanAngleTop
+            + diagram.rangeSpin("aq-fan-3", diagram.fanRpmTop, 0, 2500, 0, 0.5)) % twoPi
       // Pump impellers: 1800–4000 RPM fallback window, 0.12–0.5 envelope (the
       // floor keeps an idle pump looking alive rather than frozen).
-      diagram.pumpAngleCpu = (diagram.pumpAngleCpu
-          + diagram.rangeSpin("aq-fan-2", diagram.pumpRpmCpu, 1800, 4000, 0.12, 0.5)) % twoPi
-      diagram.pumpAngleGpu = (diagram.pumpAngleGpu
-          + diagram.rangeSpin("aq-fan-4", diagram.pumpRpmGpu, 1800, 4000, 0.12, 0.5)) % twoPi
+      if (diagram.selSensor("aq-fan-2"))
+        diagram.pumpAngleCpu = (diagram.pumpAngleCpu
+            + diagram.rangeSpin("aq-fan-2", diagram.pumpRpmCpu, 1800, 4000, 0.12, 0.5)) % twoPi
+      if (diagram.selSensor("aq-fan-4"))
+        diagram.pumpAngleGpu = (diagram.pumpAngleGpu
+            + diagram.rangeSpin("aq-fan-4", diagram.pumpRpmGpu, 1800, 4000, 0.12, 0.5)) % twoPi
     }
   }
 
@@ -408,7 +414,7 @@ Item {
         cpuRadT: diagram.selVal("aq-temp-1"),   // CPUrad — bottom (CPU-loop) rad
         gpuRadT: diagram.selVal("aq-temp-2"),   // GPUrad — top (GPU-loop) rad
         caseT: diagram.selVal("aq-temp-3"),      // Case — rear of the case
-        vramT: diagram.boundVal("vram-temp", d && d.vram ? d.vram.temp_c : null)
+        vramT: diagram.selVal("vram-temp")      // pick-your-own: hidden until assigned
       }
 
       // ---- helpers -------------------------------------------------------
@@ -652,8 +658,10 @@ Item {
         fillStroke(diagram.radFill, diagram.rangeStyle("gpu-temp", R.gpuT, diagram.coolBlue, diagram.dieColor(R.gpuT), 30, 90).color, 2)
         label("GPU", L.gpuX + L.gpuW / 2, L.gpuY + L.gpuH / 2, diagram.label, "center")
         // Small VRAM reading in the GPU's top-left corner (vram-temp target).
-        label("VRAM " + fmtT(R.vramT), L.gpuX + 8, L.gpuY + 12,
-              diagram.rangeStyle("vram-temp", R.vramT, diagram.coolBlue, diagram.dieColor(R.vramT), 30, 90).color, "left")
+        // Pick-your-own: hidden until assigned in the Case tab.
+        if (diagram.selSensor("vram-temp"))
+          label("VRAM " + fmtT(R.vramT), L.gpuX + 8, L.gpuY + 12,
+                diagram.rangeStyle("vram-temp", R.vramT, diagram.coolBlue, diagram.dieColor(R.vramT), 30, 90).color, "left")
       }
 
       // ---- cooling loops: two independent closed circuits ----------------
