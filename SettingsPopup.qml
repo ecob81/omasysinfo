@@ -32,6 +32,29 @@ KeyboardPanel {
       { id: "case", label: "Case" }
     ]
     property int settingsTabIndex: 0
+    // Case-tab sensor assignment rows, per diagram layout: label + catalog
+    // target. Ridge has its own fan channels; the Montech uses the aquaero
+    // slots for rad fans/pumps and rad coolants.
+    property var caseSensorRows: host.caseDiagramLayout === "ridge" ? [
+      { label: "CPU temperature", target: "cpu-temp" },
+      { label: "GPU temperature", target: "gpu-temp" },
+      { label: "RAM temperature", target: "ram-temp" },
+      { label: "Case temperature", target: "case-temp" },
+      { label: "GPU fan 1", target: "gpu-fan-1" },
+      { label: "GPU fan 2", target: "gpu-fan-2" },
+      { label: "Case fans", target: "case-fan" }
+    ] : [
+      { label: "CPU temperature", target: "cpu-temp" },
+      { label: "GPU temperature", target: "gpu-temp" },
+      { label: "RAM temperature", target: "ram-temp" },
+      { label: "CPU rad coolant", target: "aq-temp-1" },
+      { label: "GPU rad coolant", target: "aq-temp-2" },
+      { label: "Case temperature", target: "aq-temp-3" },
+      { label: "CPU rad fans", target: "aq-fan-1" },
+      { label: "CPU pump", target: "aq-fan-2" },
+      { label: "GPU rad fans", target: "aq-fan-3" },
+      { label: "GPU pump", target: "aq-fan-4" }
+    ]
 
     PanelKeyCatcher {
       id: settingsKeyCatcher
@@ -1534,15 +1557,7 @@ KeyboardPanel {
               font.pixelSize: Style.font.bodySmall
             }
             Repeater {
-              model: [
-                { label: "CPU temperature", target: "cpu-temp" },
-                { label: "GPU temperature", target: "gpu-temp" },
-                { label: "RAM temperature", target: "ram-temp" },
-                { label: "Case temperature", target: "case-temp" },
-                { label: "GPU fan 1", target: "gpu-fan-1" },
-                { label: "GPU fan 2", target: "gpu-fan-2" },
-                { label: "Case fans", target: "case-fan" }
-              ]
+              model: settingsPanel.caseSensorRows
               Row {
                 width: parent.width
                 spacing: Style.space(8)
