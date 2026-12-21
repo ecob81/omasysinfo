@@ -153,13 +153,24 @@ def wifi_ifaces():
         return []
 
 
+_AQUA_FAN_MAX_CACHE = {}
+
+
 def aquaero_fan_max(channel):
     """Max RPM for an Aquaero channel from hwmon, or 0 when the driver does
-    not report one (the panel then auto-scales the graph)."""
+    not report one (the panel then auto-scales the graph). Cached per process:
+    the value is the channel's configured limit, and the driver does not cache
+    it — every read pays a ~200 ms control-report throttle."""
+    if channel in _AQUA_FAN_MAX_CACHE:
+        return _AQUA_FAN_MAX_CACHE[channel]
     d = hwmon_dir("aquaero")
     if not d:
         return 0
-    return read_int(os.path.join(d, f"fan{channel}_max")) or 0
+    raw = read_int(os.path.join(d, f"fan{channel}_max"))
+    if raw is None:
+        return 0
+    _AQUA_FAN_MAX_CACHE[channel] = raw
+    return raw or 0
 RAPL_PATH = "/sys/class/powercap/intel-rapl:0/energy_uj"
 
 

@@ -3072,3 +3072,24 @@ throttling). Remaining options: try a different physical USB port (last
 host-side variable); check sensor wiring/onboard status; firmware update via
 Aquasuite (Windows); or accept the degraded cadence (system is usable —
 2-4 s ticks, no stalls, no watchdog fires).
+
+## fan_max cache fix — 2026-12-21 (cadence root cause found)
+
+The 2-4 s tick cadence was NOT the aquaero being wedged: the plugin read
+`fan{N}_max` per channel per tick for the RPM% display, and the d5next
+driver does NOT cache that attribute — every read pays CTRL_REPORT_DELAY
+(200 ms) + a slow (~0.2-0.5 s) HID round-trip. 4 channels = 1-2 s/tick.
+The `_input` attributes ARE cached by the driver (2 s sensor-report cache,
+0 ms re-reads) — which is why CoolerControl's aquaero graphs look smooth.
+
+Fix: `aquaero_fan_max()` now caches per process (`_AQUA_FAN_MAX_CACHE`);
+the value is the channel's configured limit, not a live measurement. Read
+failures (None) are not cached. First tick pays a one-time ~1.8 s warmup.
+
+Measured: 17 samples/25 s (was 6), mean gap ~1.2 s at rate=1; bimodal
+0.1 s/2.0 s gaps = driver's 2 s cache window (fast cached tick + slow
+legacy-read tick). Deployed (bin 4719caf1), shell restarted, loop pid 13605.
+
+The aquaero's individual HID round-trips are still ~0.2-0.5 s (device-
+internal, host ruled out by the USB isolation retest above) — but ticks no
+longer pay them per attribute.
