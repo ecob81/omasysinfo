@@ -1551,7 +1551,7 @@ KeyboardPanel {
               topPadding: Style.space(10)
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
-              text: "Pick which sensor feeds each readout in the case diagram. A fan channel stays at 0 rpm until you assign it a fan sensor."
+              text: "Pick which sensor feeds each readout in the case diagram. CPU and GPU temps are automatic; every other readout stays hidden until you assign it a sensor here."
               color: Commons.Color.muted
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
@@ -1565,7 +1565,12 @@ KeyboardPanel {
                   width: Style.space(170)
                   anchors.verticalCenter: parent.verticalCenter
                   textFormat: Text.PlainText
-                  text: modelData.label
+                  // Name the row like the Window tab names its target: the
+                  // user's Window-tab name when set, else the default target
+                  // name, else the bound sensor's name, else the role label.
+                  text: host.targetName(modelData.target)
+                        || host.sensorName(host.boundKey(modelData.target))
+                        || modelData.label
                   color: Commons.Color.foreground
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.body
@@ -1577,7 +1582,12 @@ KeyboardPanel {
                   showLabel: false
                   placeholderText: "select sensor"
                   options: host.enabledSensorOptions
-                  value: host.boundKey(modelData.target)
+                  // CPU and GPU keep their automatic default sensor; every
+                  // other channel starts blank and stays blank until picked
+                  // (the diagram hides those readouts until then).
+                  value: (modelData.target === "cpu-temp" || modelData.target === "gpu-temp")
+                         ? host.boundKey(modelData.target)
+                         : (host.windowBindings[modelData.target] || "")
                   onChanged: function(v) { host.setBinding(modelData.target, v) }
                 }
               }

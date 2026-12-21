@@ -71,6 +71,21 @@ Item {
     var v = sensorVal(target)
     return v !== null && v !== undefined ? v : fallback
   }
+  // Opt-in resolution for the RAM temp and case temp: these resolve ONLY
+  // through the sensor picked in the Case tab (no sampler defaults, no raw
+  // fallback), so an unassigned channel reads null and its readout stays
+  // hidden. selSensor() doubles as the "is it assigned?" check for the draw
+  // code (fan captions, thermometers).
+  function selSensor(target) {
+    if (!host) return null
+    var key = host.windowBindings[target]
+    if (!key) return null
+    return host.sensorByKey(key) || null
+  }
+  function selVal(target) {
+    var s = selSensor(target)
+    return s && s.value !== null && s.value !== undefined ? s.value : null
+  }
   // Display name for a target (the user's panel label), falling back to a role
   // name when the panel hasn't labelled it.
   function targetName(target, fallback) {
@@ -288,8 +303,9 @@ Item {
       var R = {
         cpuT: diagram.boundVal("cpu-temp", d && d.cpu ? d.cpu.temp_c : null),
         gpuT: diagram.boundVal("gpu-temp", d && d.gpu ? d.gpu.temp_c : null),
-        ramTemp: diagram.boundVal("ram-temp", d && d.ram ? d.ram.ram_temp_c : null),
-        caseT: diagram.boundVal("case-temp", d && d.case ? d.case.temp_c : null)
+        ramTemp: diagram.selVal("ram-temp"),   // pick-your-own: hidden until assigned
+        caseT: diagram.selVal("case-temp"),     // pick-your-own: hidden until assigned
+        vramT: diagram.boundVal("vram-temp", d && d.vram ? d.vram.temp_c : null)
       }
 
       // ---- helpers -------------------------------------------------------
@@ -418,6 +434,9 @@ Item {
         roundRect(L.gpuX, L.gpuY, L.gpuW, L.gpuH, L.gpuRadius)
         fillStroke(diagram.partFill, diagram.rangeStyle("gpu-temp", R.gpuT, diagram.coolBlue, diagram.dieColor(R.gpuT), 30, 90).color, 2)
         label("GPU", L.gpuX + L.gpuW / 2, L.gpuY + 16, diagram.label, "center")
+        // Small VRAM reading in the GPU's top-left corner (vram-temp target).
+        label("VRAM " + fmtT(R.vramT), L.gpuX + 10, L.gpuY + 16,
+              diagram.rangeStyle("vram-temp", R.vramT, diagram.coolBlue, diagram.dieColor(R.vramT), 30, 90).color, "left")
 
         // The two GPU fans — separately controlled channels, each spinning on
         // its own RPM. Captions show each fan's live speed + panel label.
@@ -425,12 +444,15 @@ Item {
         var g2 = diagram.rangeStyle("gpu-fan-2", diagram.fanRpmGpu2, diagram.fanBlade, diagram.fanBlade).color
         fan(L.gpuFan1X, L.gpuFanY, L.gpuFanR, diagram.fanAngleGpu1, g1)
         fan(L.gpuFan2X, L.gpuFanY, L.gpuFanR, diagram.fanAngleGpu2, g2)
-        label("GPU FAN 1 " + Math.round(diagram.fanRpmGpu1) + "rpm",
-              L.gpuFan1X, L.gpuY + L.gpuH + 16,
-              diagram.rangeStyle("gpu-fan-1", diagram.fanRpmGpu1, diagram.fanGreen, diagram.labelDim).color, "center")
-        label("GPU FAN 2 " + Math.round(diagram.fanRpmGpu2) + "rpm",
-              L.gpuFan2X, L.gpuY + L.gpuH + 16,
-              diagram.rangeStyle("gpu-fan-2", diagram.fanRpmGpu2, diagram.fanGreen, diagram.labelDim).color, "center")
+        // Captions hidden until each fan channel is assigned in the Case tab.
+        if (diagram.selSensor("gpu-fan-1"))
+          label("GPU FAN 1 " + Math.round(diagram.fanRpmGpu1) + "rpm",
+                L.gpuFan1X, L.gpuY + L.gpuH + 16,
+                diagram.rangeStyle("gpu-fan-1", diagram.fanRpmGpu1, diagram.fanGreen, diagram.labelDim).color, "center")
+        if (diagram.selSensor("gpu-fan-2"))
+          label("GPU FAN 2 " + Math.round(diagram.fanRpmGpu2) + "rpm",
+                L.gpuFan2X, L.gpuY + L.gpuH + 16,
+                diagram.rangeStyle("gpu-fan-2", diagram.fanRpmGpu2, diagram.fanGreen, diagram.labelDim).color, "center")
 
         // Front-bottom intake fans (2), spinning with the case-fan channel.
         var ic = diagram.rangeStyle("case-fan", diagram.fanRpmCase, diagram.fanBlade, diagram.fanBlade).color
@@ -504,17 +526,22 @@ Item {
         thermometer(L.lpCpuX + L.lpCpuW + L.blockThermoDx, L.lpCpuY, L.thermoBarH, R.cpuT, cpuS.color, cpuS.lo, cpuS.hi)
         tempTextCentred(fmtT(R.cpuT), L.lpCpuX + L.lpCpuW + L.blockThermoDx, L.lpCpuY + L.blockThermoTextDy, cpuS.color)
 
-        // RAM thermometer — right of the RAM sticks.
-        var ramS = diagram.rangeStyle("ram-temp", R.ramTemp, diagram.coolBlue, diagram.dieColor(R.ramTemp), 30, 80)
-        thermometer(L.ramX + L.ramW + L.blockThermoDx, L.ramY, L.thermoBarH, R.ramTemp, ramS.color, ramS.lo, ramS.hi)
-        tempTextCentred(fmtT(R.ramTemp), L.ramX + L.ramW + L.blockThermoDx, L.ramY + L.blockThermoTextDy, ramS.color)
+        // RAM thermometer — right of the RAM sticks. Pick-your-own: hidden
+        // until a sensor is assigned in the Case tab.
+        if (diagram.selSensor("ram-temp")) {
+          var ramS = diagram.rangeStyle("ram-temp", R.ramTemp, diagram.coolBlue, diagram.dieColor(R.ramTemp), 30, 80)
+          thermometer(L.ramX + L.ramW + L.blockThermoDx, L.ramY, L.thermoBarH, R.ramTemp, ramS.color, ramS.lo, ramS.hi)
+          tempTextCentred(fmtT(R.ramTemp), L.ramX + L.ramW + L.blockThermoDx, L.ramY + L.blockThermoTextDy, ramS.color)
+        }
 
         // Case thermometer — inside the case, left of the board; neutral until
-        // a range is set.
-        var caseS = diagram.rangeStyle("case-temp", R.caseT, diagram.label, diagram.label, 0, 50)
-        thermometer(L.caseThermoX, L.caseThermoY, L.caseThermoBarH, R.caseT, caseS.color, caseS.lo, caseS.hi)
-        label("CASE", L.caseThermoX, L.caseThermoY - 12, diagram.labelDim, "center")
-        tempTextCentred(fmtT(R.caseT), L.caseThermoX, L.caseThermoY + L.caseThermoTextDy, caseS.color)
+        // a range is set. Pick-your-own: hidden until assigned in the Case tab.
+        if (diagram.selSensor("case-temp")) {
+          var caseS = diagram.rangeStyle("case-temp", R.caseT, diagram.label, diagram.label, 0, 50)
+          thermometer(L.caseThermoX, L.caseThermoY, L.caseThermoBarH, R.caseT, caseS.color, caseS.lo, caseS.hi)
+          label("CASE", L.caseThermoX, L.caseThermoY - 12, diagram.labelDim, "center")
+          tempTextCentred(fmtT(R.caseT), L.caseThermoX, L.caseThermoY + L.caseThermoTextDy, caseS.color)
+        }
       }
 
       // ---- orientation hint ---------------------------------------------
