@@ -15,8 +15,8 @@ import Quickshell
 //     own compartment, its two axial fans facing the panel — drawn as two
 //     independently spinning fan groups (GPU fan 1 / GPU fan 2 are separately
 //     controlled channels; neither drives the other).
-//   * two 140 mm Aspect intake fans in the panel beside the GPU (the case's
-//     included fans), top 3x80 mm exhaust mounts, SFX PSU bottom-right.
+//   * two front-bottom intake fans; the GPU's two fans exhaust through the
+//     top 3x80 mm exhaust fans — air flows bottom → top. SFX PSU bottom-right.
 //
 // Air-cooled build: no pumps, no coolant loops — the CPU loop/pump sections of
 // CaseDiagram.qml are replaced by an airflow arrow and the air-cooler fan.
@@ -230,8 +230,9 @@ Item {
         gpuFanR: 52,
         gpuFan1Dx: 90,           // fan 1 centre = gpuX + gpuFan1Dx, mid-height
         gpuFan2Dx: 210,          // fan 2 centre = gpuX + gpuFan2Dx
-        intakeR: 40,
-        intake1X: 170, intake2X: 590,   // the two 140 mm panel fans, flanking the GPU
+        // Front-bottom intake fans (2): air enters low at the front (right in
+        // this view) and leaves through the top exhaust + GPU fans.
+        inFanR: 26, inFanY: 560, inFan1X: 520, inFan2X: 590,
         // Top exhaust mounts (3x80 mm, optional) as small rings along the top.
         topFanR: 20, topFanY: 34, topFanXs: [250, 400, 550],
 
@@ -243,13 +244,13 @@ Item {
         // Low-profile CPU cooler: square fin stack with its fan centred on the
         // stack's top edge (fan blows down through the fins).
         lpCpuDx: 20, lpCpuDy: 44, lpCpuW: 88, lpCpuH: 88, lpCpuRadius: 3,  // square cooler block
-        lpFanR: 24, lpFanDy: 44,   // fan centre = CPU block's top-edge centre
+        lpFanR: 24, lpFanDy: 44,   // fan centred on the CPU block (see derived)
         // RAM: two vertical sticks right of the cooler.
-        ramDx: 140, ramDy: 44, ramW: 56, ramH: 0,  // ramH set below
-        ramRadius: 3, ramStickInsetX: 16, ramStickStep: 18, ramStickInsetY: 8,
+        ramDx: 140, ramDy: 44, ramW: 44, ramH: 0,  // ramH set below
+        ramRadius: 3, ramStickInsetX: 12, ramStickStep: 16, ramStickInsetY: 8,
         ramLabelDy: 12,
         // SFX PSU: bracket-mounted box, bottom-right of the compartment.
-        psuX: 500, psuY: 430, psuW: 120, psuH: 90, psuRadius: 3,
+        psuX: 490, psuY: 425, psuW: 140, psuH: 100, psuRadius: 3,
 
         // Thermometers: glass tube width 7, bulb radius 6, bar h=34. Block
         // thermometers sit 18px to the right of their block; the temp is
@@ -259,9 +260,9 @@ Item {
         // Margin readouts (ambient/case) sit in the left strip, one bar size.
         marginX: 60, marginBarH: 34, marginTextDy: 60,
 
-        // Airflow arrow: from the intake fans across the GPU and down onto the
-        // CPU cooler (the Ridge's side-intake → GPU → CPU path).
-        flowX: 690, flowY0: 120, flowY1: 420,
+        // Airflow arrow: air enters at the front-bottom intakes and leaves
+        // through the top exhaust (and the GPU fans exhausting with it).
+        flowX: 690, flowY0: 100, flowY1: 560,
 
         // Orientation hint: the case front (I/O + power button) is the RIGHT
         // side in this face-on cutaway.
@@ -277,9 +278,9 @@ Item {
       L.gpuFanY = L.gpuY + L.gpuH / 2
       L.lpCpuX = L.mbX + L.lpCpuDx
       L.lpCpuY = L.mbY + L.lpCpuDy
-      // Cooler fan: centred over the top edge of the CPU block.
+      // Cooler fan: centred on the CPU block, both axes.
       L.lpFanX = L.lpCpuX + L.lpCpuW / 2
-      L.lpFanY = L.lpCpuY
+      L.lpFanY = L.lpCpuY + L.lpCpuH / 2
 
       // ---- live readings -------------------------------------------------
       // CPU/GPU/RAM temps resolve through the panel's targets like the rest,
@@ -398,23 +399,23 @@ Item {
         }
       }
       // Airflow arrow: a vertical dashed line with an arrowhead, showing the
-      // side-intake → GPU → CPU-cooler path.
+      // bottom-intake → top-exhaust path (air enters low, leaves high).
       function paintAirflow() {
         ctx.strokeStyle = diagram.coolBlue
         ctx.lineWidth = 2
         ctx.setLineDash([6, 6])
         ctx.beginPath()
-        ctx.moveTo(L.flowX, L.flowY0)
-        ctx.lineTo(L.flowX, L.flowY1)
+        ctx.moveTo(L.flowX, L.flowY1)
+        ctx.lineTo(L.flowX, L.flowY0)
         ctx.stroke()
         ctx.setLineDash([])
-        // Arrowhead pointing down (flow direction).
+        // Arrowhead pointing up (flow direction).
         ctx.beginPath()
-        ctx.moveTo(L.flowX - 6, L.flowY1 - 10)
-        ctx.lineTo(L.flowX, L.flowY1)
-        ctx.lineTo(L.flowX + 6, L.flowY1 - 10)
+        ctx.moveTo(L.flowX - 6, L.flowY0 + 10)
+        ctx.lineTo(L.flowX, L.flowY0)
+        ctx.lineTo(L.flowX + 6, L.flowY0 + 10)
         ctx.stroke()
-        label("AIR", L.flowX, L.flowY0 - 14, diagram.labelDim, "center")
+        label("AIR", L.flowX, L.flowY1 + 14, diagram.labelDim, "center")
       }
 
       // ---- case shell ----------------------------------------------------
@@ -453,13 +454,12 @@ Item {
               L.gpuFan2X, L.gpuY + L.gpuH + 16,
               diagram.rangeStyle("gpu-fan-2", diagram.fanRpmGpu2, diagram.fanGreen, diagram.labelDim).color, "center")
 
-        // Two 140 mm Aspect intake fans in the panel, flanking the GPU.
-        var c = diagram.rangeStyle("case-fan", diagram.fanRpmCase, diagram.fanBlade, diagram.fanBlade).color
-        fan(L.intake1X, L.gpuFanY, L.intakeR, diagram.fanAngleCase, c)
-        fan(L.intake2X, L.gpuFanY, L.intakeR, diagram.fanAngleCase, c)
-        var intakeCol = diagram.rangeStyle("case-fan", diagram.fanRpmCase, diagram.fanGreen, diagram.labelDim).color
-        label("140mm INTAKE", L.intake1X, L.gpuFanY + L.intakeR + 14, intakeCol, "center")
-        label("140mm INTAKE", L.intake2X, L.gpuFanY - L.intakeR - 12, intakeCol, "center")
+        // Front-bottom intake fans (2), spinning with the case-fan channel.
+        var ic = diagram.rangeStyle("case-fan", diagram.fanRpmCase, diagram.fanBlade, diagram.fanBlade).color
+        fan(L.inFan1X, L.inFanY, L.inFanR, diagram.fanAngleCase, ic)
+        fan(L.inFan2X, L.inFanY, L.inFanR, diagram.fanAngleCase, ic)
+        label("FRONT INTAKE", (L.inFan1X + L.inFan2X) / 2, L.inFanY + L.inFanR + 12,
+              diagram.rangeStyle("case-fan", diagram.fanRpmCase, diagram.fanGreen, diagram.labelDim).color, "center")
 
         // Top exhaust fans (3x80 mm) — populated, spinning with the case-fan
         // channel.
@@ -480,10 +480,11 @@ Item {
         // the cpu-temp target's Ranges-tab range.
         roundRect(L.lpCpuX, L.lpCpuY, L.lpCpuW, L.lpCpuH, L.lpCpuRadius)
         fillStroke(diagram.partFill, diagram.rangeStyle("cpu-temp", R.cpuT, diagram.coolBlue, diagram.dieColor(R.cpuT), 30, 90).color, 2)
-        label("CPU", L.lpCpuX + L.lpCpuW / 2, L.lpCpuY + L.lpCpuH / 2, diagram.label, "center")
+        // Label sits below the centred fan so the blades don't cover it.
+        label("CPU", L.lpCpuX + L.lpCpuW / 2, L.lpCpuY + L.lpCpuH - 12, diagram.label, "center")
         // Cooler fan (spins with the case-fan channel — it is a chassis fan
-        // here; rebind if you give it its own channel), centred over the top
-        // of the cooler block.
+        // here; rebind if you give it its own channel), centred on the cooler
+        // block, both axes.
         fan(L.lpFanX, L.lpFanY, L.lpFanR, diagram.fanAngleCase,
             diagram.rangeStyle("case-fan", diagram.fanRpmCase, diagram.fanBlade, diagram.fanBlade).color)
 
