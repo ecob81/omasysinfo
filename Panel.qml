@@ -684,7 +684,11 @@ Panel {
   }
   function setBinding(target, key) {
     var m = objectFrom(root.windowBindings)
-    if (!key || key === root.defaultKeyFor(target)) delete m[target]
+    // Store any picked sensor, even when it equals the target's automatic
+    // default: the Case-tab rows read windowBindings directly (no default
+    // fallback), so dropping a default-equal pick would make the dropdown
+    // snap back to blank and leave the readout hidden.
+    if (!key) delete m[target]
     else m[target] = key
     root.persistSettings({ windowBindings: m })
   }
