@@ -269,17 +269,19 @@ Panel {
       out.push({ value: root.enabledSensors[i].key, label: root.enabledSensors[i].name })
     return out
   }
-  // Case-tab dropdown label for a sensor — same method as the Ranges tab:
-  // the Window-tab name of the target it feeds when one is set, else the
-  // sensor's catalogue name (what the Sensors tab shows). Bar-tab renames
-  // and short labels are not part of it.
+  // Case-tab dropdown label for a sensor — stable by design: the Window-tab
+  // name of the target the sensor feeds by AUTOMATIC default, else the
+  // sensor's catalogue name (what the Sensors tab shows). Live bindings are
+  // deliberately NOT consulted: these dropdowns write bindings, so reading
+  // them here would let one pick re-label every other option (a sensor could
+  // wear another channel's rename and get mis-picked). Bar-tab renames and
+  // short labels are not part of it.
   function caseSensorOptionLabel(key) {
     var ts = root.windowTargets
     for (var i = 0; i < ts.length; i++) {
       var id = ts[i].id
-      var k = root.windowBindings[id]
-      if (!k) k = root.defaultKeyFor(id)
-      if (k === key && root.windowNames[id]) return root.windowNames[id]
+      if (root.defaultKeyFor(id) === key && root.windowNames[id])
+        return root.windowNames[id]
     }
     var s = root.sensorByKey(key)
     return s ? s.name : key
