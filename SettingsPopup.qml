@@ -38,8 +38,8 @@ KeyboardPanel {
     property var caseSensorRows: host.caseDiagramLayout === "ridge" ? [
       { label: "CPU temperature", target: "cpu-temp" },
       { label: "GPU temperature", target: "gpu-temp" },
-      { label: "VRAM", target: "vram-temp" },
-      { label: "RAM", target: "ram-temp" },
+      { label: "VRAM temperature", target: "vram-temp" },
+      { label: "RAM temperature", target: "ram-temp" },
       { label: "Case temperature", target: "case-temp" },
       { label: "GPU fan 1", target: "gpu-fan-1" },
       { label: "GPU fan 2", target: "gpu-fan-2" },
@@ -47,8 +47,8 @@ KeyboardPanel {
     ] : [
       { label: "CPU temperature", target: "cpu-temp" },
       { label: "GPU temperature", target: "gpu-temp" },
-      { label: "VRAM", target: "vram-temp" },
-      { label: "RAM", target: "ram-temp" },
+      { label: "VRAM temperature", target: "vram-temp" },
+      { label: "RAM temperature", target: "ram-temp" },
       { label: "CPU rad coolant", target: "aq-temp-1" },
       { label: "GPU rad coolant", target: "aq-temp-2" },
       { label: "Case temperature", target: "aq-temp-3" },
