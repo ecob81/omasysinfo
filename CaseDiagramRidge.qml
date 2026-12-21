@@ -239,10 +239,10 @@ Item {
         // panel, components facing the viewer. Low-profile CPU cooler left of
         // centre, RAM sticks right of it, SFX PSU bottom-right.
         mbX: 180, mbY: 340, mbW: 300, mbH: 200, mbRadius: 4,
-        mbLabelDy: -14,
+        mbLabelDy: 14,   // board title sits inside the board's top edge
         // Low-profile CPU cooler: fin stack + horizontal fan blowing across it.
-        lpCpuDx: 30, lpCpuDy: 40, lpCpuW: 120, lpCpuH: 44, lpCpuRadius: 3,
-        lpFanR: 26, lpFanDx: 75, lpFanDy: 120,   // cooler fan centre below the stack
+        lpCpuDx: 24, lpCpuDy: 28, lpCpuW: 88, lpCpuH: 88, lpCpuRadius: 3,  // square cooler block
+        lpFanR: 24, lpFanDx: 68, lpFanDy: 150,   // cooler fan centre below the stack
         // RAM: two vertical sticks right of the cooler.
         ramDx: 180, ramDy: 40, ramW: 56, ramH: 0,  // ramH set below
         ramRadius: 3, ramStickInsetX: 16, ramStickStep: 18, ramStickInsetY: 8,
@@ -459,22 +459,20 @@ Item {
         label("140mm INTAKE", L.intake1X, L.gpuFanY + L.intakeR + 14, intakeCol, "center")
         label("140mm INTAKE", L.intake2X, L.gpuFanY - L.intakeR - 12, intakeCol, "center")
 
-        // Top exhaust mounts (3x80 mm, optional) — small static rings.
-        ctx.strokeStyle = diagram.partLine
-        ctx.lineWidth = 1.5
-        for (var i = 0; i < L.topFanXs.length; i++) {
-          ctx.beginPath()
-          ctx.arc(L.topFanXs[i], L.topFanY, L.topFanR, 0, 2 * Math.PI)
-          ctx.stroke()
-        }
-        label("80mm EXHAUST (OPT)", W / 2, L.topFanY + L.topFanR + 12, diagram.labelDim, "center")
+        // Top exhaust fans (3x80 mm) — populated, spinning with the case-fan
+        // channel.
+        var tc = diagram.rangeStyle("case-fan", diagram.fanRpmCase, diagram.fanBlade, diagram.fanBlade).color
+        for (var i = 0; i < L.topFanXs.length; i++)
+          fan(L.topFanXs[i], L.topFanY, L.topFanR, diagram.fanAngleCase, tc)
+        label("80mm EXHAUST", W / 2, L.topFanY + L.topFanR + 12,
+              diagram.rangeStyle("case-fan", diagram.fanRpmCase, diagram.fanGreen, diagram.labelDim).color, "center")
       }
 
       // ---- motherboard compartment ---------------------------------------
       function paintBoard() {
         roundRect(L.mbX, L.mbY, L.mbW, L.mbH, L.mbRadius)
         fillStroke(diagram.partFill, diagram.partLine, 1.5)
-        label("ITX MOTHERBOARD", L.mbX + L.mbW / 2, L.mbY + L.mbH + L.mbLabelDy, diagram.labelDim, "center")
+        label("ITX MOTHERBOARD", L.mbX + L.mbW / 2, L.mbY + L.mbLabelDy, diagram.labelDim, "center")
 
         // Low-profile CPU cooler: fin stack + horizontal fan. Outline follows
         // the cpu-temp target's Ranges-tab range.
