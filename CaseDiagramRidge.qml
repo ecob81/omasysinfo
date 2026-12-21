@@ -238,13 +238,14 @@ Item {
         // Motherboard compartment (lower half): ITX board flat against the
         // panel, components facing the viewer. Low-profile CPU cooler left of
         // centre, RAM sticks right of it, SFX PSU bottom-right.
-        mbX: 180, mbY: 340, mbW: 300, mbH: 200, mbRadius: 4,
+        mbX: 180, mbY: 340, mbW: 240, mbH: 240, mbRadius: 4,   // square ITX board
         mbLabelDy: 14,   // board title sits inside the board's top edge
-        // Low-profile CPU cooler: fin stack + horizontal fan blowing across it.
-        lpCpuDx: 24, lpCpuDy: 28, lpCpuW: 88, lpCpuH: 88, lpCpuRadius: 3,  // square cooler block
-        lpFanR: 24, lpFanDx: 68, lpFanDy: 150,   // cooler fan centre below the stack
+        // Low-profile CPU cooler: square fin stack with its fan centred on the
+        // stack's top edge (fan blows down through the fins).
+        lpCpuDx: 20, lpCpuDy: 44, lpCpuW: 88, lpCpuH: 88, lpCpuRadius: 3,  // square cooler block
+        lpFanR: 24, lpFanDy: 44,   // fan centre = CPU block's top-edge centre
         // RAM: two vertical sticks right of the cooler.
-        ramDx: 180, ramDy: 40, ramW: 56, ramH: 0,  // ramH set below
+        ramDx: 140, ramDy: 44, ramW: 56, ramH: 0,  // ramH set below
         ramRadius: 3, ramStickInsetX: 16, ramStickStep: 18, ramStickInsetY: 8,
         ramLabelDy: 12,
         // SFX PSU: bracket-mounted box, bottom-right of the compartment.
@@ -276,8 +277,9 @@ Item {
       L.gpuFanY = L.gpuY + L.gpuH / 2
       L.lpCpuX = L.mbX + L.lpCpuDx
       L.lpCpuY = L.mbY + L.lpCpuDy
-      L.lpFanX = L.mbX + L.lpFanDx
-      L.lpFanY = L.mbY + L.lpFanDy
+      // Cooler fan: centred over the top edge of the CPU block.
+      L.lpFanX = L.lpCpuX + L.lpCpuW / 2
+      L.lpFanY = L.lpCpuY
 
       // ---- live readings -------------------------------------------------
       // CPU/GPU/RAM temps resolve through the panel's targets like the rest,
@@ -480,11 +482,10 @@ Item {
         fillStroke(diagram.partFill, diagram.rangeStyle("cpu-temp", R.cpuT, diagram.coolBlue, diagram.dieColor(R.cpuT), 30, 90).color, 2)
         label("CPU", L.lpCpuX + L.lpCpuW / 2, L.lpCpuY + L.lpCpuH / 2, diagram.label, "center")
         // Cooler fan (spins with the case-fan channel — it is a chassis fan
-        // here; rebind if you give it its own channel).
+        // here; rebind if you give it its own channel), centred over the top
+        // of the cooler block.
         fan(L.lpFanX, L.lpFanY, L.lpFanR, diagram.fanAngleCase,
             diagram.rangeStyle("case-fan", diagram.fanRpmCase, diagram.fanBlade, diagram.fanBlade).color)
-        label("CPU FAN", L.lpFanX, L.lpFanY + L.lpFanR + 12,
-              diagram.rangeStyle("case-fan", diagram.fanRpmCase, diagram.fanGreen, diagram.labelDim).color, "center")
 
         // RAM modules (vertical sticks) right of the cooler.
         roundRect(L.ramX, L.ramY, L.ramW, L.ramH, L.ramRadius)
