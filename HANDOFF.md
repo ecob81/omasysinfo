@@ -3052,3 +3052,23 @@ Retest on return, in order:
 If reads are still 0.2-0.7 s with a clean bus, the device itself is the
 problem (firmware/hardware) — next step would be a different USB port or
 accepting the degraded cadence.
+
+### Retest results — 2026-12-21 (USB isolation, PSU power-cycle, fresh boot)
+
+Minimal USB config (mouse G502 + soundcard D10 + generic keyboard on bus 5;
+Keychron and its hub unplugged). Fresh boot, aquaero enumerated cleanly at
+2.5 s, dmesg clean (no enumerate failures/disconnects).
+
+**Result: identical timings to the pre-isolation runs.**
+- Spaced fan2_max reads: 0.196 / 0.477 / 0.479 s; temp1_input: 0.498 s
+- Rapid 5x fan2_max: 3.207 s (same as before)
+- Loop cadence: gaps 2.0-4.0 s, first sample at 5.5 s (cold tick)
+
+**Conclusion: host side fully ruled out** (bus, keyboard, hubs, port config,
+PSU power-cycle, fresh boot all changed nothing). The slow HID round-trips
+are device-internal to the aquaero — firmware or internal hardware (e.g. a
+failing/disconnected sensor slowing its internal sweep, or firmware
+throttling). Remaining options: try a different physical USB port (last
+host-side variable); check sensor wiring/onboard status; firmware update via
+Aquasuite (Windows); or accept the degraded cadence (system is usable —
+2-4 s ticks, no stalls, no watchdog fires).
