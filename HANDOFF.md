@@ -2947,3 +2947,28 @@ single toast at `alertTempPct: 100`, R5-7 clamp on typo 50000, R5-1 row
 persistence, plus Round 6's own (R6-2 error text on a failing loop, R6-4
 stall-message survival) — both R6 exercises need a deliberately-failing
 sampler and were left for a future session.
+
+
+## Post-reboot verification (Aquaero re-sync) — 2026-12-21
+
+The machine is rebooting to clear the wedged Aquaero 6 USB endpoint from the
+R5-2 SIGSTOP incident. After login, verify:
+
+1. `ls /sys/class/hwmon/ | ...` — aquaero hwmon present (0C70:F001, was
+   hwmon10 before the reboot; index may shift — check
+   `/sys/class/hwmon/hwmon*/name` == aquaero).
+2. `dmesg | grep -iE 'aqua|0c70'` — no I2C/USB errors at probe.
+3. Loop cadence: the `--loop 1` sampler should tick at ~1 s with a fast cold
+   first tick (pre-reset: ~2 s; degraded: 8-40 s). Check
+   `ps -o stat,time -p $(pgrep -f 'omasysinfo --loop')` stays S-state with
+   CPU time climbing.
+4. Direct read latency: `time cat /sys/class/hwmon/hwmonN/fan2_max` should be
+   ~0-30 ms (degraded was 300-750 ms).
+5. Dashboard: open it, confirm values update every second and no
+   "Sampler stalled" / "Sampler error" overlay appears.
+
+State snapshot at reboot: repo at `ae6f894` (Round 6 complete, pushed);
+deployed plugin = Round 6 (bin cfecefdf, Panel fb759b82, md5-verified);
+shell log clean; loop healthy (S state) at the moment of reboot. All
+Round-5/Round-6 code is committed — nothing lives only in the working tree
+or in memory.
