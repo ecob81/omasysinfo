@@ -182,7 +182,6 @@ Item {
   readonly property color caseLine: "#414868"
   readonly property color partFill: "#24283b"
   readonly property color partLine: "#565f89"
-  readonly property color accent: "#f7768e"     // red accent: GPU compartment divider
   readonly property color coolBlue: "#7dcfff"
   readonly property color fanGreen: "#9ece6a"
   readonly property color fanBlade: "#7aa2f7"
@@ -403,13 +402,13 @@ Item {
       }
 
       // ---- GPU compartment ------------------------------------------------
-      // Divider slab, GPU block with its two independent fans, the two 140 mm
-      // intake fans flanking it, and the optional top exhaust mounts.
+      // Divider slab, GPU block with its two independent fans, the two bottom
+      // intake fans, and the top exhaust fans.
       function paintGpuCompartment() {
-        // Compartment divider (shroud floor between GPU and board).
+        // Compartment divider (shroud floor between GPU and board) — drawn in
+        // the case line colour so it reads as part of the shell.
         roundRect(L.divX, L.divY, L.divW, L.divH, 2)
-        fillStroke(diagram.partFill, diagram.accent, 1.5)
-        label("COMPARTMENT DIVIDER", L.divX + L.divW / 2, L.divY + L.divH + 12, diagram.labelDim, "center")
+        fillStroke(diagram.caseLine, diagram.caseLine, 1.5)
 
         // GPU block: parallel to the panel, its two axial fans facing the
         // viewer. Outline follows the gpu-temp target's Ranges-tab range.
@@ -434,7 +433,7 @@ Item {
         var ic = diagram.rangeStyle("case-fan", diagram.fanRpmCase, diagram.fanBlade, diagram.fanBlade).color
         fan(L.inFan1X, L.inFanY, L.inFanR, diagram.fanAngleCase, ic)
         fan(L.inFan2X, L.inFanY, L.inFanR, diagram.fanAngleCase, ic)
-        label("BOTTOM INTAKE", (L.inFan1X + L.inFan2X) / 2, L.inFanY + L.inFanR + 12,
+        label("BOTTOM INTAKE", (L.inFan1X + L.inFan2X) / 2, L.inFanY + L.inFanR + 17,
               diagram.rangeStyle("case-fan", diagram.fanRpmCase, diagram.fanGreen, diagram.labelDim).color, "center")
 
         // Top exhaust fans (2x80 mm, middle position empty) — spinning with
@@ -442,7 +441,7 @@ Item {
         var tc = diagram.rangeStyle("case-fan", diagram.fanRpmCase, diagram.fanBlade, diagram.fanBlade).color
         for (var i = 0; i < L.topFanXs.length; i++)
           fan(L.topFanXs[i], L.topFanY, L.topFanR, diagram.fanAngleCase, tc)
-        label("80mm EXHAUST", W / 2, L.topFanY + L.topFanR + 12,
+        label("80mm EXHAUST", W / 2, L.shellInsetTop + 20,
               diagram.rangeStyle("case-fan", diagram.fanRpmCase, diagram.fanGreen, diagram.labelDim).color, "center")
       }
 
