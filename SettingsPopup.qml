@@ -38,8 +38,8 @@ KeyboardPanel {
     property var caseSensorRows: host.caseDiagramLayout === "ridge" ? [
       { label: "CPU temperature", target: "cpu-temp" },
       { label: "GPU temperature", target: "gpu-temp" },
-      { label: "VRAM temperature", target: "vram-temp" },
-      { label: "RAM temperature", target: "ram-temp" },
+      { label: "VRAM", target: "vram-temp" },
+      { label: "RAM", target: "ram-temp" },
       { label: "Case temperature", target: "case-temp" },
       { label: "GPU fan 1", target: "gpu-fan-1" },
       { label: "GPU fan 2", target: "gpu-fan-2" },
@@ -47,8 +47,8 @@ KeyboardPanel {
     ] : [
       { label: "CPU temperature", target: "cpu-temp" },
       { label: "GPU temperature", target: "gpu-temp" },
-      { label: "VRAM temperature", target: "vram-temp" },
-      { label: "RAM temperature", target: "ram-temp" },
+      { label: "VRAM", target: "vram-temp" },
+      { label: "RAM", target: "ram-temp" },
       { label: "CPU rad coolant", target: "aq-temp-1" },
       { label: "GPU rad coolant", target: "aq-temp-2" },
       { label: "Case temperature", target: "aq-temp-3" },
@@ -1567,11 +1567,10 @@ KeyboardPanel {
                   width: Style.space(170)
                   anchors.verticalCenter: parent.verticalCenter
                   textFormat: Text.PlainText
-                  // Name the row like the Window tab names its target: the
-                  // user's Window-tab name when set, else the default target
-                  // name, else the bound sensor's name, else the role label.
+                  // Name the row like the diagram names its readouts: the
+                  // user's Window-tab name when set, else the diagram's role
+                  // label — never the bound sensor's catalog name.
                   text: host.targetName(modelData.target)
-                        || host.sensorName(host.boundKey(modelData.target))
                         || modelData.label
                   color: Commons.Color.foreground
                   font.family: host.bar.fontFamily
