@@ -3026,3 +3026,29 @@ enumeration but not speed). **Next step: power-cycle the Aquaero — shut
 
 Interim status is usable: samples flow every 2-6 s, no stall overlay, no
 watchdog fires (ticks under the 15 s floor).
+
+## USB isolation retest — pending (2026-12-21)
+
+Hypothesis (user): the Keychron K2 (usb 8-3.4, on hub 8-3) is causing the
+USB trouble — it failed enumeration twice at boot (usb 8-3 port2/port4,
+'unable to enumerate USB device') and disconnected once at ~2 min. The
+aquaero's slow HID round-trips (0.2-0.7 s vs ~1-10 ms healthy) may be
+bus-level fallout. Note: driver internals confirmed as part of the cost —
+aquacomputer_d5next has CTRL_REPORT_DELAY=200 ms (rate-limits ctrl-report
+ops, shared across processes) and STATUS_UPDATE_INTERVAL=2 s sensor cache;
+fan2_max-style reads are uncached ctrl ops.
+
+User will: shut down, PSU power-off (device power cycle), reboot with ONLY
+mouse + soundcard + a different keyboard on USB (Keychron + hubs unplugged).
+
+Retest on return, in order:
+1. Topology: aquaero still hwmon10; Keychron gone from /sys/bus/usb/devices.
+2. `sudo dmesg | grep -iE 'aqua|0c70|enumerate|disconnect'` — clean.
+3. Read latency: `time cat /sys/class/hwmon/hwmon10/fan2_max` x3 spaced 2 s
+   (want ~0-30 ms; the 200 ms driver delay only applies to ops within
+   200 ms of the previous one).
+4. Loop cadence: sample times via a 20 s --loop 1 run (want ~1 s spacing).
+5. Dashboard: user confirms updates + no stall/error overlay.
+If reads are still 0.2-0.7 s with a clean bus, the device itself is the
+problem (firmware/hardware) — next step would be a different USB port or
+accepting the degraded cadence.
