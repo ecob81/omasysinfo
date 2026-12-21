@@ -271,7 +271,8 @@ Panel {
   }
   // Case-tab dropdown label for a sensor — same method as the Ranges tab:
   // the Window-tab name of the target it feeds when one is set, else the
-  // sensor's catalogue short name. Bar-tab renames are not part of it.
+  // sensor's catalogue name (what the Sensors tab shows). Bar-tab renames
+  // and short labels are not part of it.
   function caseSensorOptionLabel(key) {
     var ts = root.windowTargets
     for (var i = 0; i < ts.length; i++) {
@@ -281,7 +282,7 @@ Panel {
       if (k === key && root.windowNames[id]) return root.windowNames[id]
     }
     var s = root.sensorByKey(key)
-    return s ? (s.short || s.name) : key
+    return s ? s.name : key
   }
   readonly property var caseSensorOptions: {
     var out = []
@@ -353,10 +354,10 @@ Panel {
     for (var g2 = 0; g2 < groups.length; g2++) {
       sig += groups[g2].name + "["
       for (var s = 0; s < groups[g2].sensors.length; s++)
-        // The rendered row label is the sensor's short (renames applied by
+        // The rendered row label is the sensor's name (renames applied by
         // noteRangesSensors) — include it so a rename rebuilds the rows
         // (R2-7), not just a rebind or section move.
-        sig += groups[g2].sensors[s].key + "=" + (groups[g2].sensors[s].short || "") + ","
+        sig += groups[g2].sensors[s].key + "=" + (groups[g2].sensors[s].name || "") + ","
       sig += "]|"
     }
     if (sig === root.rangesGroupsSig) return
@@ -395,7 +396,7 @@ Panel {
       var renamed = nameByKey[cat[j].key]
       if (renamed) {
         var row = Object.assign({}, cat[j])
-        row.short = renamed
+        row.name = renamed
         out.push(row)
       } else {
         out.push(cat[j])

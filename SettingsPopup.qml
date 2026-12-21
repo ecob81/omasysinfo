@@ -1324,7 +1324,7 @@ KeyboardPanel {
                       width: Style.space(104)
                       anchors.verticalCenter: parent.verticalCenter
                       textFormat: Text.PlainText
-                      text: modelData.short || modelData.name
+                      text: modelData.name || modelData.short
                       elide: Text.ElideRight
                       color: Commons.Color.foreground
                       font.family: host.bar.fontFamily
