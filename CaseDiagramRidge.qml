@@ -214,9 +214,10 @@ Item {
         // Case shell: the Ridge stands vertical — a tall rounded slab. The
         // cutaway looks face-on at the perforated side panel.
         shellInsetX: 110, shellInsetTop: 2, shellInsetBottom: 2, shellRadius: 10,
-        // Side-panel line along the left wall (the panel the GPU/CPU fans show
-        // through) — solid line, same style as CaseDiagram.qml's glass edge.
-        perfX: 98, perfY0: 30, perfY1: H - 30,
+        // Front side-panel line: solid line 3px inside the case's right (front)
+        // edge, same style as CaseDiagram.qml's glass edge. frontLineX =
+        // W - shellInsetX - 3 = 760 - 110 - 3.
+        frontLineX: 647, frontLineY0: 30, frontLineY1: H - 30,
 
         // Compartment divider: the GPU sits in its own compartment above the
         // board, separated by a slab (the case's internal shroud floor).
@@ -260,8 +261,9 @@ Item {
         caseThermoX: 145, caseThermoY: 400, caseThermoBarH: 34, caseThermoTextDy: 60,
 
         // Orientation hint: the case front (I/O + power button) is the RIGHT
-        // side in this face-on cutaway.
-        frontLabelInset: 24
+        // side in this face-on cutaway. Label right-aligns 14px inside the
+        // case's right edge (x = W - shellInsetX - 14).
+        frontLabelInset: 124
       }
 
       // Derived values that reference other constants.
@@ -384,14 +386,14 @@ Item {
         ctx.fillStyle = diagram.partLine
         ctx.fill()
       }
-      // Side-panel line: a single solid line in the case-line colour, matching
-      // the glass-edge line style of CaseDiagram.qml (was a dotted column).
-      function paintPerforation() {
-        ctx.strokeStyle = diagram.caseLine
+      // Front side-panel line: solid, 3px inside the case's right edge, same
+      // style as CaseDiagram.qml's glass edge.
+      function paintFrontLine() {
+        ctx.strokeStyle = diagram.partLine
         ctx.lineWidth = 3
         ctx.beginPath()
-        ctx.moveTo(L.perfX, L.perfY0)
-        ctx.lineTo(L.perfX, L.perfY1)
+        ctx.moveTo(L.frontLineX, L.frontLineY0)
+        ctx.lineTo(L.frontLineX, L.frontLineY1)
         ctx.stroke()
       }
       // ---- case shell ----------------------------------------------------
@@ -399,7 +401,7 @@ Item {
         roundRect(L.shellInsetX, L.shellInsetTop, W - 2 * L.shellInsetX,
                   H - L.shellInsetTop - L.shellInsetBottom, L.shellRadius)
         fillStroke(diagram.bg, diagram.caseLine, 2)
-        paintPerforation()
+        paintFrontLine()
       }
 
       // ---- GPU compartment ------------------------------------------------
@@ -517,7 +519,8 @@ Item {
 
       // ---- orientation hint ---------------------------------------------
       function paintOrientationHint() {
-        label("FRONT", W - L.frontLabelInset, H / 2, diagram.labelDim, "right")
+        // Below the divider (which crosses mid-height) so it never overlaps it.
+        label("FRONT", W - L.frontLabelInset, L.divY + L.divH + 16, diagram.labelDim, "right")
       }
 
       // ---- paint order (z-order: later calls draw on top) ----------------
