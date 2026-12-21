@@ -214,9 +214,9 @@ Item {
         // Case shell: the Ridge stands vertical — a tall rounded slab. The
         // cutaway looks face-on at the perforated side panel.
         shellInsetX: 110, shellInsetTop: 2, shellInsetBottom: 2, shellRadius: 10,
-        // Perforated-panel hint: a dotted texture band along the left wall
-        // (the panel the GPU/CPU fans show through).
-        perfX: 98, perfY0: 40, perfY1: H - 40, perfStep: 14,
+        // Side-panel line along the left wall (the panel the GPU/CPU fans show
+        // through) — solid line, same style as CaseDiagram.qml's glass edge.
+        perfX: 98, perfY0: 30, perfY1: H - 30,
 
         // Compartment divider: the GPU sits in its own compartment above the
         // board, separated by a slab (the case's internal shroud floor).
@@ -384,14 +384,15 @@ Item {
         ctx.fillStyle = diagram.partLine
         ctx.fill()
       }
-      // Dotted perforation texture (the side panel the fans show through).
+      // Side-panel line: a single solid line in the case-line colour, matching
+      // the glass-edge line style of CaseDiagram.qml (was a dotted column).
       function paintPerforation() {
-        ctx.fillStyle = diagram.labelDim
-        for (var py = L.perfY0; py < L.perfY1; py += L.perfStep) {
-          ctx.beginPath()
-          ctx.arc(L.perfX, py, 1.5, 0, 2 * Math.PI)
-          ctx.fill()
-        }
+        ctx.strokeStyle = diagram.caseLine
+        ctx.lineWidth = 3
+        ctx.beginPath()
+        ctx.moveTo(L.perfX, L.perfY0)
+        ctx.lineTo(L.perfX, L.perfY1)
+        ctx.stroke()
       }
       // ---- case shell ----------------------------------------------------
       function paintCaseShell() {
@@ -489,11 +490,12 @@ Item {
       // to that range and the colour fades base→red across it; without one each
       // element keeps its own hardcoded heat scale.
       function paintThermometers() {
-        // GPU block thermometer — right of the GPU box, below the right intake
-        // fan; temp centred below the bulb. 30–90 die window.
+        // GPU block thermometer — right of the GPU box, vertically centred on
+        // it; temp centred below the bulb. 30–90 die window.
         var gpuS = diagram.rangeStyle("gpu-temp", R.gpuT, diagram.coolBlue, diagram.dieColor(R.gpuT), 30, 90)
-        thermometer(560, 232, L.thermoBarH, R.gpuT, gpuS.color, gpuS.lo, gpuS.hi)
-        tempTextCentred(fmtT(R.gpuT), 560, 232 + L.blockThermoTextDy, gpuS.color)
+        var gpuThermoY = L.gpuY + L.gpuH / 2 - 23   // centres the tube+bulb on the GPU
+        thermometer(560, gpuThermoY, L.thermoBarH, R.gpuT, gpuS.color, gpuS.lo, gpuS.hi)
+        tempTextCentred(fmtT(R.gpuT), 560, gpuThermoY + L.blockThermoTextDy, gpuS.color)
 
         // CPU thermometer — right of the low-profile cooler.
         var cpuS = diagram.rangeStyle("cpu-temp", R.cpuT, diagram.coolBlue, diagram.dieColor(R.cpuT), 30, 90)
