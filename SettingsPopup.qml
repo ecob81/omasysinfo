@@ -1522,6 +1522,51 @@ KeyboardPanel {
                 font.pixelSize: Style.font.body
               }
             }
+
+            Text {
+              width: parent.width
+              topPadding: Style.space(10)
+              wrapMode: Text.WordWrap
+              textFormat: Text.PlainText
+              text: "Pick which sensor feeds each readout in the case diagram. A fan channel stays at 0 rpm until you assign it a fan sensor."
+              color: Commons.Color.muted
+              font.family: host.bar.fontFamily
+              font.pixelSize: Style.font.bodySmall
+            }
+            Repeater {
+              model: [
+                { label: "CPU temperature", target: "cpu-temp" },
+                { label: "GPU temperature", target: "gpu-temp" },
+                { label: "RAM temperature", target: "ram-temp" },
+                { label: "Case temperature", target: "case-temp" },
+                { label: "GPU fan 1", target: "gpu-fan-1" },
+                { label: "GPU fan 2", target: "gpu-fan-2" },
+                { label: "Case fans", target: "case-fan" }
+              ]
+              Row {
+                width: parent.width
+                spacing: Style.space(8)
+                Text {
+                  width: Style.space(170)
+                  anchors.verticalCenter: parent.verticalCenter
+                  textFormat: Text.PlainText
+                  text: modelData.label
+                  color: Commons.Color.foreground
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.body
+                  elide: Text.ElideRight
+                }
+                FlatDropdown {
+                  width: parent.width - Style.space(170) - Style.space(8)
+                  rowHeight: Style.space(20)
+                  showLabel: false
+                  placeholderText: "select sensor"
+                  options: host.enabledSensorOptions
+                  value: host.boundKey(modelData.target)
+                  onChanged: function(v) { host.setBinding(modelData.target, v) }
+                }
+              }
+            }
           }
         }
         }
