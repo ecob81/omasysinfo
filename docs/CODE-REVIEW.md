@@ -9,18 +9,16 @@ Status at review time: `python3 -m py_compile bin/omasysinfo` OK,
 `block-scope-var-declaration` warnings). A live run of `bin/omasysinfo` on this
 machine took ~2.5–3.1 s and printed a ROCm-SMI deprecation warning to stderr.
 
-**Eight rounds are recorded here.** Rounds 1–3 (original + post-fix reviews),
+**Nine rounds are recorded here.** Rounds 1–3 (original + post-fix reviews),
 Round 4 (post-ProcTable split + efficiency), Rounds 5–7 (hidden sampling,
-alarms, --loop sampler, and their re-reviews) — all fixed and committed.
-**Round 8** (`R8-*`, 2026-12-21 evening) reviews the naming/label rework and
-the Ridge case diagram (`CaseDiagramRidge.qml`, `caseDiagramLayout` setting,
-fan_max cache fix, v1.4.0-alpha.4). Verdict: the rework's intent landed
-correctly — Case-tab dropdown labels are stable and default-derived (no
-self-referential relabelling), Ranges rows use catalogue/rename names with a
-correctly-invalidating cache, Window tab keeps raw catalogue names, the
-Ridge channels are clean pick-your-own targets, and no wrong-source label is
-reachable on this hardware. The findings below are follow-ups; R8-1 and R8-2
-are the user-visible ones.
+alarms, --loop sampler, and their re-reviews), Round 8 (naming rework +
+Ridge diagram) — all fixed and committed (`f4938f1`). **Round 9**
+(`R9-*`, 2026-12-21 night) re-reviews the R8 fixes: **all ten verified
+present and correct**, including the option cache, the "— hidden —" blank
+option wiring, `caseChannelNames` toast naming, the suffixed duplicate-chip
+labels (no key-format migration issue), the `setName` cache refreshes, and
+the dead-code/comment cleanups. Three minor leftovers below; R9-1 is the
+only one with real user impact.
 
 **How to work this round:** R8-1 and R8-2 first (both touch the Case-tab
 dropdown rows — do them together, backup + visual pass). Then R8-3, R8-4,
@@ -2211,23 +2209,153 @@ Delete, then re-run `qmllint` + one sampler run to confirm nothing broke:
 
 ---
 
+# Round 9 — review of the Round-8 fixes (2026-12-21 night)
+
+**Status: R8 fixes are all in and correct. Only the two small fixes below
+(R9-1, R9-2) remain to be applied. Nothing else in this round needs code
+changes.**
+
+Snapshot: commit `f4938f1`, `Panel.qml` 5,215 lines, `CaseDiagram.qml` 797,
+`CaseDiagramRidge.qml` 564, `bin/omasysinfo` 2,205. `py_compile` OK, tests
+3/3, `qmllint` 0 errors on all seven QML files, deployed md5s match.
+
+**What the R8 fixes did (all verified working — background, no action):**
+
+- **R8-1 (options cache):** the Case-tab dropdown lists are now built once
+  into `caseSensorOptions` (Panel.qml:289–308) instead of recomputing every
+  sample tick. The cache is refreshed (a) once per sample in `applySample`,
+  and (b) immediately when the user renames a target in `setName`. So open
+  dropdowns no longer flicker/reset mid-browse.
+- **R8-2 (undo a pick):** Case-tab rows whose target has NO automatic
+  default now show a "— hidden —" entry (value `""`). Choosing it calls
+  `setBinding("")`, which deletes the stored binding, and the diagram
+  element hides. Two safety properties confirmed: `boundKey()` validates a
+  stored binding against the live sensor catalog (a stale key shows as
+  hidden, not as raw text), and the diagram's `selSensor()` reads only
+  explicit bindings, so clearing really hides the element.
+- **R8-3 (toast names):** `caseChannelNames` (Panel.qml:519–533) maps the
+  five Ridge channel ids (`gpu-fan-1`, `gpu-fan-2`, `exhaust-fan`,
+  `intake-fan`, `cpu-fan`) to display names; `targetForSensor()` checks
+  these channels too, so a fan-alarm toast can now say "Top exhaust fan"
+  instead of "Aquaero fan1".
+- **R8-4 (duplicate chips):** when two hwmon chips share a name, the second
+  gets `#2` in its `name`/`short` (live output: "spd5118 temp1" vs
+  "spd5118#2 temp1"). IMPORTANT: the sensor **key format did not change**
+  — `hwmon.{chip_key}.{base}` already carried the suffix — so no saved
+  setting needs migrating, the first instance keeps its unsuffixed key (so
+  `HWMON_OVERRIDES` and `build_defaults` preferred keys still match), and a
+  hypothetical second aquaero no longer masquerades as "Fan 1 RPM".
+- **R8-5..R8-10:** rename now refreshes the Ranges rows immediately; intro
+  text matches the dropdowns; casing resolved to sentence case; the
+  blank-vs-default asymmetry resolved by showing the effective default;
+  dead helpers deleted (`targetName`, `aqName`, Ridge `tempText`,
+  `infoSectionHas`, `netShort`) with the genuinely-used
+  `tempTextCentred`/`tempTextRight` kept; Ridge thermometer x now uses the
+  layout constant (`gpuThermoX`); `_AQUA_FAN_MAX_CACHE` docstring and
+  HANDOFF notes added.
+
+## R9-1 (S3) — DO THIS FIRST: "— hidden —" is missing on several Case rows, so a pick there is still permanent
+
+**The problem, step by step.** The Case tab has two kinds of rows:
+
+1. Rows with no automatic default (Ridge's pick-your-own channels). These
+   got the "— hidden —" option in R8-2 and work.
+2. Rows WITH an automatic default (ridge `vram-temp`/`ram-temp`, king95
+   `aq-temp-1..4`, `aq-fan-1..4`). The R8-2 code only adds the blank option
+   when `defaultKeyFor(target)` is empty (`SettingsPopup.qml:1589–1590`),
+   so these rows never see it. But their diagram elements hide whenever
+   there is no EXPLICIT binding — `selSensor()` in `CaseDiagramRidge.qml`
+   (:439, :533) and the aq gates in `CaseDiagram.qml` (:218–229, :597–773)
+   read `windowBindings` directly, no default fallback.
+
+   Result: once you pick a sensor on one of those rows, the element shows
+   and the pick can never be undone — the "— hidden —" escape hatch R8-2
+   added doesn't reach them. (Also: `defaultKeyFor` returns the raw key
+   with no existence check, `Panel.qml:501–503` — on a machine without an
+   Aquaero the aq rows default to a nonexistent key and still offer no
+   blank.)
+
+**Fix:**
+- In `SettingsPopup.qml` (~l.1589), offer the "— hidden —" blank option
+  whenever the row is a Case pick-your-own row — the simplest correct rule
+  is: show it when the row's target id appears in the Case channel list
+  (`caseChannelNames` keys in Panel.qml), regardless of whether a default
+  exists.
+- Optionally (defensive), make `defaultKeyFor` return `""` when the default
+  key has no live sensor (`sensorByKey(key)` null) so rows default to
+  blank on machines lacking that hardware. Check callers first — some may
+  rely on the raw key.
+
+**Verify:** pick a sensor on the ridge vram-temp row → the element shows;
+select "— hidden —" → the element hides and the dropdown stays blank. On a
+machine without Aquaero, aq rows offer "— hidden —" and start hidden.
+
+## R9-2 (S4) — DO THIS SECOND: disabling a sensor doesn't refresh the Case dropdowns/Ranges rows immediately
+
+**The problem.** `toggleSensorEnabled()` (Panel.qml:250–252) persists
+`disabledSensors` but never refreshes the caches. The Case-tab options and
+the Ranges rows only rebuild on the next sampler tick (2–4 s; forever if
+the sampler is stalled) — same class as R8-5, only the disable path was
+missed.
+
+**Fix:** at the end of `toggleSensorEnabled()`, call
+`noteCaseSensorOptions()`, `noteRangesSensors()` and `noteRangesGroups()`
+(the same calls `setName()` already makes — mirror those).
+
+**Verify:** untick a sensor in the Sensors tab → it disappears from the
+Case dropdowns immediately (not after seconds).
+
+## R9-3 (S4, no action — recorded so it isn't rediscovered)
+
+`targetForSensor()` (Panel.qml:1828–1831) returns the FIRST window target
+bound to a sensor, so a sensor feeding two renamed targets wears whichever
+comes first in toast text. Deliberately accepted in R8-3. If it ever
+matters, prefer the renamed target over the first match — a one-line
+comparison in the loop. Do not change it now.
+
+---
+
 ## Quick verification checklist for the fixing session
 
 1. `python3 -m py_compile bin/omasysinfo` and `python3 tests/test_sampler.py` (3/3
    after the export/import tests were removed; don't expect 6/6).
-2. Add/extend tests for items 2, 27, 28, 29 where feasible (mock `/metrics`,
-   state, mounts).
+2. Tests: the old "items 2, 27, 28, 29" line referred to Round-1 findings
+   (`bin/omasysinfo` `ai()` KeyError, wifi peak reset, disks statvfs race,
+   misc backend hardening). All four are FIXED (Round 1 ✅; the crash
+   hardening batch is in HANDOFF "CODE-REVIEW #2 / #28 / #29a"). Writing
+   mock-based tests for them was already decided against — see HANDOFF
+   "Round 5", checklist item 2: the test harness is black-box CLI invocation
+   and a loop-mode test would be flaky against live Aquaero I2C; R5-3/R5-4
+   were verified via scratch-copy simulations instead. **Treat this item as
+   SKIPPED BY DECISION — do not write these tests, do not re-open the
+   question.** If you want test work, the useful additions are a manifest
+   schema-consistency check (every `setting("key")` read exists in
+   `barWidget.schema`, and vice versa) and a sampler-output JSON contract
+   test (required keys/types) — both cheap and CI-friendly.
 3. Run `qmllint` on changed QML files; confirm no new errors beyond the existing
    `block-scope-var-declaration` warnings.
 4. Deploy changed files to `~/.config/omarchy/plugins/omasysinfo/`, verify md5s,
    `rm -rf ~/.cache/quickshell/qmlcache && omarchy-restart-shell`, check the
    newest quickshell log for errors.
-5. Manually exercise (Round 8): R8-1 Case dropdown held open across ticks
-   (no row reset); R8-2 assign then unassign a Ridge channel; R8-3 stall a
-   fan bound through a Ridge channel (toast name); R8-5 rename a Window
-   target → Ranges row updates immediately; R8-6 intro text vs dropdowns.
-   Earlier outstanding: R5-6 single toast at alertTempPct 100, R5-7 fan
-   clamp, R5-1 hiddenSampleRate persistence, alarm-naming toasts.
+5. Manual exercises — do them in this order, they take a few minutes:
+   a. **R9-1/R9-2 first** (the two fixes in this round): pick then "— hidden —"
+      on the ridge vram-temp row and a king95 aq row; disable a sensor in the
+      Sensors tab → Case dropdown updates immediately.
+   b. **The outstanding R5 manual checks — exercise them NOW, do not leave
+      them:** they verify live features, are quick, and are the last
+      unconfirmed items in the doc:
+      - R5-6: set `alertTempPct` to 100 with a range set → exactly ONE toast
+        per crossing (not two).
+      - R5-7: type `50000` into the fan-alarm field → it clamps to 60000.
+      - R5-1: change `hiddenSampleRate` in settings → still there after
+        shell restart.
+      - Alarm naming: trigger a temp and a fan alarm → toast titles use the
+        Window-tab/Ridge names (incl. Ridge channels, via R8-3's
+        `caseChannelNames`). Set the fan alarm low (e.g. 900) with fans
+        ~880 running, then back to 0.
+6. After all fixes + checks: commit the round, per the usual convention
+   (backup first if anything risky, then deploy/md5/cache-clear/restart/log
+   per item 4).
 
 ---
 
@@ -2273,3 +2401,24 @@ CaseDiagramRidge/CaseDiagram — is deliberately left for its own focused
 task. py_compile OK, tests 3/3, qmllint 0 errors, deployed + shell
 restarted, log clean, settings intact. User manually verified: "looks
 good".
+
+
+### Round 9 fixing-session outcome (2026-12-21, commit 0aa47cc)
+
+R9-1 and R9-2 applied per the plan above. R9-1: the "— hidden —" option is
+now offered on every Case row except CPU/GPU temp (the only rows whose
+diagram elements always show via their default); the doc's caseChannelNames
+parenthetical only covered the five Ridge fan channels, so the target-id
+rule was used instead. As agreed, the trigger keeps showing the effective
+default (R8-7) — after picking "— hidden —" the element hides and the
+trigger snaps back to the default's name rather than staying blank. The
+optional defaultKeyFor existence-check was skipped: boundKey already
+validates the default via sensorByKey. R9-2: toggleSensorEnabled() now
+mirrors setName()'s refresh calls. R9-3: no action, as recorded. The
+"items 2, 27, 28, 29" test item was skipped by decision, per the checklist.
+
+py_compile OK, tests 3/3, qmllint 0 errors, deployed + shell restarted,
+log clean. User manually verified everything: the R9-1/R9-2 exercises AND
+the outstanding R5 checks (R5-6 single toast at alertTempPct 100, R5-7
+fan-alarm clamp to 60000, R5-1 hiddenSampleRate persistence, alarm-naming
+toasts incl. Ridge channels): "they all look good". Round 9 closed.
