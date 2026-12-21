@@ -269,9 +269,9 @@ Panel {
       out.push({ value: root.enabledSensors[i].key, label: root.enabledSensors[i].name })
     return out
   }
-  // Case-tab dropdown label for a sensor: the Window-tab name of the target
-  // it feeds (so "Temp 1" reads as the user's "CPUrad"), else the Bar-tab
-  // rename, else the raw catalogue name.
+  // Case-tab dropdown label for a sensor — same method as the Ranges tab:
+  // the Window-tab name of the target it feeds when one is set, else the
+  // sensor's catalogue short name. Bar-tab renames are not part of it.
   function caseSensorOptionLabel(key) {
     var ts = root.windowTargets
     for (var i = 0; i < ts.length; i++) {
@@ -280,10 +280,8 @@ Panel {
       if (!k) k = root.defaultKeyFor(id)
       if (k === key && root.windowNames[id]) return root.windowNames[id]
     }
-    var bn = root.barNames[key]
-    if (bn !== undefined) return bn
     var s = root.sensorByKey(key)
-    return s ? s.name : key
+    return s ? (s.short || s.name) : key
   }
   readonly property var caseSensorOptions: {
     var out = []
