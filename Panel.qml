@@ -250,6 +250,12 @@ Panel {
     if (i >= 0) v.splice(i, 1)
     else v.push(key)
     root.persistSettings({ disabledSensors: v })
+    // R9-2: refresh the cached pickers now — same calls setName() makes — so
+    // a disabled sensor leaves the Case dropdowns/Ranges rows immediately
+    // instead of at the next sample.
+    root.noteCaseSensorOptions()
+    root.noteRangesSensors()
+    root.noteRangesGroups()
   }
   readonly property var enabledSensors: {
     var out = []

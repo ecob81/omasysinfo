@@ -1582,11 +1582,11 @@ KeyboardPanel {
                   rowHeight: Style.space(20)
                   showLabel: false
                   placeholderText: "select sensor"
-                  // R8-2: pick-your-own rows (no automatic default) get a
-                  // blank "— hidden —" option so an assigned channel can be
-                  // unassigned; defaulted rows always show their effective
-                  // sensor (R8-7: consistent with the Window tab).
-                  options: host.defaultKeyFor(modelData.target)
+                  // R9-1: every Case row whose diagram element hides without
+                  // an explicit binding gets the "— hidden —" escape hatch —
+                  // that's all rows except CPU/GPU temp, whose elements always
+                  // show via their default (boundVal).
+                  options: (modelData.target === "cpu-temp" || modelData.target === "gpu-temp")
                            ? host.caseSensorOptions
                            : host.caseSensorOptionsWithBlank
                   // boundKey falls back to the target's automatic default, so
