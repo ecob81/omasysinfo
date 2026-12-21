@@ -4,9 +4,9 @@
 // the same thermometer tube constants; layout-specific values (coordinates,
 // the L table) stay in the diagram files and are passed in. Canvas painters
 // take ctx explicitly; host-backed resolvers take the panel root (the
-// diagram's `host` property).
-
-import QtQuick  // for Qt.color in rangeStyle
+// diagram's `host` property). Pure JS on purpose: no QML imports — QuickShell
+// rejects a script import that contains them, and Qt isn't needed (parseColor
+// below does the one colour parse).
 
 // ---- pure value helpers --------------------------------------------------
 
@@ -23,6 +23,16 @@ function dieColor(t) {
 // Temperature readout: em dash for null/undefined, else rounded "NN°".
 function fmtT(v) {
   return (v === null || v === undefined) ? "—" : Math.round(v) + "°"
+}
+
+// "#rrggbb" → {r, g, b} floats 0–1 — the shape the host's blendColor/hexColor
+// read. Stands in for Qt.color, which isn't available inside a QuickShell
+// script import.
+function parseColor(s) {
+  var n = parseInt(String(s).slice(1), 16)
+  return { r: ((n >> 16) & 255) / 255,
+           g: ((n >> 8) & 255) / 255,
+           b: (n & 255) / 255 }
 }
 
 // ---- canvas painters (ctx passed explicitly) ------------------------------
@@ -182,7 +192,7 @@ function rangeStyle(host, target, value, baseColor, fallbackColor, defLo, defHi)
     out.hi = rng.max
   }
   var rc = host.rangeColor(key)
-  var base = rc ? Qt.color(rc) : baseColor
+  var base = rc ? parseColor(rc) : baseColor
   if (host.gradualOff(key)) {
     out.color = host.hexColor(base)
     return out

@@ -1,6 +1,7 @@
 import QtQuick
 import qs.Commons
 import qs.Commons as Commons
+import "DiagramHelpers.js" as H
 
 // Case diagram — schematic of the build inside the Montech KING 95 PRO
 // (side cutaway: front of the case on the right, where the pumps live).

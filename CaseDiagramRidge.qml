@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import "DiagramHelpers.js" as H
 
 // Fractal Ridge variant of CaseDiagram.qml — same schematic style, palette and
 // live-binding plumbing, drawn for the Ridge's sandwich layout:
