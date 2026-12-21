@@ -15,11 +15,11 @@ import Quickshell
 //     own compartment, its two axial fans facing the panel — drawn as two
 //     independently spinning fan groups (GPU fan 1 / GPU fan 2 are separately
 //     controlled channels; neither drives the other).
-//   * two front-bottom intake fans; the GPU's two fans exhaust through the
-//     top 3x80 mm exhaust fans — air flows bottom → top. SFX PSU bottom-right.
+//   * two 80 mm bottom intake fans; the GPU's fans and the top 2x80 mm fans
+//     exhaust — air flows bottom → top. SFX PSU bottom-right.
 //
 // Air-cooled build: no pumps, no coolant loops — the CPU loop/pump sections of
-// CaseDiagram.qml are replaced by an airflow arrow and the air-cooler fan.
+// CaseDiagram.qml are replaced by the air-cooler fan.
 //
 // Live wiring (host.metrics, bound targets, Ranges-tab colours) is identical in
 // mechanism to CaseDiagram.qml, but the targets here are generic catalog keys
@@ -229,9 +229,9 @@ Item {
         gpuFanR: 56,
         gpuFan1Dx: 95,           // fan 1 centre = gpuX + gpuFan1Dx, mid-height
         gpuFan2Dx: 235,          // fan 2 centre = gpuX + gpuFan2Dx
-        // Front-bottom intake fans (2): air enters low at the front (right in
-        // this view) and leaves through the top exhaust + GPU fans.
-        inFanR: 26, inFanY: 560, inFan1X: 520, inFan2X: 590,
+        // Bottom intake fans (2x80 mm, same size as the top exhaust): air
+        // enters low and leaves through the top exhaust + GPU fans.
+        inFanR: 20, inFanY: 560, inFan1X: 520, inFan2X: 590,
         // Top exhaust fans (2x80 mm; middle position empty in this build).
         topFanR: 20, topFanY: 34, topFanXs: [250, 550],
 
@@ -258,10 +258,6 @@ Item {
         blockThermoDx: 18, blockThermoTextDy: 60,
         // Margin readouts (ambient/case) sit in the left strip, one bar size.
         marginX: 60, marginBarH: 34, marginTextDy: 60,
-
-        // Airflow arrow: air enters at the front-bottom intakes and leaves
-        // through the top exhaust (and the GPU fans exhausting with it).
-        flowX: 690, flowY0: 100, flowY1: 560,
 
         // Orientation hint: the case front (I/O + power button) is the RIGHT
         // side in this face-on cutaway.
@@ -397,26 +393,6 @@ Item {
           ctx.fill()
         }
       }
-      // Airflow arrow: a vertical dashed line with an arrowhead, showing the
-      // bottom-intake → top-exhaust path (air enters low, leaves high).
-      function paintAirflow() {
-        ctx.strokeStyle = diagram.coolBlue
-        ctx.lineWidth = 2
-        ctx.setLineDash([6, 6])
-        ctx.beginPath()
-        ctx.moveTo(L.flowX, L.flowY1)
-        ctx.lineTo(L.flowX, L.flowY0)
-        ctx.stroke()
-        ctx.setLineDash([])
-        // Arrowhead pointing up (flow direction).
-        ctx.beginPath()
-        ctx.moveTo(L.flowX - 6, L.flowY0 + 10)
-        ctx.lineTo(L.flowX, L.flowY0)
-        ctx.lineTo(L.flowX + 6, L.flowY0 + 10)
-        ctx.stroke()
-        label("AIR", L.flowX, L.flowY1 + 14, diagram.labelDim, "center")
-      }
-
       // ---- case shell ----------------------------------------------------
       function paintCaseShell() {
         roundRect(L.shellInsetX, L.shellInsetTop, W - 2 * L.shellInsetX,
@@ -457,7 +433,7 @@ Item {
         var ic = diagram.rangeStyle("case-fan", diagram.fanRpmCase, diagram.fanBlade, diagram.fanBlade).color
         fan(L.inFan1X, L.inFanY, L.inFanR, diagram.fanAngleCase, ic)
         fan(L.inFan2X, L.inFanY, L.inFanR, diagram.fanAngleCase, ic)
-        label("FRONT INTAKE", (L.inFan1X + L.inFan2X) / 2, L.inFanY + L.inFanR + 12,
+        label("BOTTOM INTAKE", (L.inFan1X + L.inFan2X) / 2, L.inFanY + L.inFanR + 12,
               diagram.rangeStyle("case-fan", diagram.fanRpmCase, diagram.fanGreen, diagram.labelDim).color, "center")
 
         // Top exhaust fans (2x80 mm, middle position empty) — spinning with
@@ -546,7 +522,6 @@ Item {
       paintCaseShell()
       paintGpuCompartment()
       paintBoard()
-      paintAirflow()
       paintThermometers()
       paintOrientationHint()
 
