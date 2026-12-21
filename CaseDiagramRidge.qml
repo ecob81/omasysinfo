@@ -256,8 +256,9 @@ Item {
         // centred below the bulb.
         thermoTubeW: 7, thermoBulbR: 6, thermoBarH: 34,
         blockThermoDx: 18, blockThermoTextDy: 60,
-        // Margin readouts (ambient/case) sit in the left strip, one bar size.
-        marginX: 60, marginBarH: 34, marginTextDy: 60,
+        // Case thermometer lives inside the case, in the empty strip left of
+        // the motherboard (lower compartment).
+        caseThermoX: 145, caseThermoY: 400, caseThermoBarH: 34, caseThermoTextDy: 60,
 
         // Orientation hint: the case front (I/O + power button) is the RIGHT
         // side in this face-on cutaway.
@@ -505,12 +506,12 @@ Item {
         thermometer(L.ramX + L.ramW + L.blockThermoDx, L.ramY, L.thermoBarH, R.ramTemp, ramS.color, ramS.lo, ramS.hi)
         tempTextCentred(fmtT(R.ramTemp), L.ramX + L.ramW + L.blockThermoDx, L.ramY + L.blockThermoTextDy, ramS.color)
 
-        // Margin readout (left strip): case/ambient temperature, neutral until
+        // Case thermometer — inside the case, left of the board; neutral until
         // a range is set.
         var caseS = diagram.rangeStyle("case-temp", R.caseT, diagram.label, diagram.label, 0, 50)
-        thermometer(L.marginX, 280, L.marginBarH, R.caseT, caseS.color, caseS.lo, caseS.hi)
-        label("CASE", L.marginX, 268, diagram.labelDim, "center")
-        tempTextCentred(fmtT(R.caseT), L.marginX, 280 + L.marginTextDy, caseS.color)
+        thermometer(L.caseThermoX, L.caseThermoY, L.caseThermoBarH, R.caseT, caseS.color, caseS.lo, caseS.hi)
+        label("CASE", L.caseThermoX, L.caseThermoY - 12, diagram.labelDim, "center")
+        tempTextCentred(fmtT(R.caseT), L.caseThermoX, L.caseThermoY + L.caseThermoTextDy, caseS.color)
       }
 
       // ---- orientation hint ---------------------------------------------
