@@ -448,12 +448,14 @@ def _ram_temp_c():
     return round(max(temps)) if temps else None
 
 
-def ram_spec(total_gib):
-    """RAM spec line: SMBIOS via `sudo -n dmidecode -t memory`, else meminfo.
+def ram_spec():
+    """RAM spec line: SMBIOS via `sudo -n dmidecode -t memory`.
 
     Same privileged-read pattern as RAPL / nvidia-smi / vram-temp: runs with
-    `sudo -n` and is skipped (returns the /proc/meminfo total, e.g. "32G")
-    when passwordless sudo or dmidecode is unavailable. On success builds e.g.
+    `sudo -n`. Returns None when passwordless sudo or dmidecode is unavailable
+    or yields no populated DIMMs — the caller (ram()) shows a /proc/meminfo
+    fallback instead and keeps None out of the statics cache so the next tick
+    retries the real read (R5-4). On success builds e.g.
     "DDR5-6000 MT/s · 2×16G" from the populated DIMMs — stick count and size
     when uniform, total capacity otherwise.
     """
@@ -463,9 +465,8 @@ def ram_spec(total_gib):
                              capture_output=True, text=True, timeout=2).stdout
     except (OSError, subprocess.SubprocessError):
         out = ""
-    fallback = ("%dG" % round(total_gib)) if total_gib else "Unknown"
     if not out:
-        return fallback
+        return None
 
     sizes, types, speeds = [], [], []
     for block in out.split("Memory Device")[1:]:
@@ -497,7 +498,7 @@ def ram_spec(total_gib):
             if s:
                 speeds.append(s)
     if not sizes:
-        return fallback
+        return None
 
     typ = types[0] if types else ""
     sp = ""
@@ -547,8 +548,13 @@ def ram(cached_spec=None):
         pass
     gib = 1024 ** 3
     total_gib = round(total_b / gib, 1)
+    # R5-4: ram_spec() returns None when the real read failed — show the
+    # meminfo fallback but hand the raw value back for the statics cache so
+    # the next tick retries instead of caching the fallback all boot.
+    raw_spec = cached_spec or ram_spec()
+    spec = raw_spec or (("%dG" % round(total_gib)) if total_gib else "Unknown")
     return {
-        "spec": cached_spec if cached_spec else ram_spec(total_gib),
+        "spec": spec,
         "used_gib": round(used_b / gib, 1),
         "total_gib": total_gib,
         "swap_used_gib": round(swap_used_b / gib, 1),
@@ -556,7 +562,7 @@ def ram(cached_spec=None):
         "ram_temp_c": _ram_temp_c(),
         "psi_some": psi_some,
         "psi_full": psi_full,
-    }
+    }, raw_spec
 
 
 def _proc_gpu(pid):
@@ -974,7 +980,11 @@ def _rsmi_quiet(fn):
 
 
 def gpu_model_name():
-    """GPU model name: ROCm market name (btop's source), else lspci."""
+    """GPU model name: ROCm market name (btop's source), else lspci.
+
+    Returns None when both sources fail — the caller (gpu()) shows "GPU" and
+    keeps None out of the statics cache so the next tick retries (R5-4).
+    """
     names = _rsmi_quiet(_rsmi_market_names)
     if names:
         return names[0]
@@ -982,7 +992,7 @@ def gpu_model_name():
         out = subprocess.run(
             ["lspci", "-mm"], capture_output=True, text=True, timeout=5).stdout
     except Exception:
-        return "GPU"
+        return None
     for line in out.splitlines():
         if '"VGA compatible controller"' not in line and '"3D controller"' not in line:
             continue
@@ -993,7 +1003,7 @@ def gpu_model_name():
         subdevice = fields[4] if len(fields) > 4 else ""
         m = re.search(r"\[(.*)\]", subdevice)
         return m.group(1) if m else device
-    return "GPU"
+    return None
 
 
 def gpu(cached_model=None):
@@ -1005,8 +1015,11 @@ def gpu(cached_model=None):
     temp = amdgpu_label_temp("junction")
     if temp is None and d:
         temp = read_int(os.path.join(d, "temp1_input"))
+    # R5-4: raw model (None on failure) goes to the statics cache; "GPU" is
+    # display-only so a failed first read is retried, not frozen all boot.
+    raw_model = cached_model or gpu_model_name()
     row = {
-        "model": cached_model or gpu_model_name(),
+        "model": raw_model or "GPU",
         "sclk_mhz": sclk_cur,
         "max_sclk_mhz": sclk_max,
         "temp_c": temp // 1000 if temp is not None else None,
@@ -1022,7 +1035,11 @@ def gpu(cached_model=None):
                       "busy_pct", "power_w", "fan_pct", "fan_rpm"):
                 if nv.get(k) is not None:
                     row[k] = nv[k]
-    return row
+            # A real nvidia-smi model name is cacheable even when
+            # gpu_model_name() failed (R5-4).
+            if raw_model is None and nv.get("model"):
+                raw_model = nv["model"]
+    return row, raw_model
 
 
 def amdgpu_label_temp(label):
@@ -1967,7 +1984,10 @@ def main():
         rate = max(0.2, min(60.0, rate))
         parent_pid = os.getppid()
         state = {}
-        deadline = time.time()
+        # Monotonic clock: an NTP step or manual jump can't skew the cadence
+        # (R5-9). run_tick's internal time.time() stays — it feeds doc ts and
+        # delta baselines, not the schedule.
+        deadline = time.monotonic()
         # "now" on stdin: tick immediately (QML right-click refresh) without
         # losing state. A reader thread sets the event; the main loop waits
         # on it instead of sleeping, so it wakes as soon as the command lands.
@@ -1986,10 +2006,21 @@ def main():
             if os.getppid() != parent_pid:
                 return 0
             tick_now.clear()
-            doc, state = run_tick(state)
+            try:
+                doc, state = run_tick(state)
+            except Exception as exc:
+                # R5-3: a transient error must not kill the loop and wipe the
+                # in-memory rate/GPU/ai state — log it, skip the tick, keep
+                # the cadence. The {"error": ...} line is ignored by the QML
+                # applySample guard (it requires the full doc keys).
+                print(json.dumps({"error": str(exc)}), flush=True)
+                print("omasysinfo: tick failed: %r" % (exc,),
+                      file=sys.stderr, flush=True)
+                deadline += rate
+                continue
             print(json.dumps(doc), flush=True)
             deadline += rate
-            now2 = time.time()
+            now2 = time.monotonic()
             if deadline <= now2:
                 # Tick ran long (e.g. cold statics recompute): skip the
                 # missed slots instead of burst-catching-up.
@@ -2053,8 +2084,8 @@ def run_tick(state):
                              net_state[1], net_state[2])
     k10 = hwmon_dir("k10temp")
     cpu_temp = read_int(os.path.join(k10, "temp1_input")) if k10 else None
-    mem = ram(statics.get("ram_spec"))
-    gpu_row = gpu(statics.get("gpu_model"))
+    mem, ram_spec_raw = ram(statics.get("ram_spec"))
+    gpu_row, gpu_model_raw = gpu(statics.get("gpu_model"))
     vram_row = vram()
     tick = int(state.get("tick", 0)) + 1
     procs_rows, pt_now, pg_ns, pg_last, p_io = procs(
@@ -2110,8 +2141,10 @@ def run_tick(state):
         "proc_io": p_io,
         "ai": ai_state,
         "statics": {
-            "ram_spec": mem.get("spec"),
-            "gpu_model": gpu_row.get("model"),
+            # R5-4: raw getter results — None (failed read) is not cached, so
+            # the next tick retries instead of freezing "32G"/"GPU" all boot.
+            "ram_spec": ram_spec_raw,
+            "gpu_model": gpu_model_raw,
             "cpu_topo": [threads, cores],
             "cpu_cmap": cmap,
         },

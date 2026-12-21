@@ -30,7 +30,8 @@
       "alertDiskPct": 90,
       "alertRamPct": 95,
       "alertTempPct": 80,
-      "alertFanRpm": 0
+      "alertFanRpm": 0,
+      "hiddenSampleRate": 5
     },
     "schema": [
       {
@@ -232,6 +233,13 @@
         "label": "Fan alarm (RPM, low)",
         "defaultValue": 0,
         "description": "Notify when a fan drops BELOW this RPM (inverted low-speed alarm); 0 disables. Only fans seen spinning are checked, so dead headers and zero-RPM-idle fans stay silent. Edit via the Ranges tab."
+      },
+      {
+        "key": "hiddenSampleRate",
+        "type": "int",
+        "label": "Hidden sample rate (seconds)",
+        "defaultValue": 5,
+        "description": "Sampling cadence while the dashboard is hidden. 0 pauses sampling entirely. 0-600. Guardrail (R4-G): this controls recording while hidden — keep the default at 5, never 0. Edit via the settings popup."
       },
       {
         "key": "infoNames",

@@ -1656,6 +1656,8 @@ Panel {
 
   // Rebuild the whole history object so QML bindings on hist[...] re-evaluate.
   function applySample(text) {
+    // R5-2: any line arriving proves the loop is alive — feed the watchdog.
+    root.lastSampleAt = Date.now()
     // A run alive past a minute is healthy: reset the crash backoff (R4-O8).
     if (Date.now() - root.samplerStartedAt > 60000)
       root.samplerBackoffMs = 1000
@@ -1663,6 +1665,10 @@ Panel {
     try { doc = JSON.parse(text) } catch (e) { return }
     if (!doc || !doc.cpu || !doc.ram || !doc.gpu || !doc.vram ||
         !doc.disks || !doc.aquaero || !doc.wifi || !doc.header) return
+    // A healthy sample clears stale sampler error text (R5-2): once the loop
+    // recovers, the red overlay must not linger.
+    if (root.errorText !== "")
+      root.errorText = ""
     metrics = doc
     root.noteCatalog(doc.sensors)
     root.noteRangesSensors()
@@ -1670,9 +1676,9 @@ Panel {
     latestSensors = doc.sensors || []
     // The process table is transient (live processes only — there is no
     // "minutes ago" proc view), so rebuilding ~500 hidden delegates every
-    // closed tick is pure waste (R4-O2). onOpenedChanged's sampleNow()
-    // refills it on open. Graphs/history/alerts/peaks keep running while
-    // hidden (R4-G hard requirement).
+    // closed tick is pure waste (R4-O2). onOpenedChanged refills it on open.
+    // Graphs/history/alerts/peaks keep running while hidden (R4-G hard
+    // requirement).
     if (root.opened) refreshProcRows()
     refreshDiskRows()
     root.checkAlerts()
@@ -1742,6 +1748,15 @@ Panel {
     var n = String(key).replace(/^hwmon\./, "").replace(/\./g, " ").replace(/_/g, " ")
     return n.charAt(0).toUpperCase() + n.slice(1)
   }
+  // Reverse lookup: the dashboard target bound to this sensor (if any), so
+  // alerts can name it the way the window does (user rename) instead of the
+  // sensor-key-derived label.
+  function targetForSensor(key) {
+    var ts = root.windowTargets
+    for (var i = 0; i < ts.length; i++)
+      if (root.boundKey(ts[i].id) === key) return ts[i].id
+    return ""
+  }
 
   function checkAlerts() {
     if (!root.metrics) return
@@ -1775,6 +1790,13 @@ Panel {
       // alert with the readout; the raw sampler field is the fallback.
       var bs = key ? root.sensorByKey(key) : null
       if (bs && bs.value !== null && bs.value !== undefined) tv = bs.value
+      // Alert text uses the dashboard's name for this source — the user's
+      // rename when set, else the default/sysfs label — not the generic
+      // channel label ("Aquaero 2" vs the window's "GPUrad"). The latch key
+      // stays the generic label so renames don't reset latches.
+      var dn = root.targetName(target)
+      if (!dn) dn = label
+      else dn = dn.charAt(0).toUpperCase() + dn.slice(1)
       // Threshold from the user's explicit saved max only: an auto-range peak
       // is a graph scale, not an alarm limit — and it would re-fire on every
       // new session high (#11). No explicit max → threshold 0 → never alerts.
@@ -1784,18 +1806,22 @@ Panel {
       var now = alertLevel(tv === null || tv === undefined ? -1 : tv, threshold, prev)
       latches[label] = now
       if (now && !prev)
-        root.sendAlert(label + " temperature above " + threshold + "°C",
-          label + " at " + Math.round(tv) + "°C")
+        root.sendAlert(dn + " temperature above " + threshold + "°C",
+          dn + " at " + Math.round(tv) + "°C")
       // Percentage-of-range alarm: fires at alertTempPct% of this source's
       // explicit range max — an early warning below the 100% alert above.
-      // No explicit max (or 0%) → threshold 0 → never alerts.
+      // No explicit max (or 0%) → threshold 0 → never alerts. At 100% the
+      // pct threshold equals the range max, so it's suppressed as a duplicate
+      // of the alarm above (R5-6): one crossing, one notification.
       var pctThreshold = threshold * root.alertTempPct / 100
-      var pctPrev = !!root.alertTempPctLatches[label]
-      var pctNow = alertLevel(tv === null || tv === undefined ? -1 : tv, pctThreshold, pctPrev)
+      var pctDup = threshold > 0 && pctThreshold === threshold
+      var pctPrev = !pctDup && !!root.alertTempPctLatches[label]
+      var pctNow = pctDup ? false
+        : alertLevel(tv === null || tv === undefined ? -1 : tv, pctThreshold, pctPrev)
       pctLatches[label] = pctNow
       if (pctNow && !pctPrev)
-        root.sendAlert(label + " temperature above " + root.alertTempPct + "% of range",
-          label + " at " + Math.round(tv) + "°C (limit " + Math.round(pctThreshold) + "°C)")
+        root.sendAlert(dn + " temperature above " + root.alertTempPct + "% of range",
+          dn + " at " + Math.round(tv) + "°C (limit " + Math.round(pctThreshold) + "°C)")
     }
     root.alertTempLatches = latches
     root.alertTempPctLatches = pctLatches
@@ -1833,9 +1859,13 @@ Panel {
       var fprev = !!root.alertFanLatches[fk]
       var fnow = alertLevelLow(fv, root.alertFanRpm, fprev)
       fanLatches[fk] = fnow
-      if (fnow && !fprev)
+      if (fnow && !fprev) {
+        var ft = root.targetForSensor(fk)
+        var fbody = ft ? root.targetName(ft) : root.fanLabel(fk)
+        if (fbody) fbody = fbody.charAt(0).toUpperCase() + fbody.slice(1)
         root.sendAlert("Fan below " + root.alertFanRpm + " RPM",
-          root.fanLabel(fk) + " at " + Math.round(fv) + " RPM")
+          fbody + " at " + Math.round(fv) + " RPM")
+      }
     }
     root.alertFanLatches = fanLatches
     root.fanSpun = spun
@@ -1849,8 +1879,14 @@ Panel {
   // if the start is deferred, a second same-sample sendAlert could overwrite
   // the in-flight command. Set before the assignment, cleared on exit.
   property bool alertBusy: false
+  // R5-5: when alertBusy was set — the hung-notify-send watchdog's clock.
+  property real alertBusyAt: 0
   function sendAlert(title, body) {
     root.alertQueue = root.alertQueue.concat([[title, body]])
+    // R5-5: cap the queue (keep the newest 20) so a hung notify-send can't
+    // grow it without bound.
+    if (root.alertQueue.length > 20)
+      root.alertQueue = root.alertQueue.slice(root.alertQueue.length - 20)
     root.flushAlerts()
   }
   function flushAlerts() {
@@ -1858,8 +1894,21 @@ Panel {
     var a = root.alertQueue[0]
     root.alertQueue = root.alertQueue.slice(1)
     root.alertBusy = true
+    root.alertBusyAt = Date.now()
     alertProc.command = ["notify-send", "-u", "critical", "-a", "omasysinfo", a[0], a[1]]
     alertProc.running = true
+  }
+  Timer {
+    // R5-5: a hung notify-send would keep alertBusy true forever and silence
+    // all alerts; after 10 s kill the stuck process — alertProc's onExited
+    // resets alertBusy and re-flushes the queue.
+    interval: 2000
+    repeat: true
+    running: root.alertBusy
+    onTriggered: {
+      if (Date.now() - root.alertBusyAt > 10000)
+        alertProc.running = false
+    }
   }
 
   // Push one graph point per new sample (called by the graph timer). Each key
@@ -2115,10 +2164,20 @@ Panel {
   property int samplerBackoffMs: 1000
   property bool samplerStopRequested: false
   property real samplerStartedAt: 0
+  // R5-2: last line arrival — the staleness watchdog's heartbeat.
+  property real lastSampleAt: 0
 
   function samplerStart() {
     samplerStopRequested = false
     samplerStartedAt = Date.now()
+    // R5-8: a start while already running at the wanted rate (e.g. a
+    // right-click "now" landing in the restart gap, then the pending restart
+    // timer firing) must be a no-op — otherwise the command is reassigned
+    // and the running rate rewritten under the live process.
+    if (samplerProc.running && samplerRunningRate === root.samplerRateSec)
+      return
+    // R5-2: arm the watchdog grace window for the first (cold) tick.
+    root.lastSampleAt = Date.now()
     samplerRunningRate = root.samplerRateSec
     samplerProc.command = [root.cliPath, "--loop", String(root.samplerRateSec)]
     samplerProc.running = true
@@ -2151,7 +2210,11 @@ Panel {
   onSamplerRateSecChanged: {
     // Cadence changed while running: restart the loop at the new rate (brief
     // gap so the old process exits fully first). No-op when not running
-    // (samplerSync handles the start) or already at this rate.
+    // (samplerSync handles the start) or already at this rate. If the old
+    // process hasn't exited by the time samplerRestartTimer fires, its
+    // `running = true` is a no-op and the old cadence persists until that
+    // process exits — onExited then treats it as a crash and restarts; the
+    // contract is self-healing either way (R5-8).
     if (!samplerProc.running || samplerRunningRate === root.samplerRateSec)
       return
     root.samplerStopRequested = true
@@ -2195,6 +2258,34 @@ Panel {
     id: samplerBackoffTimer
     repeat: false
     onTriggered: { if (root.samplerWanted) root.samplerStart() }
+  }
+
+  Timer {
+    // R5-2: staleness watchdog. A hung (not crashed) loop keeps `running`
+    // true but stops emitting lines — without this the whole dashboard
+    // freezes silently. Threshold: 5x the cadence with a 15 s floor so a
+    // slow cold first tick can't false-trigger. Only acts while the process
+    // is running (crash/backoff paths handle the rest) and restarts through
+    // the existing stop+restart path, which suppresses the crash errorText.
+    interval: 5000
+    repeat: true
+    running: root.samplerWanted
+    onTriggered: {
+      if (!samplerProc.running)
+        return
+      if (Date.now() - root.lastSampleAt >
+          Math.max(5 * root.samplerRateSec * 1000, 15000)) {
+        root.errorText = "Sampler stalled — restarting"
+        root.samplerStopRequested = true
+        // SIGKILL, not running=false (that only SIGTERMs — a wedged loop in
+        // D state or SIGSTOPped never acts on it; signal(9) kills even those,
+        // per the Quickshell Process docs). running=false is a harmless
+        // no-op once the process is dead.
+        samplerProc.signal(9)
+        samplerProc.running = false
+        samplerRestartTimer.start()
+      }
+    }
   }
 
   // ---- Settings backup ---------------------------------------------------

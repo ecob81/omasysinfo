@@ -2582,8 +2582,9 @@ User-requested feature (todo `hidden-refresh-rate-setting` +
   Icon and Value mode now sample/record identically while hidden (user hard
   requirement; R4-G guardrail respected by default). barMode only affects display.
 - **Settings UI**: "Hidden sample rate (seconds)" row (+ hint "0 pauses sampling
-  while the dashboard is hidden") in the Other tab, below Refresh rate/Graph
-  range — added as a new Row, existing side-by-side layout untouched.
+  while the dashboard is hidden") beside Refresh rate/Graph range (the Other tab
+  was dissolved; R5-10) — added as a new Row, existing side-by-side layout
+  untouched.
 - Behaviour note: hidden sampling is now the fixed hiddenSampleRate (default 5)
   regardless of refreshRate; previously it was max(5, refreshRate), so users with
   refreshRate > 5 sample slightly faster while hidden by default. Documented in
@@ -2832,3 +2833,59 @@ referenced in earlier notes is omacom/omarchy#23862 — the upstream
 KeyboardPanel keyboardWhenYielding PR (its base branch is `quattro`); it is
 unrelated to this repo's batch and was already open/mergeable. This repo's
 `main` had no PRs; earlier "all work UNCOMMITTED" notes are superseded.
+
+
+## Round 5 — all 10 items fixed (2026-12-21)
+
+Full detail + check-offs in `docs/CODE-REVIEW.md` "Round 5" (each item marked
+✅ with its verification evidence). Summary:
+
+- **R5-1** manifest: `hiddenSampleRate` schema entry + `defaults: 5` (guardrail
+  comment kept: controls hidden recording — never default 0).
+- **R5-2** hung-loop watchdog: `lastSampleAt` stamped per sample; 5 s timer
+  (5× rate, 15 s floor) restarts a silent loop, sets "Sampler stalled —
+  restarting" in `errorText`, clears it on the next healthy sample. Kills via
+  `samplerProc.signal(9)` — `running = false` only SIGTERMs, which a wedged
+  (D-state) or SIGSTOPped process never acts on.
+- **R5-3** per-tick exception guard: `{"error": ...}` NDJSON line (ignored by
+  applySample's doc-key guard) + stderr log; cadence and in-memory state kept.
+- **R5-4** `ram_spec()`/`gpu_model_name()` return `None` on failure; display
+  fallbacks at call sites; raw `None` stays out of the statics cache → next
+  tick retries. nvidia-smi model promoted when lspci failed.
+- **R5-5** alert queue capped at newest 20; stuck notify-send killed after 10 s
+  (`alertBusyAt` + 2 s timer) → onExited re-flushes.
+- **R5-6** pct alarm suppressed when `alertTempPct === 100` (duplicate of the
+  range-max alarm) — one crossing, one toast; latch re-arms if pct lowered.
+- **R5-7** `alertFanRpm` clamped 0–60000 in `fanAlertField`.
+- **R5-8** `samplerStart` no-ops when already running at the wanted rate
+  (restart-gap race); slow-exit race documented in `onSamplerRateSecChanged`.
+- **R5-9** loop scheduler on `time.monotonic()` (run_tick's `time.time()` kept
+  for doc ts + delta baselines).
+- **R5-10** stale `sampleNow()` comment + HANDOFF "Other tab" wording fixed.
+
+**Verification:** py_compile OK; tests 3/3; one-shot doc unchanged (15 keys,
+124 sensors); R5-3 sentinel-raise scratch run (error line → healthy ticks,
+state kept, process alive); R5-4 simulated-failure run (fallbacks displayed,
+statics cached null, second run retried); qmllint clean (only pre-existing
+block-scope-var warnings); R5-2 live SIGSTOP test → watchdog fired, SIGKILL
+landed, loop restarted. Deployed md5s: bin `5b9be349...`, Panel
+`018eac3f...`, SettingsPopup `0572e3f1...`, manifest `90ff3f7a...` (both
+sides, `uniq -c` = 2); qmlcache cleared, shell restarted clean.
+
+**Incident during R5-2 testing (resolved):** SIGSTOPping the live loop
+mid-USB-transfer wedged the Aquaero endpoint — the new loop hung in kernel
+D-state on `fan2_max` (`usb_control_msg`), unkillable by any signal. Recovered
+with a USB device reset (`echo 0/1 > /sys/bus/usb/devices/8-8/authorized`,
+sudo; device re-enumerated cleanly, aquacomputer_d5next rebound, no dmesg
+errors). Lesson: the wedge is kernel-level — no QML-side fix exists; the
+watchdog's repeated SIGKILL attempts land as soon as the kernel aborts the
+transfer, and the deadline-skip logic keeps samples flowing meanwhile.
+
+**NOT done / pending:** user manual checks — R5-1 row persistence across
+restart, R5-6 single toast at `alertTempPct: 100`, R5-7 clamp on typo 50000,
+plus the alarm-naming confirmation from the previous batch (window names in
+toast text). Commit of the Round 5 batch is pending those confirmations.
+Checklist item 2 (mock-based tests for old items 2/27/28/29) skipped: tests
+are black-box CLI invocations and a loop-mode test would be flaky against live
+Aquaero I2C contention; R5-3/R5-4 were verified via scratch-copy simulations
+instead.

@@ -1168,7 +1168,9 @@ KeyboardPanel {
                   onEditingFinished: {
                     var v = parseInt(fanAlertField.text)
                     if (isNaN(v)) { fanAlertField.text = String(host.alertFanRpm); return }
-                    v = Math.max(0, v)
+                    // R5-7: upper clamp — a typo like 50000 would arm a
+                    // low-speed alarm that fires for every spun fan.
+                    v = Math.max(0, Math.min(60000, v))
                     fanAlertField.text = String(v)
                     host.persistSettings({ alertFanRpm: v })
                   }

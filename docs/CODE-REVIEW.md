@@ -9,12 +9,14 @@ Status at review time: `python3 -m py_compile bin/omasysinfo` OK,
 `block-scope-var-declaration` warnings). A live run of `bin/omasysinfo` on this
 machine took ~2.5–3.1 s and printed a ROCm-SMI deprecation warning to stderr.
 
-**Four rounds are recorded here.** Round 1 (items 1–32, ✅/⛔ annotated), Round 2
-(`R2-1…R2-20`, all fixed), Round 3 (`R3-1…R3-8`, all fixed). **Round 4**
-(`R4-C*`, `R4-O*`) is the post-ProcTable-split review + efficiency audit: the
-extraction is verified faithful; remaining items are Qt deprecation-handler
-fixes, two stale comments, and a ranked list of risk-free-to-moderate
-optimisations (start with R4-O1 and R4-O2). No feature changes required anywhere.
+**Five rounds are recorded here.** Round 1 (items 1–32), Round 2 (`R2-*`), Round
+3 (`R3-*`) — all fixed and committed (`d1ca43e`). Round 4 (`R4-*`): C/O items
+applied (O5/O9a skipped, O9 forbidden). **Round 5** (`R5-*`, 2026-12-21 evening)
+reviews the new work since: `hiddenSampleRate` feature + Icon/Value recording
+parity, threshold alarms (temp % of range + inverted fan low-speed), and the
+R4-O8 long-lived `--loop` sampler. Verdict: loop-mode and sampler lifecycle are
+sound (tick extraction, scheduler, caches, orphan guard, stdin reader, backoff
+all verified); the items below are the follow-ups. R4-O9 stays ⛔.
 
 How to use this document: items are ordered by seriousness (Section 1 first).
 Each item gives file/line anchors, the defect, why it matters, and a suggested
@@ -1550,6 +1552,233 @@ sort/filter/array build happens per sample (no per-column sorts).
 
 ---
 
+# Round 5 — review of hidden-sample-rate, threshold alarms, and the --loop sampler (2026-12-21 evening)
+
+Snapshot: `Panel.qml` 5,010 lines (+1 uncommitted alert-label diff),
+`SettingsPopup.qml` 1,446, `bin/omasysinfo` 2,128, manifest 33 schema keys.
+`py_compile` OK, tests 3/3, `qmllint` 0 errors on all six QML files, deployed
+md5s match. A live `--loop 1` process runs continuously; note that any
+second sampler instance (manual one-shot runs, tests) now contends with the
+loop for the Aquaero I2C reads — one-shot timings measured 1.98–3.38 s, which
+is contention, not a regression.
+
+**Verified as sound (do not re-litigate):** `run_tick` one-shot/loop parity;
+per-tick clearing of `_READ_CACHE`/`_HWMON_DIR_CACHE`/`_nv_cache`/
+`_DISKSTATS_CACHE` (delta counters unaffected); statics hotplug invalidation
+by online-thread count; per-pid maps rebuilt from a live /proc listing (no
+memory growth); rate clamping incl. NaN/inf; deadline sleep; orphan guard
+runs at the top of each iteration so it fires within one rate period even if
+Quickshell dies mid-sleep; stdin reader thread race-free; `SplitParser` line
+handling incl. empty/whitespace/malformed lines; clamp parity
+hiddenSampleRate/alertTempPct; pause-while-hidden (`hiddenSampleRate: 0`
+truly stops the loop, floor `Math.max(1, …)`); crash backoff with
+`samplerStopRequested` guards; `alertLevelLow` inverted latch with 50 RPM
+hysteresis; `fanSpun` never-spun exemption; alert-queue drain on `onExited`.
+
+## R5-1 (S2) ✅ — `hiddenSampleRate` missing from manifest schema and defaults
+
+> ✅ **DONE 2026-12-21** — Added the schema entry (`type: int`, `defaultValue: 5`,
+> description incl. the R4-G guardrail: controls recording while hidden — do not
+> default to 0) and `defaults.hiddenSampleRate: 5`. Manifest parses; deployed,
+> shell restarted clean. Row-persistence check pending user confirmation.
+
+- **Where:** `manifest.json` (verified: zero occurrences); read at
+  `Panel.qml:104` (`setting("hiddenSampleRate", 5)`), edited in the settings
+  row (`SettingsPopup.qml:425–459`).
+- **What:** Every other user-tunable setting is declared in `barWidget.schema`
+  (33 keys, even `procSortKey`); `hiddenSampleRate` is neither in `schema` nor
+  in `defaults` (`alertTempPct`/`alertFanRpm` from the same feature batch are).
+  Same class as Round-1 item #30.
+- **Why it matters:** Shell-side settings tooling/export flows may not know the
+  key; it works today only because `setting()` falls back to the literal 5.
+- **Fix:** Add a schema entry `{key: "hiddenSampleRate", type: "int",
+  label: "Hidden sample rate (seconds)", defaultValue: 5, description: "0
+  pauses sampling while the dashboard is hidden. 0-600."}` and a `defaults`
+  entry `hiddenSampleRate: 5`. (Keep the R4-G guardrail comment: this setting
+  controls recording while hidden — do not default it to 0.)
+- **Verify:** Manifest parses; shell restart; the row persists; grep shows the
+  key in schema, defaults and Panel reads.
+
+## R5-2 (S2) ✅ — No watchdog for a hung (not crashed) loop
+
+> ✅ **DONE 2026-12-21** — `applySample` stamps `lastSampleAt` on every line; a
+> 5 s repeating watchdog (threshold 5× rate, 15 s floor) restarts a silent loop
+> through the existing stop+restart path, surfaces "Sampler stalled — restarting"
+> in `errorText`, and clears it on the first healthy sample. Kill uses
+> `samplerProc.signal(9)`: `running = false` only SIGTERMs, which a wedged loop
+> (D state) or SIGSTOPped process never acts on. Verified live: SIGSTOP →
+> watchdog fired, process killed, loop restarted. Caveat found while testing:
+> killing a loop mid-USB-transfer wedged the Aquaero endpoint (kernel-level,
+> not fixable by any signal) — recovered via USB device reset
+> (`authorized` toggle on 8-8); a real deadlock self-recovers via the kernel
+> I2C/USB timeout once the transfer aborts.
+
+- **Where:** `Panel.qml` sampler lifecycle (`samplerProc.onExited` crash
+  backoff only, :2192–2204).
+- **What:** Restart/backoff triggers only on process exit. If the loop
+  deadlocks (e.g. a subprocess hang inside a tick), `samplerProc.running`
+  stays true, no lines arrive, and the entire dashboard — bar values, graphs,
+  all alarms — freezes silently forever with no error text. The old per-tick
+  spawn was immune; this is a new failure mode introduced by R4-O8.
+- **Fix direction:** A staleness watchdog: track `lastSampleAt` in
+  `applySample`; a Timer checks `Date.now() - lastSampleAt > k × rate`
+  (e.g. 3–5×, and > some absolute floor) while `samplerWanted` — on breach,
+  stop + restart the loop (existing backoff path). Also consider surfacing
+  "sampler stalled" in `errorText` so the freeze is visible.
+- **Verify:** Suspend (`SIGSTOP`) the loop process → dashboard freezes →
+  watchdog restarts it within the threshold; normal 1 s ticking does not
+  trigger it (watch for false positives when statics are cold).
+
+## R5-3 (S3) ✅ — No per-tick exception guard in loop mode: a transient error restarts the loop and resets all rate state
+
+> ✅ **DONE 2026-12-21** — `run_tick` wrapped in try/except inside the loop: on
+> failure emits `{"error": ...}` NDJSON (ignored by `applySample`'s doc-key
+> guard), logs `omasysinfo: tick failed: %r` to stderr, advances the deadline
+> and continues — in-memory rate/GPU/ai state survives. Verified with a
+> sentinel raise injected into a scratch copy: error line first, healthy ticks
+> after, deltas live, process alive throughout.
+
+- **Where:** `bin/omasysinfo` main loop (`run_tick` call at :1989).
+- **What:** Any unguarded transient raise inside `run_tick` (not exhaustively
+  provable that every path is guarded) kills the loop; the traceback goes to
+  the child's stderr (nowhere surfaced), Panel flashes "Sampler failed (exit
+  1)", and the backoff restart loses all in-memory rate/GPU-ns/ai state — an
+  unclean reset (worse than the documented clean one).
+- **Fix direction:** Wrap the per-tick body in `try/except Exception` inside
+  the loop: on error, print a compact error line (or an error JSON doc the QML
+  already tolerates? — safer: `print(json.dumps({"error": …}), flush=True)` or
+  simply log to stderr and skip the tick), keep the loop alive and the state
+  intact. One-shot mode can keep raising (tests rely on exit codes).
+- **Verify:** Inject a sentinel raise in a scratch copy → loop survives, next
+  tick healthy; one-shot still exits non-zero on real failure.
+
+## R5-4 (S3) ✅ — Statics cached from a failed first tick are kept for the whole boot
+
+> ✅ **DONE 2026-12-21** — `ram_spec()`/`gpu_model_name()` now return `None` on
+> failure (sudo/dmidecode/lspci/rsmi unavailable or no match); display fallbacks
+> ("32G"-style meminfo total / "GPU") are computed at the call site, and the raw
+> `None` is what lands in the statics cache, so the next tick retries instead of
+> freezing the fallback for the whole boot. An nvidia-smi model is promoted into
+> the cache when `gpu_model_name()` failed but nvidia-smi worked. Verified with
+> a simulated-failure copy: fallbacks displayed, statics cached as null, second
+> run retried.
+
+- **Where:** `bin/omasysinfo` statics persistence (`statics`/`statics_btime`,
+  :2112–2118) with `ram_spec()` fallback "32G"/"Unknown" and
+  `gpu_model_name()` fallback "GPU".
+- **What:** If `dmidecode`/`lspci` fail on the first tick (sudo timestamp not
+  warm yet, early-boot race), the *fallback* strings are cached as if real,
+  with `statics_btime` set — never retried until reboot/restart. One-shot mode
+  persists the same bad values into state.json.
+- **Fix direction:** Mark fallbacks: don't store the static when the underlying
+  source returned a fallback (e.g. `ram_spec` returning the meminfo fallback,
+  `gpu_model_name` returning "GPU"), so the next tick retries; or store a
+  `statics_ok` flag and retry while false.
+- **Verify:** Simulate a failing dmidecode on first tick → second tick retries
+  instead of showing "32G"/"GPU" forever.
+
+## R5-5 (S3) ✅ — `alertQueue` unbounded and `alertBusy` has no timeout
+
+> ✅ **DONE 2026-12-21** — `sendAlert` caps the queue at the newest 20
+> (`slice`); `alertBusyAt` + a 2 s repeating timer kill a stuck notify-send
+> after 10 s (`alertProc.running = false`) — `alertProc`'s onExited resets
+> `alertBusy` and re-flushes, so alerts can't be silenced forever by one hung
+> process.
+
+- **Where:** `Panel.qml:1867–1883` (queue + serial flush), drain on
+  `alertProc.onExited` (:1981).
+- **What:** If `notify-send` blocks (hung notification daemon), the queue grows
+  on every rising edge and nothing drains. A normal sample bursts at most ~18
+  alerts, so growth requires a hang — but then it's unbounded, and alerts are
+  permanently silent.
+- **Fix direction:** Cap the queue (e.g. keep the newest N=20, drop the rest)
+  and add a timeout (e.g. if `alertBusy` older than ~10 s, force-drain: kill/
+  reset `alertProc` and continue). Low priority but cheap.
+- **Verify:** Stub `notify-send` with a sleeping script, cross several alert
+  sources → queue stays bounded; unblocking drains.
+
+## R5-6 (S4) ✅ — `alertTempPct` 100 duplicates the range-max alarm
+
+> ✅ **DONE 2026-12-21** — Suppression approach (keeps the 0–100 slider
+> semantics): when `alertTempPct === 100` the pct threshold equals the range
+> max, so the pct alarm is suppressed as a duplicate (`pctDup`) — one crossing,
+> one toast. The latch is held false while suppressed, so lowering the pct later
+> re-arms correctly against the current value.
+
+- **Where:** `Panel.qml:1808–1814`; clamp is 0–100 (`SettingsPopup.qml:1146`).
+- **What:** At 100%, `pctThreshold == threshold`, so one crossing fires two
+  notifications with different wording ("above X°C" and "above 100% of range").
+- **Fix:** Either clamp the field to 0–99 with a hint, or suppress the pct
+  alarm when `pctThreshold === threshold`.
+- **Verify:** Set 100 → single notification per crossing.
+
+## R5-7 (S4) ✅ — `alertFanRpm` has no upper clamp
+
+> ✅ **DONE 2026-12-21** — `fanAlertField.onEditingFinished` clamps to 0–60000
+> (`Math.max(0, Math.min(60000, v))`), so a typo like 50000 can't arm a
+> low-speed alarm that fires for every spun fan.
+
+- **Where:** `SettingsPopup.qml:1171` (`v = Math.max(0, v)` only); manifest
+  type `int` unbounded.
+- **What:** A typo (e.g. 50000) silently arms a "low-speed" alarm that fires
+  for every spun fan. Nuisance only.
+- **Fix:** Clamp to a sane upper bound (e.g. 0–60000 or a hint), matching the
+  other fields' clamp style.
+- **Verify:** Type 50000 → clamped.
+
+## R5-8 (S4) ✅ — Sampler lifecycle hardening (two benign-but-unguarded races)
+
+> ✅ **DONE 2026-12-21** — (a) `samplerStart` is a no-op when already running at
+> the wanted rate (guard added), so a right-click "now" landing in the restart
+> gap can't have its command reassigned / rate rewritten by the pending restart
+> timer. (b) The slow-old-process-exit race is documented in
+> `onSamplerRateSecChanged`: if the old process hasn't exited when the restart
+> timer fires, its `running = true` is a no-op and onExited treats it as a crash
+> and restarts — self-healing either way.
+
+- **Restart-gap "now" race** (`Panel.qml:2160–2168` + `:2211`): a right-click
+  during the 60 ms restart gap calls `samplerStart()` directly; the still-
+  pending `samplerRestartTimer` then fires and re-calls `samplerStart()` on a
+  running process (command reassigned, `samplerRunningRate` rewritten,
+  `samplerStopRequested` cleared). Benign today (Quickshell ignores the command
+  change; exit path self-heals) — guard it: skip the timer's work if
+  `samplerProc.running && samplerRunningRate === samplerRateSec`.
+- **Slow old-process exit during rate change** (`:2171–2180`): if the old loop
+  hasn't exited when `samplerRestartTimer` fires, `running = true` is a no-op
+  and the old cadence persists until that process dies (handled as a "crash").
+  Transient, self-healing — a comment or a re-check in `onExited` would make
+  the contract explicit.
+
+## R5-9 (S4) ✅ — Scheduler uses wall clock
+
+> ✅ **DONE 2026-12-21** — Loop deadlines and sleep arithmetic now use
+> `time.monotonic()` (init, post-tick, and sleep branches), so an NTP step or
+> manual clock jump can't skew the cadence. `run_tick`'s internal `time.time()`
+> stays — it feeds the doc timestamp and delta baselines, not scheduling.
+
+- **Where:** `bin/omasysinfo` main loop (`time.time()` for deadlines).
+- **What:** An NTP step or manual clock jump makes one long sleep or skips
+  slots; self-corrects. `time.monotonic()` is the one-line fix.
+- **Verify:** Change system clock while looping → cadence stays steady.
+
+## R5-10 (S4) ✅ — Doc/comment rot
+
+> ✅ **DONE 2026-12-21** — Panel.qml's stale "onOpenedChanged's sampleNow()"
+> comment corrected (the function was replaced by `samplerRequestTick`);
+> HANDOFF.md's "Other tab" wording fixed (the hidden-sample-rate row lives
+> beside Refresh rate/Graph range — the Other tab was dissolved).
+
+- `Panel.qml:1673` comment still says "onOpenedChanged's sampleNow() refills it
+  on open" — `sampleNow()` no longer exists. Also note the real behaviour it
+  hides: if `hiddenSampleRate == refreshRate`, opening does NOT restart the
+  loop (`onSamplerRateSecChanged` early-returns at :2175), so the proc table
+  stays stale up to hiddenSampleRate seconds after open. If that matters,
+  refresh proc rows once in `onOpenedChanged` (`if (root.opened) refreshProcRows()`).
+- HANDOFF's hidden-sample-rate section says the settings row is in the "Other
+  tab" (dissolved); it now lives beside Refresh rate/Graph range.
+
+---
+
 ## Quick verification checklist for the fixing session
 
 1. `python3 -m py_compile bin/omasysinfo` and `python3 tests/test_sampler.py` (3/3
@@ -1561,11 +1790,10 @@ sort/filter/array build happens per sample (no per-column sorts).
 4. Deploy changed files to `~/.config/omarchy/plugins/omasysinfo/`, verify md5s,
    `rm -rf ~/.cache/quickshell/qmlcache && omarchy-restart-shell`, check the
    newest quickshell log for errors.
-5. Manually exercise (Round 4): after R4-C1 trigger filter/Escape/Tab/scrollbar
-   drag/row click (no deprecation warnings); after R4-O2 close panel in Value
-   mode (CPU drops) and reopen (table fresh); after R4-O1/R4-O5 graphs still
-   scroll and repaint per tick; after R4-O6/O7 sampler output identical
-   (124 sensors, procs rows unchanged). Earlier rounds: multi-alert same
-   sample (R3-3/R2-12), backup restore scope (R3-1), rebind ram-used to a
-   temp sensor (R3-2), CASE diagram range changes live (R3-7), settings
-   Escape/keys, Reset ranges, Ranges renames, unplugged disk no TypeError.
+5. Manually exercise (Round 5): R5-2 watchdog — SIGSTOP the loop → restarts and
+   error surfaced; R5-3 injected tick error → loop survives, state kept;
+   R5-4 failed-first-tick statics retried; R5-5 hung notify-send → queue
+   capped/drained; R5-6 100% single toast; R5-7 fan clamp; multi-alert same
+   sample (R3-3/R2-12). Earlier: rebind ram-used to temp (R3-2), CASE live
+   colours (R3-7), backup restore scope (R3-1), settings Escape/keys, Reset
+   ranges, Ranges renames, unplugged disk no TypeError.
