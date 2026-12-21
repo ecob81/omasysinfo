@@ -224,17 +224,16 @@ Item {
         divY: 300, divH: 8, divX: 130, divW: 500,
 
         // GPU compartment (upper half): GPU parallel to the panel, its two
-        // axial fans facing the viewer. The two 140 mm Aspect intake fans sit
-        // in the panel beside the GPU (drawn as fan rings at the GPU's height).
-        gpuX: 230, gpuY: 90, gpuW: 300, gpuH: 150, gpuRadius: 4,
-        gpuFanR: 52,
-        gpuFan1Dx: 90,           // fan 1 centre = gpuX + gpuFan1Dx, mid-height
-        gpuFan2Dx: 210,          // fan 2 centre = gpuX + gpuFan2Dx
+        // axial fans facing the viewer and exhausting through the top.
+        gpuX: 210, gpuY: 90, gpuW: 330, gpuH: 150, gpuRadius: 4,
+        gpuFanR: 56,
+        gpuFan1Dx: 95,           // fan 1 centre = gpuX + gpuFan1Dx, mid-height
+        gpuFan2Dx: 235,          // fan 2 centre = gpuX + gpuFan2Dx
         // Front-bottom intake fans (2): air enters low at the front (right in
         // this view) and leaves through the top exhaust + GPU fans.
         inFanR: 26, inFanY: 560, inFan1X: 520, inFan2X: 590,
-        // Top exhaust mounts (3x80 mm, optional) as small rings along the top.
-        topFanR: 20, topFanY: 34, topFanXs: [250, 400, 550],
+        // Top exhaust fans (2x80 mm; middle position empty in this build).
+        topFanR: 20, topFanY: 34, topFanXs: [250, 550],
 
         // Motherboard compartment (lower half): ITX board flat against the
         // panel, components facing the viewer. Low-profile CPU cooler left of
@@ -244,13 +243,13 @@ Item {
         // Low-profile CPU cooler: square fin stack with its fan centred on the
         // stack's top edge (fan blows down through the fins).
         lpCpuDx: 20, lpCpuDy: 44, lpCpuW: 88, lpCpuH: 88, lpCpuRadius: 3,  // square cooler block
-        lpFanR: 24, lpFanDy: 44,   // fan centred on the CPU block (see derived)
+        lpFanR: 30, lpFanDy: 44,   // fan centred on the CPU block (see derived)
         // RAM: two vertical sticks right of the cooler.
-        ramDx: 140, ramDy: 44, ramW: 44, ramH: 0,  // ramH set below
+        ramDx: 155, ramDy: 44, ramW: 44, ramH: 0,  // ramH set below
         ramRadius: 3, ramStickInsetX: 12, ramStickStep: 16, ramStickInsetY: 8,
         ramLabelDy: 12,
         // SFX PSU: bracket-mounted box, bottom-right of the compartment.
-        psuX: 490, psuY: 425, psuW: 140, psuH: 100, psuRadius: 3,
+        psuX: 490, psuY: 395, psuW: 130, psuH: 120, psuRadius: 3,
 
         // Thermometers: glass tube width 7, bulb radius 6, bar h=34. Block
         // thermometers sit 18px to the right of their block; the temp is
@@ -461,8 +460,8 @@ Item {
         label("FRONT INTAKE", (L.inFan1X + L.inFan2X) / 2, L.inFanY + L.inFanR + 12,
               diagram.rangeStyle("case-fan", diagram.fanRpmCase, diagram.fanGreen, diagram.labelDim).color, "center")
 
-        // Top exhaust fans (3x80 mm) — populated, spinning with the case-fan
-        // channel.
+        // Top exhaust fans (2x80 mm, middle position empty) — spinning with
+        // the case-fan channel.
         var tc = diagram.rangeStyle("case-fan", diagram.fanRpmCase, diagram.fanBlade, diagram.fanBlade).color
         for (var i = 0; i < L.topFanXs.length; i++)
           fan(L.topFanXs[i], L.topFanY, L.topFanR, diagram.fanAngleCase, tc)
@@ -480,8 +479,8 @@ Item {
         // the cpu-temp target's Ranges-tab range.
         roundRect(L.lpCpuX, L.lpCpuY, L.lpCpuW, L.lpCpuH, L.lpCpuRadius)
         fillStroke(diagram.partFill, diagram.rangeStyle("cpu-temp", R.cpuT, diagram.coolBlue, diagram.dieColor(R.cpuT), 30, 90).color, 2)
-        // Label sits below the centred fan so the blades don't cover it.
-        label("CPU", L.lpCpuX + L.lpCpuW / 2, L.lpCpuY + L.lpCpuH - 12, diagram.label, "center")
+        // Label sits below the block so the centred fan doesn't cover it.
+        label("CPU", L.lpCpuX + L.lpCpuW / 2, L.lpCpuY + L.lpCpuH + 14, diagram.label, "center")
         // Cooler fan (spins with the case-fan channel — it is a chassis fan
         // here; rebind if you give it its own channel), centred on the cooler
         // block, both axes.
