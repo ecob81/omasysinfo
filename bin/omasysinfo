@@ -2029,13 +2029,21 @@ def main():
                 # with an error line every few ms.
                 deadline += rate
                 # R6-8: a "now" that landed during the failed tick is not
-                # dropped — skip the wait when the event is set.
+                # dropped — skip the wait when the event is set. R7-1: clamp
+                # the deadline to one rate ahead of now, or repeated "now"
+                # spam while ticks keep failing advances it N×rate ahead of
+                # wall clock (the first recovered tick waits out the gap).
                 if tick_now.is_set():
+                    deadline = min(deadline, time.monotonic() + rate)
                     continue
                 now2 = time.monotonic()
                 if deadline <= now2:
                     deadline = now2
                 else:
+                    # R7-1: clamp to one rate ahead — a "now"-woken tick
+                    # must not let the deadline outrun wall clock (spam
+                    # advances it N×rate; recovery then waits out the gap).
+                    deadline = min(deadline, now2 + rate)
                     tick_now.wait(deadline - now2)
                 continue
             print(json.dumps(doc), flush=True)
@@ -2046,6 +2054,9 @@ def main():
                 # missed slots instead of burst-catching-up.
                 deadline = now2
             else:
+                # R7-1: same clamp as the error path — "now"-woken ticks
+                # must not let the deadline outrun wall clock.
+                deadline = min(deadline, now2 + rate)
                 tick_now.wait(deadline - now2)
     state = load_state()
     doc, new_state = run_tick(state)

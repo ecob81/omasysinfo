@@ -2197,6 +2197,10 @@ Panel {
       return
     // R5-2: arm the watchdog grace window for the first (cold) tick.
     root.lastSampleAt = Date.now()
+    // R7-2: a fresh loop starts with a fresh error count — errors carried
+    // over from the dead process must not surface the overlay on the new
+    // process's first error line.
+    root.consecutiveErrors = 0
     samplerRunningRate = root.samplerRateSec
     samplerProc.command = [root.cliPath, "--loop", String(root.samplerRateSec)]
     samplerProc.running = true
@@ -2868,6 +2872,9 @@ Panel {
             color: root.errorText !== "" ? Commons.Color.urgent : Commons.Color.muted
             font.family: root.bar.fontFamily
             font.pixelSize: Style.font.body
+            // R7-3: long exception messages wrap instead of clipping on
+            // narrow panels.
+            wrapMode: Text.WordWrap
           }
 
 

@@ -9,13 +9,14 @@ Status at review time: `python3 -m py_compile bin/omasysinfo` OK,
 `block-scope-var-declaration` warnings). A live run of `bin/omasysinfo` on this
 machine took ~2.5–3.1 s and printed a ROCm-SMI deprecation warning to stderr.
 
-**Six rounds are recorded here.** Rounds 1–3 (original + post-fix reviews),
+**Seven rounds are recorded here.** Rounds 1–3 (original + post-fix reviews),
 Round 4 (post-ProcTable split + efficiency), Round 5 (hidden-sample-rate,
-alarms, --loop sampler) — all fixed and committed. **Round 6** (`R6-*`,
-2026-12-21 night) re-reviews the Round-5 fixes: implementation verified sound
-(watchdog gating, queue cap, kill timer, error-line handling, alarm naming,
-clock separation); one real defect found in the loop's exception path (R6-1),
-plus the watchdog-masking interaction it creates (R6-2) and polish items.
+alarms, --loop sampler), Round 6 (review of the R5 fixes) — all fixed and
+committed. **Round 7** (`R7-*`, 2026-12-21 late) re-reviews the R6 fixes:
+everything verified present and correct on both the sampler and QML sides;
+the findings below are all minor/cosmetic (a cadence-drift edge, a counter
+reset nit, a clipped error message, and two pre-existing observations). This
+is the closest to a clean pass so far — the loop is converging.
 
 How to use this document: items are ordered by seriousness (Section 1 first).
 Each item gives file/line anchors, the defect, why it matters, and a suggested
@@ -1938,6 +1939,95 @@ time.time() ts/deltas never mixed; orphan guard clock-independent.
 
 ---
 
+# Round 7 — review of the Round-6 fixes (2026-12-21 late)
+
+Snapshot: commit `28300c9`, `Panel.qml` 5,123 lines, `bin/omasysinfo` 2,181
+lines. `py_compile` OK, tests 3/3, `qmllint` 0 errors on all six QML files,
+working tree clean, deployed md5s match. Post-reboot Aquaero verification
+passed (hwmon present, no dmesg errors, loop ticking, one-shot rc=0 in
+1.86 s); note direct hwmon reads still ~250–420 ms (slower than the ideal
+0–30 ms, watch for it improving).
+
+**Verified sound (do not re-litigate):** R6-1 error path advances the deadline
+and takes the same wait/skip logic (no tight spin; 1 error line per `rate`);
+R6-3 traceback to stderr; R6-8 "now" events cannot be lost or double-handled
+(every path to `clear()` is followed by an honoring tick); R5-4 statics retry
+with `None` never cached and never leaked to QML; R5-9 monotonic scheduling;
+R6-2 consecutive-error counter (error lines only, reset by any non-error
+line, watchdog-fed via `lastSampleAt`, no fight with the stall message); R6-4
+`watchdogKillPending` consumed unconditionally at the top of `onExited` (no
+stuck-true state, fast-kill and D-state-linger paths both close, rate-change
+during linger safe); R6-10 `onRunningChanged` reads live `running` so the
+normal exited→flush order is a no-op and even a reversed order can't loop
+(queue cap 20 bounds it); R6-5 exact `alertTempPct === 100` (also fixes the
+non-exact-max case the old derived comparison missed); R6-6 documented.
+
+## R7-1 (S4) — Deadline drift when "now" spam coincides with persistent tick failure ✅
+
+> ✅ **DONE 2026-12-21** — The suggested `max(deadline, now2)` form was
+> empirically shown insufficient: `max` keeps a deadline that has already
+> run into the future, so spam still drifted (test: healthy tick arrived
+> ~10 s late). Real fix: clamp the wait to one rate ahead of now —
+> `deadline = min(deadline, now2 + rate)` — applied to BOTH the error path
+> (bin ~2044) and the healthy path (~2058), which carries the identical
+> runaway mechanism ("now"-woken ticks add `rate` to the deadline while
+> wall clock barely moves). Verified with an instrumented scratch run:
+> every err-wait during 10×"now" spam is exactly +1.000 s (pre-fix: ~+0.95 s
+> runaway per spam tick); the tick resumes within ~0.4 s of fault clearance.
+> Residual test latency was cold statics + the degraded ~250–420 ms hwmon
+> reads noted in this review's snapshot — environmental, not scheduling.
+
+- **Where:** `bin/omasysinfo:2030–2034`.
+- **What:** The error path does `deadline += rate` then
+  `if tick_now.is_set(): continue` — skipping the `deadline = now2`
+  normalization. Repeated "now" refreshes while ticks keep failing advance
+  `deadline` N×rate ahead of wall clock with zero progress; the first healthy
+  tick then waits out that accumulated gap (up to N×rate of silence) before
+  cadence resyncs. No data loss, self-healing after one tick.
+- **Fix (one line, if touched again):** normalize before the continue —
+  `now2 = time.monotonic(); deadline = max(deadline, now2)`.
+- **Verify:** Scratch loop with a permanent raise + repeated `now` writes →
+  after clearing the fault, the next tick lands within one `rate`.
+
+## R7-2 (S4) — `consecutiveErrors` not reset across restart boundaries ✅
+
+> ✅ **DONE 2026-12-21** — `root.consecutiveErrors = 0` added in
+> `samplerStart` (Panel.qml:2203), next to the watchdog grace stamp, after
+> the no-op guard — a fresh loop always starts with a fresh count; a no-op
+> start (loop already running) leaves the counter untouched.
+
+- **Where:** `Panel.qml:2185` (decl), `:1668–1676` (counter), `onOpenedChanged`
+  clears `errorText` but not the counter.
+- **What:** 2 error lines → crash → backoff restart → 1 error line from the
+  *new* process already surfaces "Sampler error" (counter carried at 2).
+  Cosmetic: the surfaced message is still accurate; watchdog unaffected.
+- **Fix (optional tidy-up):** `root.consecutiveErrors = 0` in `samplerStart`.
+
+## R7-3 (S4) — Long error messages render as one clipped line ✅
+
+> ✅ **DONE 2026-12-21** — `wrapMode: Text.WordWrap` on `errorMeasure`
+> (Panel.qml:2877). Layout note from the review applies: fixed
+> implicitHeight, contentHeight covers it — wrapping is cosmetic-only.
+
+- **Where:** `errorMeasure` (`Panel.qml:2864–2871`) has no `wrapMode`; the
+  error text is `str(exc)`.
+- **What:** Layout is unaffected (fixed implicitHeight, contentHeight covers
+  it), but a long exception message truncates visually on narrow panels.
+- **Fix (optional):** `wrapMode: Text.WordWrap` on the error Text.
+
+## R7-4 (S4, pre-existing observations — no action required unless touched) ✅ acknowledged, no change
+
+- JSON-parse-garbage lines return silently without touching the error counter
+  (`Panel.qml:1666`): an loop emitting undecodable output forever would keep
+  the UI on stale numbers with no overlay (watchdog still fed). Negligible
+  edge; could route parse failures through the same consecutive-error counter
+  if ever desired.
+- `print(json.dumps(doc))` sits outside the try, so a `BrokenPipeError` (QML
+  side torn down mid-line) still kills the loop; the orphan guard makes this
+  benign in practice.
+
+---
+
 ## Quick verification checklist for the fixing session
 
 1. `python3 -m py_compile bin/omasysinfo` and `python3 tests/test_sampler.py` (3/3
@@ -1949,10 +2039,9 @@ time.time() ts/deltas never mixed; orphan guard clock-independent.
 4. Deploy changed files to `~/.config/omarchy/plugins/omasysinfo/`, verify md5s,
    `rm -rf ~/.cache/quickshell/qmlcache && omarchy-restart-shell`, check the
    newest quickshell log for errors.
-5. Manually exercise (Round 6): R6-1 scratch loop with a permanent raise →
-   CPU flat, error lines on cadence; R6-2 error text appears after N errors,
-   clears on recovery; R6-4 watchdog kill → "Sampler stalled" survives, no
-   extra backoff. Earlier: R5-2 SIGSTOP → watchdog fires (note the documented
-   Aquaero USB-wedge recovery), R5-6 single toast at 100, R5-7 fan clamp,
-   multi-alert same sample, rebind ram-used to temp, CASE live colours,
-   backup restore scope, settings Escape/keys, unplugged disk no TypeError.
+5. Manually exercise (Round 7, all optional): R7-1 scratch loop, permanent
+   raise + "now" spam → cadence resyncs within one rate after recovery;
+   R7-2 restart during errors → counter reset; R7-3 long error text wraps.
+   Earlier outstanding manual items: R5-6 single toast at alertTempPct 100,
+   R5-7 fan clamp on typo 50000, R5-1 hiddenSampleRate row persistence,
+   alarm-naming toasts, R6-2 error text on a failing loop.

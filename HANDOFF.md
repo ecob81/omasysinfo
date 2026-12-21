@@ -2972,3 +2972,32 @@ deployed plugin = Round 6 (bin cfecefdf, Panel fb759b82, md5-verified);
 shell log clean; loop healthy (S state) at the moment of reboot. All
 Round-5/Round-6 code is committed — nothing lives only in the working tree
 or in memory.
+
+## Round 7 — 2026-12-21 (done, pre-reboot)
+
+External review Round 7 (`docs/CODE-REVIEW.md` l.1942+, snapshot 28300c9).
+All items resolved:
+
+- **R7-1 deadline drift (fixed, note):** the review's suggested
+  `max(deadline, now2)` does NOT clamp a runaway deadline (max keeps a value
+  already in the future) — proven by test (healthy tick ~10 s late). Real
+  fix: `deadline = min(deadline, now2 + rate)` clamp on the wait, applied to
+  BOTH the error path and the healthy path (identical runaway mechanism:
+  "now"-woken ticks add rate to the deadline while wall clock stalls).
+  Instrumented scratch run: every err-wait exactly +1.000 s during 10×"now"
+  spam; recovery within ~0.4 s of fault clearance. Residual test latency =
+  cold statics + degraded ~250–420 ms hwmon reads (environmental).
+- **R7-2:** `consecutiveErrors = 0` in `samplerStart` (Panel.qml:2203).
+- **R7-3:** `wrapMode: Text.WordWrap` on `errorMeasure` (Panel.qml:2877).
+- **R7-4:** pre-existing observations acknowledged, no change (parse-garbage
+  counter routing + BrokenPipe-on-print both benign/documented).
+
+Verification: py_compile OK, tests 3/3, qmllint 0 real errors, bracecheck 0.
+Deployed bin + Panel to ~/.config/omarchy/plugins/omasysinfo/ (md5-verified),
+qmlcache cleared, shell restarted, log clean.
+
+**Reboot still pending** (uptime confirms none yet as of this section).
+Direct hwmon reads remain degraded ~250–420 ms — the post-reboot checklist
+above is still the verification path. Optional manual exercises left open:
+R5-6 single toast at alertTempPct 100, R5-7 fan clamp typo, R5-1 row
+persistence, R6-2/R6-4 failing-sampler exercises, R7-2/R7-3 visual checks.
