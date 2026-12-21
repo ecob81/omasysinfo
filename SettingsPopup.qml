@@ -43,7 +43,9 @@ KeyboardPanel {
       { label: "Case temperature", target: "case-temp" },
       { label: "GPU fan 1", target: "gpu-fan-1" },
       { label: "GPU fan 2", target: "gpu-fan-2" },
-      { label: "Case fans", target: "case-fan" }
+      { label: "Top Exhaust Fan", target: "exhaust-fan" },
+      { label: "Bottom Intake Fans", target: "intake-fan" },
+      { label: "CPU Fan", target: "cpu-fan" }
     ] : [
       { label: "CPU temperature", target: "cpu-temp" },
       { label: "GPU temperature", target: "gpu-temp" },

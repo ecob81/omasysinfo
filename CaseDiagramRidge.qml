@@ -24,20 +24,24 @@ import Quickshell
 // Live wiring (host.metrics, bound targets, Ranges-tab colours) is identical in
 // mechanism to CaseDiagram.qml, but the targets here are generic catalog keys
 // (no aquaero dependency): cpu-temp, gpu-temp, ram-temp, case-temp, plus the
-// three fan channels gpu-fan-1 / gpu-fan-2 / case-fan. Rebind them in the
-// panel and every readout, colour and spin rate follows.
+// fan channels gpu-fan-1 / gpu-fan-2 / exhaust-fan / intake-fan / cpu-fan.
+// Rebind them in the panel and every readout, colour and spin rate follows.
 Item {
   id: diagram
 
-  // GPU fan blade rotation — one angle per fan so the two GPU fans spin at
-  // their own live RPM (they are controlled separately). Case intake fans get
-  // their own angle too. A timer advances all three each tick.
+  // Fan blade rotation — one angle per channel so each fan group spins at its
+  // own live RPM (they are controlled separately). A timer advances all five
+  // each tick.
   property real fanAngleGpu1: 0
   property real fanAngleGpu2: 0
-  property real fanAngleCase: 0
+  property real fanAngleExhaust: 0
+  property real fanAngleIntake: 0
+  property real fanAngleCpuFan: 0
   onFanAngleGpu1Changed: canvas.requestPaint()
   onFanAngleGpu2Changed: canvas.requestPaint()
-  onFanAngleCaseChanged: canvas.requestPaint()
+  onFanAngleExhaustChanged: canvas.requestPaint()
+  onFanAngleIntakeChanged: canvas.requestPaint()
+  onFanAngleCpuFanChanged: canvas.requestPaint()
 
   // Panel.qml root — live sensor values are read from host.metrics each
   // repaint. (Wired in Panel.qml; null until then, so the diagram draws its
@@ -142,12 +146,14 @@ Item {
 
   // Fan channels. The two GPU fans are SEPARATE channels — each has its own
   // angle, RPM, caption and spin rate, so one can ramp while the other stays
-  // put (zero-RPM / stop mode shows a stationary blade set). Case intake fans
-  // follow the case-fan channel. All three are pick-your-own: unassigned,
-  // they read 0 and stay still.
+  // put (zero-RPM / stop mode shows a stationary blade set). Top exhaust,
+  // bottom intake and the CPU cooler fan are each their own channel too. All
+  // are pick-your-own: unassigned, they read 0 and stay still.
   readonly property real fanRpmGpu1: selVal("gpu-fan-1") || 0
   readonly property real fanRpmGpu2: selVal("gpu-fan-2") || 0
-  readonly property real fanRpmCase: selVal("case-fan") || 0
+  readonly property real fanRpmExhaust: selVal("exhaust-fan") || 0
+  readonly property real fanRpmIntake: selVal("intake-fan") || 0
+  readonly property real fanRpmCpuFan: selVal("cpu-fan") || 0
 
   // Spin rate (radians per 50 ms tick) for a rotating element, normalised to
   // its channel's Ranges-tab range when one is set: range-min spins at
@@ -187,9 +193,15 @@ Item {
       if (diagram.selSensor("gpu-fan-2"))
         diagram.fanAngleGpu2 = (diagram.fanAngleGpu2
             + diagram.rangeSpin("gpu-fan-2", diagram.fanRpmGpu2, 0, 2500, 0, 0.5)) % twoPi
-      if (diagram.selSensor("case-fan"))
-        diagram.fanAngleCase = (diagram.fanAngleCase
-            + diagram.rangeSpin("case-fan", diagram.fanRpmCase, 0, 2500, 0, 0.5)) % twoPi
+      if (diagram.selSensor("exhaust-fan"))
+        diagram.fanAngleExhaust = (diagram.fanAngleExhaust
+            + diagram.rangeSpin("exhaust-fan", diagram.fanRpmExhaust, 0, 2500, 0, 0.5)) % twoPi
+      if (diagram.selSensor("intake-fan"))
+        diagram.fanAngleIntake = (diagram.fanAngleIntake
+            + diagram.rangeSpin("intake-fan", diagram.fanRpmIntake, 0, 2500, 0, 0.5)) % twoPi
+      if (diagram.selSensor("cpu-fan"))
+        diagram.fanAngleCpuFan = (diagram.fanAngleCpuFan
+            + diagram.rangeSpin("cpu-fan", diagram.fanRpmCpuFan, 0, 2500, 0, 0.5)) % twoPi
     }
   }
 
@@ -460,20 +472,20 @@ Item {
                 L.gpuFan2X, L.gpuY + L.gpuH + 16,
                 diagram.rangeStyle("gpu-fan-2", diagram.fanRpmGpu2, diagram.fanGreen, diagram.labelDim).color, "center")
 
-        // Front-bottom intake fans (2), spinning with the case-fan channel.
-        var ic = diagram.rangeStyle("case-fan", diagram.fanRpmCase, diagram.fanBlade, diagram.fanBlade).color
-        fan(L.inFan1X, L.inFanY, L.inFanR, diagram.fanAngleCase, ic)
-        fan(L.inFan2X, L.inFanY, L.inFanR, diagram.fanAngleCase, ic)
+        // Front-bottom intake fans (2), spinning with the intake-fan channel.
+        var ic = diagram.rangeStyle("intake-fan", diagram.fanRpmIntake, diagram.fanBlade, diagram.fanBlade).color
+        fan(L.inFan1X, L.inFanY, L.inFanR, diagram.fanAngleIntake, ic)
+        fan(L.inFan2X, L.inFanY, L.inFanR, diagram.fanAngleIntake, ic)
         label("BOTTOM INTAKE", (L.inFan1X + L.inFan2X) / 2, L.inFanY + L.inFanR + 17,
-              diagram.rangeStyle("case-fan", diagram.fanRpmCase, diagram.fanGreen, diagram.labelDim).color, "center")
+              diagram.rangeStyle("intake-fan", diagram.fanRpmIntake, diagram.fanGreen, diagram.labelDim).color, "center")
 
         // Top exhaust fans (2x80 mm, middle position empty) — spinning with
-        // the case-fan channel.
-        var tc = diagram.rangeStyle("case-fan", diagram.fanRpmCase, diagram.fanBlade, diagram.fanBlade).color
+        // the exhaust-fan channel.
+        var tc = diagram.rangeStyle("exhaust-fan", diagram.fanRpmExhaust, diagram.fanBlade, diagram.fanBlade).color
         for (var i = 0; i < L.topFanXs.length; i++)
-          fan(L.topFanXs[i], L.topFanY, L.topFanR, diagram.fanAngleCase, tc)
+          fan(L.topFanXs[i], L.topFanY, L.topFanR, diagram.fanAngleExhaust, tc)
         label("80mm EXHAUST", W / 2, L.shellInsetTop + 20,
-              diagram.rangeStyle("case-fan", diagram.fanRpmCase, diagram.fanGreen, diagram.labelDim).color, "center")
+              diagram.rangeStyle("exhaust-fan", diagram.fanRpmExhaust, diagram.fanGreen, diagram.labelDim).color, "center")
       }
 
       // ---- motherboard compartment ---------------------------------------
@@ -488,11 +500,10 @@ Item {
         fillStroke(diagram.partFill, diagram.rangeStyle("cpu-temp", R.cpuT, diagram.coolBlue, diagram.dieColor(R.cpuT), 30, 90).color, 2)
         // Label sits below the block so the centred fan doesn't cover it.
         label("CPU", L.lpCpuX + L.lpCpuW / 2, L.lpCpuY + L.lpCpuH + 14, diagram.label, "center")
-        // Cooler fan (spins with the case-fan channel — it is a chassis fan
-        // here; rebind if you give it its own channel), centred on the cooler
+        // Cooler fan — its own cpu-fan channel, centred on the cooler
         // block, both axes.
-        fan(L.lpFanX, L.lpFanY, L.lpFanR, diagram.fanAngleCase,
-            diagram.rangeStyle("case-fan", diagram.fanRpmCase, diagram.fanBlade, diagram.fanBlade).color)
+        fan(L.lpFanX, L.lpFanY, L.lpFanR, diagram.fanAngleCpuFan,
+            diagram.rangeStyle("cpu-fan", diagram.fanRpmCpuFan, diagram.fanBlade, diagram.fanBlade).color)
 
         // RAM modules (vertical sticks) right of the cooler.
         roundRect(L.ramX, L.ramY, L.ramW, L.ramH, L.ramRadius)
