@@ -119,6 +119,11 @@ def test_colour_and_alarms_use_default_ranges():
     alerts = re.search(r"function checkAlerts\(\) \{.*?\n  \}", panel, re.S)
     assert alerts and "root.defaultMaxForSensor(bs)" in alerts.group(0), \
         "temperature alerts ignore default ranges"
+    body = alerts.group(0)
+    assert "if (!root.windowTargetEnabled(target)) continue" in body, \
+        "hidden temperature targets still alert"
+    assert 'if (bs && bs.kind !== "temp") continue' in body, \
+        "non-temperature sensors bound to temp targets still alert as °C"
     assert "saved max only" not in panel and "no explicit max never alerts" not in panel
     helpers = (ROOT / "DiagramHelpers.js").read_text()
     for fn in ("rangeSpin", "rangeStyle"):

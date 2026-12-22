@@ -3325,10 +3325,17 @@ used hardcoded bands or required a saved range:
 - Tests: `tests/test_static.py` new `test_colour_and_alarms_use_default_ranges`;
   static 5/5, sampler 8/8, `omarchy plugin validate .` clean.
 
-## KNOWN ISSUE for next session: GPU2 "temperature above 2000°C" alert (2026-12-21)
+## FIXED: GPU2 "temperature above 2000°C" alert (2026-12-22)
 
-User report: "I'm getting GPU2 temp alarms above 2000 degrees." Do not forget;
-left unfixed at user's request so the current work could be committed.
+User report (2026-12-21): "I'm getting GPU2 temp alarms above 2000 degrees."
+Fixed the next session: `checkAlerts()` now skips temperature sources whose
+window target is disabled (`windowTargetEnabled(target)`) and skips any bound
+sensor whose `kind !== "temp"` (continuing to use the temp sensor value only
+when it really is a temperature sensor; non-temp bindings no longer use fan
+RPM as °C against the fan default range of 2000). Static test asserts both
+guards.
+
+Original notes for context:
 
 Likely cause: `checkAlerts()` builds `tsrc` for Aquaero temps (`aq-temp-N`)
 and then overrides the value with the BOUND sensor's value. In the live

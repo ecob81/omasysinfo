@@ -2003,10 +2003,18 @@ Panel {
     var pctLatches = {}
     for (var t = 0; t < tsrc.length; t++) {
       var label = tsrc[t][0], target = tsrc[t][1], tv = tsrc[t][2]
+      // A target hidden in the Window tab must not alert either (e.g. the
+      // Aquaero temp slots turned off in favour of the fan slots).
+      if (!root.windowTargetEnabled(target)) continue
       var key = root.boundKey(target)
       // Value from the BOUND sensor when there is one, so rebinding moves the
       // alert with the readout; the raw sampler field is the fallback.
       var bs = key ? root.sensorByKey(key) : null
+      // Only temperature sensors belong in a temperature alert: a fan/power
+      // sensor rebound to a temp target must not report RPM/W as °C against
+      // its own kind's default range max (e.g. GPU fan 2's 2000 RPM showing as
+      // "GPU2 temperature above 2000°C").
+      if (bs && bs.kind !== "temp") continue
       if (bs && bs.value !== null && bs.value !== undefined) tv = bs.value
       // Alert text uses the dashboard's name for this source — the user's
       // rename when set, else the default/sysfs label — not the generic

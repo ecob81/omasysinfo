@@ -113,6 +113,9 @@ semantic versioning. The plugin is pre-release: development builds carry an
 
 ### Fixed
 
+- Temperature alarms ignore non-temperature sensors rebound to a temperature
+  target and hidden window targets, so a fan RPM bound to an Aquaero temp
+  slot can no longer raise a "GPU2 temperature above 2000°C"-style alert.
 - Dashboard graphs no longer flicker on each refresh: their canvases use the
   cooperative renderer instead of immediate mode, which repainted in the
   middle of the frame.
