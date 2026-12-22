@@ -4333,24 +4333,29 @@ Panel {
               }
               // Layout switch (settings Case tab): king95 = the original
               // water-cooled schematic, ridge = the Fractal Ridge air-cooled
-              // variant. Both take the same host binding.
-              Loader {
+              // variant. Both take the same host binding. Both stay
+              // instantiated and only `visible` swaps: a Loader would
+              // destroy the old diagram and create the new one on the spot,
+              // and while the new component laid out the content-sized
+              // window collapsed for a frame — the desktop flashed through.
+              // Both diagrams share the same logical size (760x616), so the
+              // window height never changes across the swap.
+              Item {
+                id: caseDiagrams
                 width: parent.width
-                sourceComponent: root.caseDiagramLayout === "ridge"
-                                 ? caseDiagramRidgeComp : caseDiagramKingComp
-              }
-              Component {
-                id: caseDiagramKingComp
+                implicitHeight: Math.max(caseKing.implicitHeight,
+                                         caseRidge.implicitHeight)
                 CaseDiagram {
+                  id: caseKing
                   width: parent.width
                   host: root
+                  visible: root.caseDiagramLayout !== "ridge"
                 }
-              }
-              Component {
-                id: caseDiagramRidgeComp
                 CaseDiagramRidge {
+                  id: caseRidge
                   width: parent.width
                   host: root
+                  visible: root.caseDiagramLayout === "ridge"
                 }
               }
             }

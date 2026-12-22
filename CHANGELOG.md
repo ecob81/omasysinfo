@@ -129,6 +129,11 @@ semantic versioning. The plugin is pre-release: development builds carry an
 
 ### Fixed
 
+- Switching case diagrams (king95 ↔ ridge) no longer flashes the desktop:
+  both diagrams stay instantiated and only `visible` swaps, so the
+  content-sized window no longer collapses for a frame while a Loader
+  destroys and recreates the diagram. The hidden diagram's spin animation
+  pauses with it.
 - Temperature alarms ignore non-temperature sensors rebound to a temperature
   target and hidden window targets, so a fan RPM bound to an Aquaero temp
   slot can no longer raise a "GPU2 temperature above 2000°C"-style alert.

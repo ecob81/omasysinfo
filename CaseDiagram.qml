@@ -140,7 +140,8 @@ Item {
   Timer {
     id: fanSpin
     interval: 50
-    running: diagram.host && diagram.host.opened && diagram.host.mainTab === 2
+    running: diagram.host && diagram.host.opened
+             && diagram.host.mainTab === 2 && diagram.visible
     repeat: true
     onTriggered: {
       var twoPi = 2 * Math.PI
