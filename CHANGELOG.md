@@ -9,11 +9,12 @@ semantic versioning. The plugin is pre-release: development builds carry an
 
 ### Added
 
-- A fifth Extra Sensors fan graph slot (`extra-fan-5`). The fan graphs share one
-  row sized to the number of visible slots, so up to five fans — for example
-  three motherboard headers plus both GPU fans — sit side by side across the
-  full width. The sampler fills the fifth slot with the next fan it finds (a
-  two-fan GPU now fills slots 4 and 5).
+- Extra Sensors is a pool of twelve generic slots — up to six per dashboard
+  row — and any sensor kind can be bound to any slot. Each row sizes its
+  columns so the visible slots sit side by side across the full width. The
+  sampler defaults fill row 1 with the Extra Sensors temps and row 2 with the
+  machine's fans (board headers first, GPU fans last), with neutral
+  "Temp N"/"Fan N" names.
 - Process table keyboard navigation and kill: arrow keys move the row
   selection, `t` or Delete sends SIGTERM and `K` sends SIGKILL to the
   selected process; right-clicking a row offers both in a menu. The
@@ -60,7 +61,7 @@ semantic versioning. The plugin is pre-release: development builds carry an
   neutral "Temp N"/"Fan N" names, and fan RPM shows its percentage against
   the Ranges-tab range (2000 RPM default) like any other fan. Saved
   `aq-temp-*`/`aq-fan-*` bindings, names and disabled targets migrate to the
-  new `extra-*` slot ids on first launch (idempotent; an existing `extra-*`
+  generic `extra-sensor-*` slot ids on first launch (idempotent; an existing
   key always wins).
 - Colour fading and temperature alerts now use the fixed per-kind default
   ranges when a sensor has no saved manual range, instead of hardcoded

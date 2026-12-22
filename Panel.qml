@@ -89,7 +89,7 @@ Panel {
   readonly property int refreshRate: root.rateClamped(setting("refreshRate", 2))
   readonly property int graphRange: root.rangeClamped(setting("graphRange", 1))
   // Threshold alerts. Temperature alerts are driven by the Ranges tab: each
-  // temperature source (CPU/GPU/RAM/Extra Sensors 1-4) alerts when it climbs past
+  // temperature source (CPU/GPU/RAM/any Extra Sensors slot) alerts when it climbs past
   // the max of its bound sensor's saved range, else its fixed per-kind
   // default range max — auto-range peaks don't count (#11), and an unbound or
   // disabled source never alerts. Disk % and RAM % have no Ranges-tab
@@ -565,13 +565,18 @@ Panel {
   // being drawn/alerted as °C (and vice versa).
   function targetSensorKind(target) {
     if (!target) return ""
+    // Generic Extra Sensors slots take the kind of whatever sensor is bound
+    // to them (temp, fan, usage, …); an unbound slot has no kind.
+    if (target.indexOf("extra-sensor-") === 0) {
+      var es = root.sensorByKey(root.boundKey(target))
+      return es ? es.kind : ""
+    }
     if (target === "cpu-temp" || target === "gpu-temp" || target === "ram-temp"
         || target === "vram-temp" || target === "vram-tj" || target === "wifi-temp"
-        || target === "case-temp" || target.indexOf("extra-temp-") === 0)
+        || target === "case-temp")
       return "temp"
     if (target === "gpu-fan-1" || target === "gpu-fan-2" || target === "exhaust-fan"
-        || target === "intake-fan" || target === "cpu-fan"
-        || target.indexOf("extra-fan-") === 0)
+        || target === "intake-fan" || target === "cpu-fan")
       return "fan"
     return ""
   }
@@ -637,27 +642,36 @@ Panel {
   // (unticked in the Sensors tab, toggled off, or unbound) so no empty header
   // remains on the dashboard.
   function anyExtraRowVisible() {
-    var ids = ["extra-temp-1", "extra-temp-2", "extra-temp-3", "extra-temp-4",
-               "extra-fan-1", "extra-fan-2", "extra-fan-3", "extra-fan-4", "extra-fan-5"]
-    for (var i = 0; i < ids.length; i++)
-      if (root.extraRowVisible(ids[i])) return true
+    for (var i = 1; i <= 12; i++)
+      if (root.extraRowVisible("extra-sensor-" + i)) return true
     return false
   }
   function extraSensorsVisible() {
     return root.windowSectionEnabled("Extra Sensors")
         && root.anyExtraRowVisible()
   }
-  // Extra Sensors fan graphs share one row: count the visible fan slots and
-  // size each column so up to five sit side by side across the full width.
-  function extraFanCount() {
+  // Extra Sensors rows: two rows of up to six generic slots (row 1 =
+  // extra-sensor-1..6, row 2 = extra-sensor-7..12). Each row counts its own
+  // visible slots and sizes every column so they sit side by side across the
+  // full width; a slot renders whatever kind of sensor is bound to it.
+  function extraRowCount(row) {
     var n = 0
-    for (var i = 1; i <= 5; i++)
-      if (root.extraRowVisible("extra-fan-" + i)) n++
+    for (var i = (row - 1) * 6 + 1; i <= row * 6; i++)
+      if (root.extraRowVisible("extra-sensor-" + i)) n++
     return n
   }
-  function extraFanColWidth(rowWidth) {
-    var n = Math.max(1, root.extraFanCount())
+  function extraColWidth(row, rowWidth) {
+    var n = Math.max(1, root.extraRowCount(row))
     return (rowWidth - Style.space(8) * (n - 1)) / n
+  }
+  // Colour a generic slot takes: the bound sensor's kind colour (fan green,
+  // temp blue), neutral foreground for other kinds. The Ranges-tab per-sensor
+  // colour still overrides on top via statColor/rangeColor.
+  function extraSlotColor(slotId) {
+    var bs = root.sensorByKey(root.boundKey(slotId))
+    if (bs && bs.kind === "fan") return root.palFan
+    if (bs && bs.kind === "temp") return root.palTemp
+    return Commons.Color.foreground
   }
   // The AI section shows local llama-server details when one is running, and
   // falls back to the usage records written by the built-in omarchy.agents
@@ -873,15 +887,18 @@ Panel {
       { section: "VRAM", id: "vram-temp", desc: "temperature · text" },
       { section: "VRAM", id: "vram-tj", desc: "junction temp · text + graph" },
       { section: "VRAM", id: "vram-used", desc: "used · text + graph" },
-      { section: "Extra Sensors", id: "extra-temp-1", desc: "text + graph" },
-      { section: "Extra Sensors", id: "extra-temp-2", desc: "text + graph" },
-      { section: "Extra Sensors", id: "extra-temp-3", desc: "text + graph" },
-      { section: "Extra Sensors", id: "extra-temp-4", desc: "text + graph" },
-      { section: "Extra Sensors", id: "extra-fan-1", desc: "text + graph" },
-      { section: "Extra Sensors", id: "extra-fan-2", desc: "text + graph" },
-      { section: "Extra Sensors", id: "extra-fan-3", desc: "text + graph" },
-      { section: "Extra Sensors", id: "extra-fan-4", desc: "text + graph" },
-      { section: "Extra Sensors", id: "extra-fan-5", desc: "text + graph" },
+      { section: "Extra Sensors", id: "extra-sensor-1", desc: "text + graph" },
+      { section: "Extra Sensors", id: "extra-sensor-2", desc: "text + graph" },
+      { section: "Extra Sensors", id: "extra-sensor-3", desc: "text + graph" },
+      { section: "Extra Sensors", id: "extra-sensor-4", desc: "text + graph" },
+      { section: "Extra Sensors", id: "extra-sensor-5", desc: "text + graph" },
+      { section: "Extra Sensors", id: "extra-sensor-6", desc: "text + graph" },
+      { section: "Extra Sensors", id: "extra-sensor-7", desc: "text + graph" },
+      { section: "Extra Sensors", id: "extra-sensor-8", desc: "text + graph" },
+      { section: "Extra Sensors", id: "extra-sensor-9", desc: "text + graph" },
+      { section: "Extra Sensors", id: "extra-sensor-10", desc: "text + graph" },
+      { section: "Extra Sensors", id: "extra-sensor-11", desc: "text + graph" },
+      { section: "Extra Sensors", id: "extra-sensor-12", desc: "text + graph" },
       { section: "WiFi", id: "wifi-essid", desc: "essid · text", info: "wifi-essid" },
       { section: "WiFi", id: "wifi-ip", desc: "ip · text", info: "wifi-ip" },
       { section: "WiFi", id: "wifi-temp", desc: "temperature · text" },
@@ -1407,8 +1424,7 @@ Panel {
       case "wifi-down": return root.palWifiDown
       case "wifi-up": return root.palWifiUp
     }
-    if (target.indexOf("extra-temp-") === 0) return root.palTemp
-    if (target.indexOf("extra-fan-") === 0) return root.palFan
+    if (target.indexOf("extra-sensor-") === 0) return root.extraSlotColor(target)
     if (/^disk:.*:used$/.test(target)) return root.palLoadGraph
     if (/^disk:.*:read$/.test(target)) return root.palDiskRead
     if (/^disk:.*:write$/.test(target)) return root.palDiskWrite
@@ -1895,7 +1911,7 @@ Panel {
 
   // ---- Threshold alerts (improvement #6) --------------------------------
   // Temperature alerts are driven by the Ranges tab: each source (CPU/GPU/
-  // RAM/Extra Sensors 1-4) latches on the rising edge past the max of its bound
+  // RAM/Extra Sensors) latches on the rising edge past the max of its bound
   // sensor's saved range, else its fixed per-kind default range max
   // (auto-range peaks excluded, #11), and fires one desktop notification;
   // the latch clears only when the value drops ALERT_HYSTERESIS below that
@@ -2012,10 +2028,12 @@ Panel {
       ["GPU", "gpu-temp", m.gpu ? m.gpu.temp_c : null],
       ["RAM", "ram-temp", m.ram ? m.ram.ram_temp_c : null],
     ]
-    // The Extra Sensors temp slots alert off their bound sensors like any
-    // other source — no raw sampler field backs them.
-    for (var a = 1; a <= 4; a++)
-      tsrc.push(["Extra " + a, "extra-temp-" + a, null])
+    // The Extra Sensors slots alert off their bound sensors like any other
+    // source — no raw sampler field backs them. All twelve generic slots are
+    // listed; the kind guard below skips whatever is bound to a non-temp
+    // sensor, so a fan or usage sensor in a slot never alerts as a temperature.
+    for (var a = 1; a <= 12; a++)
+      tsrc.push(["Extra " + a, "extra-sensor-" + a, null])
     var latches = {}
     var pctLatches = {}
     for (var t = 0; t < tsrc.length; t++) {
@@ -2677,13 +2695,14 @@ Panel {
     var wb = s.windowBindings || {}, wn = s.windowNames || {}
     var dw = s.disabledWindowTargets || []
     var hasOld = false
-    for (var k in wb) if (/^aq-(temp|fan)-/.test(k)) { hasOld = true; break }
+    for (var k in wb) if (/^(aq-(temp|fan)-|extra-(temp|fan)-)/.test(k)) { hasOld = true; break }
     if (!hasOld)
-      for (var k2 in wn) if (/^aq-(temp|fan)-/.test(k2)) { hasOld = true; break }
+      for (var k2 in wn) if (/^(aq-(temp|fan)-|extra-(temp|fan)-)/.test(k2)) { hasOld = true; break }
     if (!hasOld)
       for (var i = 0; i < dw.length; i++)
-        if (/^aq-(temp|fan)-/.test(dw[i])) { hasOld = true; break }
+        if (/^(aq-(temp|fan)-|extra-(temp|fan)-)/.test(dw[i])) { hasOld = true; break }
     if (!hasOld) return
+    // Stage 1: aq-temp-N / aq-fan-N -> extra-temp-N / extra-fan-N.
     var nb = {}, nn = {}, nd = []
     for (var k3 in wb) if (!/^aq-/.test(k3)) nb[k3] = wb[k3]
     for (var k4 in wn) if (!/^aq-/.test(k4)) nn[k4] = wn[k4]
@@ -2701,8 +2720,35 @@ Panel {
       var nt = dw[j2].replace(/^aq-(temp|fan)-/, "extra-$1-")
       if (nd.indexOf(nt) < 0) nd.push(nt)
     }
+    // Stage 2: the kind-coded extra pools become one generic pool —
+    // extra-temp-N -> extra-sensor-N (row 1), extra-fan-N ->
+    // extra-sensor-(N+6) (row 2): the same visual positions as before.
+    nb = root.remapGenericSlots(nb)
+    nn = root.remapGenericSlots(nn)
+    var nd2 = []
+    for (var j3 = 0; j3 < nd.length; j3++) {
+      var nt2 = root.genericSlotId(nd[j3])
+      if (nd2.indexOf(nt2) < 0) nd2.push(nt2)
+    }
     root.persistSettings({ windowBindings: nb, windowNames: nn,
-                           disabledWindowTargets: nd })
+                           disabledWindowTargets: nd2 })
+  }
+  // Generic Extra Sensors slot id for an old kind-coded key; anything else
+  // (including keys already generic) passes through unchanged.
+  function genericSlotId(id) {
+    var m = /^extra-temp-([0-9]+)$/.exec(id)
+    if (m) return "extra-sensor-" + m[1]
+    m = /^extra-fan-([0-9]+)$/.exec(id)
+    if (m) return "extra-sensor-" + (parseInt(m[1], 10) + 6)
+    return id
+  }
+  function remapGenericSlots(obj) {
+    var out = {}
+    for (var k in obj) {
+      var nk = root.genericSlotId(k)
+      if (!(nk in out)) out[nk] = obj[k]
+    }
+    return out
   }
 
   // The live shell.json entry arrives after Component.onCompleted (async),
@@ -4338,235 +4384,75 @@ Panel {
               }
             }
 
-            // Temps along the top row, fans/pumps along the bottom row.
+            // ---------- Extra Sensors: up to six generic slots per row (row 1 =
+            // extra-sensor-1..6, row 2 = extra-sensor-7..12). Every slot is a
+            // plain value + graph and renders whatever kind of sensor is bound
+            // to it; each row sizes its columns so the visible ones sit side by
+            // side across the full width.
             Column {
               width: parent.width
               spacing: Style.space(6)
               Row {
                 width: parent.width
                 spacing: Style.space(8)
-                Column {
-                  width: (parent.width - Style.space(8) * 3) / 4
-                  spacing: root.textGraphGap
-                  Text {
-                    textFormat: Text.RichText
-                    visible: root.extraRowVisible("extra-temp-1")
-                    text: root.extraRowText("extra-temp-1", root.palTemp)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.body
-                  }
-                  Canvas {
-                    id: gAqT1
-                    visible: root.extraRowVisible("extra-temp-1")
-                    width: parent.width
-                    height: root.sectionGraphH
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("extra-temp-1")] || []
-                    property real maxValue: 0
-                    property color lineColor: root.palTemp
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gAqT1, root.boundKey("extra-temp-1"))
-                  }
-                }
-
-                Column {
-                  width: (parent.width - Style.space(8) * 3) / 4
-                  spacing: root.textGraphGap
-                  Text {
-                    textFormat: Text.RichText
-                    visible: root.extraRowVisible("extra-temp-2")
-                    text: root.extraRowText("extra-temp-2", root.palTemp)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.body
-                  }
-                  Canvas {
-                    id: gAqT2
-                    visible: root.extraRowVisible("extra-temp-2")
-                    width: parent.width
-                    height: root.sectionGraphH
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("extra-temp-2")] || []
-                    property real maxValue: 0
-                    property color lineColor: root.palTemp
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gAqT2, root.boundKey("extra-temp-2"))
-                  }
-                }
-
-                Column {
-                  width: (parent.width - Style.space(8) * 3) / 4
-                  spacing: root.textGraphGap
-                  Text {
-                    textFormat: Text.RichText
-                    visible: root.extraRowVisible("extra-temp-3")
-                    text: root.extraRowText("extra-temp-3", root.palTemp)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.body
-                  }
-                  Canvas {
-                    id: gAqT3
-                    visible: root.extraRowVisible("extra-temp-3")
-                    width: parent.width
-                    height: root.sectionGraphH
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("extra-temp-3")] || []
-                    property real maxValue: 0
-                    property color lineColor: root.palTemp
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gAqT3, root.boundKey("extra-temp-3"))
-                  }
-                }
-
-                Column {
-                  width: (parent.width - Style.space(8) * 3) / 4
-                  spacing: root.textGraphGap
-                  Text {
-                    textFormat: Text.RichText
-                    visible: root.extraRowVisible("extra-temp-4")
-                    text: root.extraRowText("extra-temp-4", root.palTemp)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.body
-                  }
-                  Canvas {
-                    id: gAqT4
-                    visible: root.extraRowVisible("extra-temp-4")
-                    width: parent.width
-                    height: root.sectionGraphH
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("extra-temp-4")] || []
-                    property real maxValue: 0
-                    property color lineColor: root.palTemp
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gAqT4, root.boundKey("extra-temp-4"))
+                Repeater {
+                  model: 6
+                  delegate: Column {
+                    readonly property string slotId: "extra-sensor-" + (index + 1)
+                    visible: root.extraRowVisible(slotId)
+                    width: root.extraColWidth(1, parent.width)
+                    spacing: root.textGraphGap
+                    Text {
+                      textFormat: Text.RichText
+                      visible: root.extraRowVisible(slotId)
+                      text: root.extraRowText(slotId, root.extraSlotColor(slotId))
+                      font.family: root.bar.fontFamily
+                      font.pixelSize: Style.font.body
+                    }
+                    Canvas {
+                      id: gExtraT
+                      visible: root.extraRowVisible(slotId)
+                      width: parent.width
+                      height: root.sectionGraphH
+                      renderStrategy: Canvas.Cooperative
+                      property var pts: root.hist[root.boundKey(slotId)] || []
+                      property real maxValue: 0
+                      property color lineColor: root.extraSlotColor(slotId)
+                      onPtsChanged: requestPaint()
+                      onPaint: root.paintGraph(gExtraT, root.boundKey(slotId))
+                    }
                   }
                 }
               }
-
               Row {
                 width: parent.width
                 spacing: Style.space(8)
-                Column {
-                  visible: root.extraRowVisible("extra-fan-1")
-                  width: root.extraFanColWidth(parent.width)
-                  spacing: root.textGraphGap
-                  Text {
-                    textFormat: Text.RichText
-                    visible: root.extraRowVisible("extra-fan-1")
-                    text: root.extraRowText("extra-fan-1", root.palFan)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.body
-                  }
-                  Canvas {
-                    id: gAqF1
-                    visible: root.extraRowVisible("extra-fan-1")
-                    width: parent.width
-                    height: root.sectionGraphH
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("extra-fan-1")] || []
-                    property real maxValue: 0
-                    property color lineColor: root.palFan
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gAqF1, root.boundKey("extra-fan-1"))
-                  }
-                }
-
-                Column {
-                  visible: root.extraRowVisible("extra-fan-2")
-                  width: root.extraFanColWidth(parent.width)
-                  spacing: root.textGraphGap
-                  Text {
-                    textFormat: Text.RichText
-                    visible: root.extraRowVisible("extra-fan-2")
-                    text: root.extraRowText("extra-fan-2", root.palFan)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.body
-                  }
-                  Canvas {
-                    id: gAqF2
-                    visible: root.extraRowVisible("extra-fan-2")
-                    width: parent.width
-                    height: root.sectionGraphH
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("extra-fan-2")] || []
-                    property real maxValue: 0
-                    property color lineColor: root.palFan
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gAqF2, root.boundKey("extra-fan-2"))
-                  }
-                }
-
-                Column {
-                  visible: root.extraRowVisible("extra-fan-3")
-                  width: root.extraFanColWidth(parent.width)
-                  spacing: root.textGraphGap
-                  Text {
-                    textFormat: Text.RichText
-                    visible: root.extraRowVisible("extra-fan-3")
-                    text: root.extraRowText("extra-fan-3", root.palFan)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.body
-                  }
-                  Canvas {
-                    id: gAqF3
-                    visible: root.extraRowVisible("extra-fan-3")
-                    width: parent.width
-                    height: root.sectionGraphH
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("extra-fan-3")] || []
-                    property real maxValue: 0
-                    property color lineColor: root.palFan
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gAqF3, root.boundKey("extra-fan-3"))
-                  }
-                }
-
-                Column {
-                  visible: root.extraRowVisible("extra-fan-4")
-                  width: root.extraFanColWidth(parent.width)
-                  spacing: root.textGraphGap
-                  Text {
-                    textFormat: Text.RichText
-                    visible: root.extraRowVisible("extra-fan-4")
-                    text: root.extraRowText("extra-fan-4", root.palFan)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.body
-                  }
-                  Canvas {
-                    id: gAqF4
-                    visible: root.extraRowVisible("extra-fan-4")
-                    width: parent.width
-                    height: root.sectionGraphH
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("extra-fan-4")] || []
-                    property real maxValue: 0
-                    property color lineColor: root.palFan
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gAqF4, root.boundKey("extra-fan-4"))
-                  }
-                }
-
-                Column {
-                  visible: root.extraRowVisible("extra-fan-5")
-                  width: root.extraFanColWidth(parent.width)
-                  spacing: root.textGraphGap
-                  Text {
-                    textFormat: Text.RichText
-                    visible: root.extraRowVisible("extra-fan-5")
-                    text: root.extraRowText("extra-fan-5", root.palFan)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.body
-                  }
-                  Canvas {
-                    id: gAqF5
-                    visible: root.extraRowVisible("extra-fan-5")
-                    width: parent.width
-                    height: root.sectionGraphH
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("extra-fan-5")] || []
-                    property real maxValue: 0
-                    property color lineColor: root.palFan
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gAqF5, root.boundKey("extra-fan-5"))
+                Repeater {
+                  model: 6
+                  delegate: Column {
+                    readonly property string slotId: "extra-sensor-" + (index + 7)
+                    visible: root.extraRowVisible(slotId)
+                    width: root.extraColWidth(2, parent.width)
+                    spacing: root.textGraphGap
+                    Text {
+                      textFormat: Text.RichText
+                      visible: root.extraRowVisible(slotId)
+                      text: root.extraRowText(slotId, root.extraSlotColor(slotId))
+                      font.family: root.bar.fontFamily
+                      font.pixelSize: Style.font.body
+                    }
+                    Canvas {
+                      id: gExtraF
+                      visible: root.extraRowVisible(slotId)
+                      width: parent.width
+                      height: root.sectionGraphH
+                      renderStrategy: Canvas.Cooperative
+                      property var pts: root.hist[root.boundKey(slotId)] || []
+                      property real maxValue: 0
+                      property color lineColor: root.extraSlotColor(slotId)
+                      onPtsChanged: requestPaint()
+                      onPaint: root.paintGraph(gExtraF, root.boundKey(slotId))
+                    }
                   }
                 }
               }

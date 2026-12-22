@@ -51,13 +51,13 @@ KeyboardPanel {
       { label: "GPU temperature", target: "gpu-temp" },
       { label: "VRAM temperature", target: "vram-temp" },
       { label: "RAM temperature", target: "ram-temp" },
-      { label: "CPU rad coolant", target: "extra-temp-1" },
-      { label: "GPU rad coolant", target: "extra-temp-2" },
-      { label: "Case temperature", target: "extra-temp-3" },
-      { label: "CPU rad fans", target: "extra-fan-1" },
-      { label: "CPU pump", target: "extra-fan-2" },
-      { label: "GPU rad fans", target: "extra-fan-3" },
-      { label: "GPU pump", target: "extra-fan-4" }
+      { label: "CPU rad coolant", target: "extra-sensor-1" },
+      { label: "GPU rad coolant", target: "extra-sensor-2" },
+      { label: "Case temperature", target: "extra-sensor-3" },
+      { label: "CPU rad fans", target: "extra-sensor-7" },
+      { label: "CPU pump", target: "extra-sensor-8" },
+      { label: "GPU rad fans", target: "extra-sensor-9" },
+      { label: "GPU pump", target: "extra-sensor-10" }
     ]
 
     PanelKeyCatcher {

@@ -1711,12 +1711,16 @@ def build_defaults(sensors, disk_rows, wifi_iface, models):
     gpu_fans = sorted((k for k in fans if cat.get(k) == "GPU"), key=chan_sort)
     fans = sorted((k for k in fans if cat.get(k) != "GPU"),
                   key=chan_sort) + gpu_fans
+    # Generic Extra Sensors slots (up to six per dashboard row): rows default
+    # to the Extra Sensors temps on row 1 (slots 1-4) and the fans on row 2
+    # (slots 7-11), matching the pre-generic layout. Slots 5, 6 and 12 start
+    # unbound — the user binds anything to any slot.
     for i in range(1, 5):
-        defaults[f"extra-temp-{i}"] = {
+        defaults[f"extra-sensor-{i}"] = {
             "key": extra_temps[i - 1] if i - 1 < len(extra_temps) else "",
             "name": f"Temp {i}"}
     for i in range(1, 6):
-        defaults[f"extra-fan-{i}"] = {
+        defaults[f"extra-sensor-{i + 6}"] = {
             "key": fans[i - 1] if i - 1 < len(fans) else "",
             "name": f"Fan {i}"}
 

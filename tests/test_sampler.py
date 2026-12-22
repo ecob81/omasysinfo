@@ -172,23 +172,24 @@ def test_gpu_fans_fan_slot_defaults():
 
     board = ["hwmon.x.fan1", "hwmon.x.fan2", "hwmon.x.fan3", "gpu.fan", "gpu.fan2"]
     d = mod.build_defaults(sensors(board), [], None, {})
-    assert [d[f"extra-fan-{i}"]["key"] for i in range(1, 6)] == [
+    assert [d[f"extra-sensor-{i + 6}"]["key"] for i in range(1, 6)] == [
         "hwmon.x.fan1", "hwmon.x.fan2", "hwmon.x.fan3", "gpu.fan", "gpu.fan2"]
-    assert d["extra-fan-4"]["name"] == "Fan 4"
-    assert d["extra-fan-5"]["name"] == "Fan 5"
+    assert d["extra-sensor-10"]["name"] == "Fan 4"
+    assert d["extra-sensor-11"]["name"] == "Fan 5"
     # A fifth board header also gets a slot; a missing sixth is left empty.
     board = ["hwmon.x.fan1", "hwmon.x.fan2", "hwmon.x.fan3", "hwmon.x.fan4",
              "hwmon.x.fan5", "gpu.fan", "gpu.fan2"]
     d = mod.build_defaults(sensors(board), [], None, {})
-    assert [d[f"extra-fan-{i}"]["key"] for i in range(1, 6)] == [
+    assert [d[f"extra-sensor-{i + 6}"]["key"] for i in range(1, 6)] == [
         "hwmon.x.fan1", "hwmon.x.fan2", "hwmon.x.fan3", "hwmon.x.fan4",
         "hwmon.x.fan5"]
     # Two headers: the GPU's two fans fill the remaining slots.
     board = ["hwmon.x.fan1", "hwmon.x.fan2", "gpu.fan", "gpu.fan2"]
     d = mod.build_defaults(sensors(board), [], None, {})
-    assert [(d[f"extra-fan-{i}"]["key"], d[f"extra-fan-{i}"]["name"]) for i in (3, 4)] == [
+    assert [(d[f"extra-sensor-{i + 6}"]["key"],
+             d[f"extra-sensor-{i + 6}"]["name"]) for i in (3, 4)] == [
         ("gpu.fan", "Fan 3"), ("gpu.fan2", "Fan 4")]
-    assert d["extra-fan-5"]["key"] == ""
+    assert d["extra-sensor-11"]["key"] == ""
 
 
 def test_settings_backup_roundtrip():

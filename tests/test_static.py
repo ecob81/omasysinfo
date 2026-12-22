@@ -141,7 +141,7 @@ def test_hidden_and_kind_mismatched_sources_never_leak():
     kind = re.search(r"function targetSensorKind\(target\) \{.*?\n  \}", panel, re.S)
     assert kind, "targetSensorKind() missing"
     body = kind.group(0)
-    for role in ("cpu-temp", "extra-temp-", "extra-fan-", "gpu-fan-1", "exhaust-fan"):
+    for role in ("cpu-temp", "extra-sensor-", "gpu-fan-1", "exhaust-fan"):
         assert role in body, "targetSensorKind misses " + role
     assert 'return "temp"' in body and 'return "fan"' in body
 
@@ -197,6 +197,27 @@ def test_qmllint_no_syntax_errors():
               if "[syntax]" in ln]
     assert not syntax, \
         "qmllint syntax errors:\n" + "\n".join(syntax[:20])
+
+
+def test_generic_extra_sensor_slots():
+    # The Extra Sensors section is one generic pool: up to six slots per row
+    # (row 1 = extra-sensor-1..6, row 2 = extra-sensor-7..12), any sensor kind
+    # bindable to any slot. The old kind-coded slots migrate onto it without
+    # losing bindings: extra-temp-N -> extra-sensor-N, extra-fan-N ->
+    # extra-sensor-(N+6) — the same visual positions as before.
+    panel = (ROOT / "Panel.qml").read_text()
+    assert "function genericSlotId(id)" in panel
+    assert 'return "extra-sensor-" + m[1]' in panel
+    assert "parseInt(m[1], 10) + 6" in panel
+    for i in range(1, 13):
+        assert '"extra-sensor-%d"' % i in panel, "slot %d not listed" % i
+    # The dashboard renders the slots as two Repeater rows of six.
+    assert panel.count("model: 6") >= 2
+    # The Montech diagram keeps its fixed positions on the generic ids.
+    case = (ROOT / "CaseDiagram.qml").read_text()
+    assert "extra-temp-" not in case and "extra-fan-" not in case
+    for slot in ("extra-sensor-1", "extra-sensor-7", "extra-sensor-10"):
+        assert slot in case, "diagram lost " + slot
 
 
 def main():
