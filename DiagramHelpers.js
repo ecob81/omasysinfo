@@ -138,6 +138,16 @@ function fan(diagram, ctx, cx, cy, r, angle, bladeColor) {
 // bindings are ignored — so an unassigned channel reads null and its
 // readout stays hidden until the user selects one. Doubles as the
 // "is it assigned?" check for the draw code.
+function targetKindMismatch(host, target) {
+  if (!host) return false
+  var key = host.rawBoundKey ? host.rawBoundKey(target) : host.windowBindings[target]
+  if (!key) return false
+  var s = host.sensorByKey ? host.sensorByKey(key) : null
+  if (!s) return false
+  var want = host.targetSensorKind ? host.targetSensorKind(target) : ""
+  return !!want && s.kind !== want
+}
+
 function selSensor(host, target) {
   if (!host) return null
   var key = host.windowBindings[target]
@@ -145,6 +155,10 @@ function selSensor(host, target) {
   // Unticked in the Sensors tab: the channel reads as unassigned (readout
   // hidden, blades idle), matching the Window-tab targets.
   if (host.sensorEnabled && !host.sensorEnabled(key)) return null
+  // A temperature channel only takes a temperature sensor and a fan/pump
+  // channel only a fan sensor, so an RPM value can never render as "NN°"
+  // (or °C as "NN RPM").
+  if (targetKindMismatch(host, target)) return null
   return host.sensorByKey(key) || null
 }
 
@@ -163,6 +177,7 @@ function rangeSpin(host, target, value, defLo, defHi, minSpin, maxSpin) {
   var lo = defLo, hi = defHi
   if (host) {
     var key = host.boundKey(target)
+    if (key && targetKindMismatch(host, target)) key = ""
     var rng = key ? (host.rangeOf(key)
                      || (host.defaultRangeOf ? host.defaultRangeOf(key) : null)) : null
     if (rng && rng.max > rng.min) { lo = rng.min; hi = rng.max }
@@ -191,6 +206,7 @@ function rangeStyle(host, target, value, baseColor, fallbackColor, defLo, defHi)
               hi: defHi !== undefined ? defHi : 1 }
   if (!host) return out
   var key = host.boundKey(target)
+  if (key && targetKindMismatch(host, target)) key = ""
   if (!key) return out
   var rng = host.rangeOf(key)
     || (host.defaultRangeOf ? host.defaultRangeOf(key) : null)

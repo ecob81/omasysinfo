@@ -132,6 +132,52 @@ def test_colour_and_alarms_use_default_ranges():
             "Case diagram " + fn + " ignores default ranges"
 
 
+def test_hidden_and_kind_mismatched_sources_never_leak():
+    # Same class of bug as the GPU2 alarm: semantic channels (temperature °C,
+    # fan RPM) must only accept sensors of that kind, and hidden/disabled
+    # sensors/targets must not feed diagrams, colours, alert names or the
+    # disk/RAM alarms.
+    panel = (ROOT / "Panel.qml").read_text()
+    kind = re.search(r"function targetSensorKind\(target\) \{.*?\n  \}", panel, re.S)
+    assert kind, "targetSensorKind() missing"
+    body = kind.group(0)
+    for role in ("cpu-temp", "aq-temp-", "aq-fan-", "gpu-fan-1", "exhaust-fan"):
+        assert role in body, "targetSensorKind misses " + role
+    assert 'return "temp"' in body and 'return "fan"' in body
+
+    alerts = re.search(r"function checkAlerts\(\) \{.*?\n  \}", panel, re.S)
+    assert alerts
+    abody = alerts.group(0)
+    # Disk and RAM usage alarms follow their visible/enabled bound sensors.
+    assert 'var dtarget = "disk:" + disks[i].mount + ":used"' in abody
+    assert "if (!root.windowTargetVisible(dtarget)) continue" in abody
+    assert "var f = root.fracOf(ds)" in abody
+    assert 'if (root.windowTargetVisible("ram-used"))' in abody
+    assert "var rf = root.fracOf(rs)" in abody
+    # Fan alert naming skips hidden or wrong-kind targets.
+    tfs = re.search(r"function targetForSensor\(key\) \{.*?\n  \}", panel, re.S)
+    assert tfs and "if (!root.windowTargetVisible(tid)) continue" in tfs.group(0)
+    assert "if (s && want && s.kind !== want) continue" in tfs.group(0)
+    # Bar target colour lookup ignores hidden dashboard targets.
+    ks = re.search(r"function keyStatColor\(key\) \{.*?\n  \}", panel, re.S)
+    assert ks and "if (!root.windowTargetVisible(targets[i].id)) continue" in ks.group(0)
+
+    helpers = (ROOT / "DiagramHelpers.js").read_text()
+    assert "function targetKindMismatch(host, target)" in helpers
+    sel = re.search(r"function selSensor\(host, target\) \{.*?\n\}", helpers, re.S)
+    assert sel and "targetKindMismatch(host, target)" in sel.group(0), \
+        "Case selSensor accepts wrong-kind sensors"
+    for fn in ("rangeSpin", "rangeStyle"):
+        m = re.search(r"function " + fn + r"\(.*?\n\}", helpers, re.S)
+        assert m and "targetKindMismatch(host, target)" in m.group(0), \
+            "Case " + fn + " uses a wrong-kind sensor's range/colour"
+
+    for name in ("CaseDiagram.qml", "CaseDiagramRidge.qml"):
+        qml = (ROOT / name).read_text()
+        assert qml.count("targetKindMismatch") >= 3, \
+            name + " still renders wrong-kind sensors as °C/RPM"
+
+
 def find_qmllint():
     for cand in (shutil.which("qmllint"), "/usr/lib/qt6/bin/qmllint"):
         if cand and Path(cand).exists():

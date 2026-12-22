@@ -557,6 +557,24 @@ Panel {
     var name = root.windowNames[target]
     return name !== undefined ? name : root.defaultNameFor(target)
   }
+  // Sensors that carry a semantic unit on a target — a temperature target
+  // renders its reading as °C, a fan target as RPM — only accept sensors of
+  // that kind. Generic readout targets (usage, rates, power, clocks) accept
+  // any sensor and display the sensor's own unit. Used by the Case diagrams,
+  // alert labels and the bar's target-colour lookup to stop an RPM reading
+  // being drawn/alerted as °C (and vice versa).
+  function targetSensorKind(target) {
+    if (!target) return ""
+    if (target === "cpu-temp" || target === "gpu-temp" || target === "ram-temp"
+        || target === "vram-temp" || target === "vram-tj" || target === "wifi-temp"
+        || target === "case-temp" || target.indexOf("aq-temp-") === 0)
+      return "temp"
+    if (target === "gpu-fan-1" || target === "gpu-fan-2" || target === "exhaust-fan"
+        || target === "intake-fan" || target === "cpu-fan"
+        || target.indexOf("aq-fan-") === 0)
+      return "fan"
+    return ""
+  }
   // Values that had no description stay unlabelled until the user renames
   // them; rows that already had a label (disks, extra sensors) keep it.
   function targetLabel(target) {
@@ -1427,6 +1445,7 @@ Panel {
     var s = root.sensorByKey(key)
     var targets = root.windowTargets
     for (var i = 0; i < targets.length; i++) {
+      if (!root.windowTargetVisible(targets[i].id)) continue
       if (root.boundKey(targets[i].id) !== key) continue
       var t = targets[i].id
       if (/^disk:.*:used$/.test(t)) return root.diskStatColor(t)
@@ -1963,27 +1982,45 @@ Panel {
   // alerts can name it the way the window does (user rename) instead of the
   // sensor-key-derived label.
   function targetForSensor(key) {
+    var s = root.sensorByKey(key)
     var ts = root.windowTargets
-    for (var i = 0; i < ts.length; i++)
-      if (root.boundKey(ts[i].id) === key) return ts[i].id
+    for (var i = 0; i < ts.length; i++) {
+      var tid = ts[i].id
+      if (!root.windowTargetVisible(tid)) continue
+      if (root.boundKey(tid) !== key) continue
+      // Don't name a fan alert after a temperature slot rebound to it (e.g.
+      // aq-temp-2 -> gpu.fan2 showing up as "GPU2").
+      var want = root.targetSensorKind(tid)
+      if (s && want && s.kind !== want) continue
+      return tid
+    }
     // R8-3: Case-tab-only channels (Ridge fan rows) are not window targets —
     // check their bindings too so a stalled fan through one still gets a
     // proper name instead of the key-derived "Aquaero fanN" fallback.
     var chans = ["gpu-fan-1", "gpu-fan-2", "exhaust-fan", "intake-fan", "cpu-fan"]
-    for (var c = 0; c < chans.length; c++)
-      if (root.windowBindings[chans[c]] === key) return chans[c]
+    for (var c = 0; c < chans.length; c++) {
+      var wantChan = root.targetSensorKind(chans[c])
+      if (root.windowBindings[chans[c]] === key
+          && (!s || !wantChan || s.kind === wantChan)) return chans[c]
+    }
     return ""
   }
 
   function checkAlerts() {
     if (!root.metrics) return
     var m = root.metrics
-    // Disk: worst used_frac across all rows.
+    // Disk: worst used fraction across the disks whose used target is
+    // visible/enabled, read from its bound sensor (fracOf returns null for
+    // non-usage sensors, so a temp/fan rebound into a disk slot can't alert).
     var diskPct = 0, diskMount = ""
     var disks = m.disks || []
     for (var i = 0; i < disks.length; i++) {
-      var f = disks[i].used_frac
-      if (f === null || f === undefined) continue
+      var dtarget = "disk:" + disks[i].mount + ":used"
+      if (!root.windowTargetVisible(dtarget)) continue
+      var dkey = root.boundKey(dtarget)
+      var ds = dkey ? root.sensorByKey(dkey) : null
+      var f = root.fracOf(ds)
+      if (f === null) continue
       if (f * 100 > diskPct) { diskPct = f * 100; diskMount = disks[i].mount }
     }
     // Temperature: per-source thresholds from the Ranges tab. Each source is
@@ -2057,9 +2094,15 @@ Panel {
     }
     root.alertTempLatches = latches
     root.alertTempPctLatches = pctLatches
-    // RAM: used vs total.
+    // RAM: used vs total from the ram-used target's bound usage sensor.
+    // Hidden/disabled sources never alert; a non-usage sensor has no frac.
     var ramPct = 0
-    if (m.ram && m.ram.total_gib) ramPct = m.ram.used_gib / m.ram.total_gib * 100
+    if (root.windowTargetVisible("ram-used")) {
+      var rkey = root.boundKey("ram-used")
+      var rs = rkey ? root.sensorByKey(rkey) : null
+      var rf = root.fracOf(rs)
+      if (rf !== null) ramPct = rf * 100
+    }
 
     var diskNow = alertLevel(diskPct, root.alertDiskPct, root.alertDisk)
     if (diskNow && !root.alertDisk)

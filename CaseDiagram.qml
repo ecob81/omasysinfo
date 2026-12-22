@@ -63,7 +63,8 @@ Item {
   function aqSensor(target) {
     if (!host) return null
     var key = host.boundKey(target)
-    return key ? host.sensorByKey(key) : null
+    if (!key || DH.targetKindMismatch(host, target)) return null
+    return host.sensorByKey(key)
   }
   function aqVal(target) {
     var s = aqSensor(target)
@@ -77,11 +78,16 @@ Item {
     // the raw sampler field (it would keep showing the unticked reading).
     if (host && host.targetSensorDisabled && host.targetSensorDisabled(target))
       return null
+    // Wrong-kind binding (e.g. fan RPM on a temperature target): hide rather
+    // than fall back to a raw temperature or display RPM as °C.
+    if (host && DH.targetKindMismatch(host, target)) return null
     var v = aqVal(target)
     return v !== null && v !== undefined ? v : fallback
   }
   function tempVisible(target) {
-    return !(host && host.targetSensorDisabled && host.targetSensorDisabled(target))
+    if (host && host.targetSensorDisabled && host.targetSensorDisabled(target))
+      return false
+    return !(host && DH.targetKindMismatch(host, target))
   }
   function selSensor(target) { return DH.selSensor(host, target) }
   function selVal(target) { return DH.selVal(host, target) }

@@ -66,7 +66,7 @@ Item {
   function sensorVal(target) {
     if (!host) return null
     var key = host.boundKey(target)
-    if (!key) return null
+    if (!key || DH.targetKindMismatch(host, target)) return null
     var s = host.sensorByKey(key)
     return s && s.value !== null && s.value !== undefined ? s.value : null
   }
@@ -75,11 +75,14 @@ Item {
   function boundVal(target, fallback) {
     if (host && host.targetSensorDisabled && host.targetSensorDisabled(target))
       return null
+    if (host && DH.targetKindMismatch(host, target)) return null
     var v = sensorVal(target)
     return v !== null && v !== undefined ? v : fallback
   }
   function tempVisible(target) {
-    return !(host && host.targetSensorDisabled && host.targetSensorDisabled(target))
+    if (host && host.targetSensorDisabled && host.targetSensorDisabled(target))
+      return false
+    return !(host && DH.targetKindMismatch(host, target))
   }
   function selSensor(target) { return DH.selSensor(host, target) }
   function selVal(target) { return DH.selVal(host, target) }

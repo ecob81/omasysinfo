@@ -3356,3 +3356,36 @@ Suggested fix for next session:
 - Use the source's semantic kind/unit for threshold and notification text,
   not the bound sensor's kind blindly.
 - Re-test CPU/GPU/RAM/Aquaero temp alarms plus the default-range fallback.
+
+
+## Follow-up audit after GPU2 alarm (2026-12-22)
+
+Audited every place semantic units (temperature °C, fan RPM) or hidden
+sources could leak after the GPU2 alert fix. Found and fixed:
+- **Case diagrams rendered wrong-kind bindings with hardcoded units**:
+  `selSensor()`/`boundVal()`/`rangeStyle()` accepted any bound sensor, so a
+  fan sensor on `aq-temp-*`/`cpu-temp`/etc drew RPM as "NN°" and coloured the
+  loop/thermometer from its fan range; a temp sensor on a fan channel drew °C
+  as "NN RPM". Added `Panel.targetSensorKind(target)` (temp targets: CPU/GPU/
+  RAM/VRAM/Tj/WiFi/Case/aq-temp-*; fan targets: aq-fan-* and Case gpu-fan-1/2,
+  exhaust/intake/cpu-fan) and `DiagramHelpers.targetKindMismatch(host,target)`.
+  `DH.selSensor`, `DH.rangeSpin`, `DH.rangeStyle`, `CaseDiagram.aqSensor`/
+  `boundVal`/`tempVisible`, and `CaseDiagramRidge.sensorVal`/`boundVal`/
+  `tempVisible` all reject/hide mismatched bindings.
+- **Fan alert naming picked hidden/wrong-kind targets**: `targetForSensor()`
+  now skips hidden (`windowTargetVisible`) and kind-mismatched targets, so a
+  fan bound to `aq-temp-2` is no longer called "GPU2" in a fan alert. (Fan
+  alerts remain global across enabled fan sensors by design.)
+- **Bar target colour lookup used hidden targets**: `keyStatColor()` now skips
+  targets not visible so a fan sensor in the bar doesn't inherit a hidden
+  aq-temp slot's blue base colour.
+- **Disk/RAM usage alerts ignored hidden/disabled sources**: disk loop now
+  checks `windowTargetVisible("disk:<mount>:used")` and reads `fracOf()` from
+  its bound sensor; RAM alert checks `windowTargetVisible("ram-used")` and
+  reads `fracOf()` from its bound sensor. Disabled sensors or hidden targets
+  now clear/skip the latches instead of firing from raw sampler data, and
+  non-usage sensors have no frac so can't alert as usage.
+
+Tests: new `test_hidden_and_kind_mismatched_sources_never_leak` in
+`tests/test_static.py`; static 6/6, sampler 8/8, `omarchy plugin validate .`
+clean. Cleared qmlcache and restarted shell; log clean.

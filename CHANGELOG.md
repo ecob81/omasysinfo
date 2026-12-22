@@ -116,6 +116,16 @@ semantic versioning. The plugin is pre-release: development builds carry an
 - Temperature alarms ignore non-temperature sensors rebound to a temperature
   target and hidden window targets, so a fan RPM bound to an Aquaero temp
   slot can no longer raise a "GPU2 temperature above 2000°C"-style alert.
+- Case diagrams only draw temperature sensors on temperature channels and fan
+  sensors on fan/pump channels: a mismatched binding is hidden instead of
+  rendering RPM as °C or °C as RPM, and its range/colour no longer bleeds into
+  that diagram element.
+- Fan alert labels ignore hidden or wrong-kind targets, and the bar's target
+  colour lookup ignores hidden dashboard targets.
+- Disk and RAM usage alerts now require their visible/enabled bound usage
+  sensor, so disabling `ram.used` or a disk's `:used` sensor (or hiding its
+  target) silences the corresponding alert instead of firing from raw sampler
+  data.
 - Dashboard graphs no longer flicker on each refresh: their canvases use the
   cooperative renderer instead of immediate mode, which repainted in the
   middle of the frame.
