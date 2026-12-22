@@ -9,7 +9,13 @@ semantic versioning. The plugin is pre-release: development builds carry an
 
 ### Added
 
-- The PROCESSES section title now carries a section logo (the  tasks
+- When an alert latches (temp, temp % of range, RAM, disk, or a fan dropping
+  below its bound), the dashboard now shows a persistent banner naming the
+  cause — e.g. "Alert: RAM usage above 95% (95% now)" — for as long as the
+  alert holds, and hovering any red bar value (or the bar icon) appends the
+  same cause to its tooltip. The notify-send notification still fires on the
+  crossing, but it is transient; the banner and tooltips survive.
+- The PROCESSES section title now carries a section logo (the  tasks
   glyph) before it, matching the icon treatment of the other sections —
   in the main window and on the dedicated Processes tab alike.
 - Extra Sensors is a pool of twelve generic slots — up to six per dashboard

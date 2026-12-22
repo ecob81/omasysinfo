@@ -1960,6 +1960,16 @@ Panel {
     for (var k in l) if (l[k]) return true
     return false
   }
+  // Persistent cause list (rebuilt every sample by checkAlerts): one line per
+  // latched source, so the dashboard banner and bar tooltips can name what
+  // turned the bars red — the notify-send that first flags an alert is
+  // transient and gone by the time the user looks at the bars.
+  property var alertCauses: ({})
+  readonly property string alertSummary: {
+    var c = root.alertCauses, parts = []
+    for (var k in c) parts.push(c[k])
+    return parts.join("  ·  ")
+  }
   readonly property bool alertAny: alertDisk || alertTemp || root.alertTempPctActive || alertRam || alertFan
   readonly property real alertHysteresis: 3
   // Fan bound hysteresis is wider than the temp one: a PWM-regulated fan can
@@ -2018,6 +2028,11 @@ Panel {
   function checkAlerts() {
     if (!root.metrics) return
     var m = root.metrics
+    // Persistent cause list, rebuilt every sample: every latched source below
+    // also records a one-line cause here, so the dashboard banner and the bar
+    // tooltips can name what turned the bars red. The notify-send that first
+    // flags an alert is transient; this survives for as long as the latch holds.
+    var causes = {}
     // Disk: worst used fraction across the disks whose used target is
     // visible/enabled, read from its bound sensor (fracOf returns null for
     // non-usage sensors, so a temp/fan rebound into a disk slot can't alert).
@@ -2085,6 +2100,7 @@ Panel {
       var prev = !!root.alertTempLatches[label]
       var now = alertLevel(tv === null || tv === undefined ? -1 : tv, threshold, prev)
       latches[label] = now
+      if (now) causes["t:" + label] = dn + " temperature above " + threshold + "°C"
       if (now && !prev)
         root.sendAlert(dn + " temperature above " + threshold + "°C",
           dn + " at " + Math.round(tv) + "°C")
@@ -2100,6 +2116,9 @@ Panel {
       var pctNow = pctDup ? false
         : alertLevel(tv === null || tv === undefined ? -1 : tv, pctThreshold, pctPrev)
       pctLatches[label] = pctNow
+      if (pctNow)
+        causes["tp:" + label] = dn + " temperature above "
+          + root.alertTempPct + "% of range"
       if (pctNow && !pctPrev)
         root.sendAlert(dn + " temperature above " + root.alertTempPct + "% of range",
           dn + " at " + Math.round(tv) + "°C (limit " + Math.round(pctThreshold) + "°C)")
@@ -2117,12 +2136,16 @@ Panel {
     }
 
     var diskNow = alertLevel(diskPct, root.alertDiskPct, root.alertDisk)
+    if (diskNow) causes["disk"] = diskMount + " usage above " + root.alertDiskPct + "%"
     if (diskNow && !root.alertDisk)
       root.sendAlert("Disk usage above " + root.alertDiskPct + "%",
         diskMount + " at " + Math.round(diskPct) + "%")
     root.alertDisk = diskNow
 
     var ramNow = alertLevel(ramPct, root.alertRamPct, root.alertRam)
+    if (ramNow)
+      causes["ram"] = "RAM usage above " + root.alertRamPct + "% ("
+        + Math.round(ramPct) + "% now)"
     if (ramNow && !root.alertRam)
       root.sendAlert("RAM usage above " + root.alertRamPct + "%",
         Math.round(ramPct) + "% of " + (m.ram ? m.ram.total_gib : "?") + " GiB used")
@@ -2147,16 +2170,20 @@ Panel {
       var fprev = !!root.alertFanLatches[fk]
       var fnow = alertLevelLow(fv, root.alertFanRpm, fprev)
       fanLatches[fk] = fnow
-      if (fnow && !fprev) {
+      if (fnow) {
         var ft = root.targetForSensor(fk)
         var fbody = ft ? root.targetName(ft) : root.fanLabel(fk)
         if (fbody) fbody = fbody.charAt(0).toUpperCase() + fbody.slice(1)
-        root.sendAlert("Fan below " + root.alertFanRpm + " RPM",
-          fbody + " at " + Math.round(fv) + " RPM")
+        causes["f:" + fk] = (fbody ? fbody + " " : "Fan ")
+          + "below " + root.alertFanRpm + " RPM"
+        if (!fprev)
+          root.sendAlert("Fan below " + root.alertFanRpm + " RPM",
+            fbody + " at " + Math.round(fv) + " RPM")
       }
     }
     root.alertFanLatches = fanLatches
     root.fanSpun = spun
+    root.alertCauses = causes
   }
 
   // R2-12: alerts queue instead of overwriting — two sources crossing
@@ -2823,6 +2850,8 @@ Panel {
       // nf-md-memory (U+F035B), a CPU chip
       text: "󰍛"
       tooltipText: "Omasysinfo — system monitor"
+        + (root.alertAny && root.alertSummary !== ""
+           ? "\nAlert: " + root.alertSummary : "")
       active: root.alertAny
       onPressed: function(b) {
         if (b === Qt.RightButton) root.samplerRequestTick()
@@ -2858,7 +2887,8 @@ Panel {
           : ""
         tooltipText: root.sensorName(modelData) + (root.metrics
           ? ": " + root.sensorText(modelData)
-          : "")
+          : "") + (root.alertAny && root.alertSummary !== ""
+          ? "\nAlert: " + root.alertSummary : "")
         onPressed: function(b) {
           if (b === Qt.RightButton) root.samplerRequestTick()
           else {
@@ -3228,6 +3258,20 @@ Panel {
             font.pixelSize: Style.font.body
             // R7-3: long exception messages wrap instead of clipping on
             // narrow panels.
+            wrapMode: Text.WordWrap
+          }
+
+          // Persistent alert cause: stays while the latched alert holds, so
+          // the red bars always name their cause (the notify-send that first
+          // flagged the alert is transient).
+          Text {
+            id: alertBanner
+            width: parent.width
+            visible: root.alertAny && root.alertSummary !== ""
+            text: "Alert: " + root.alertSummary
+            color: Commons.Color.urgent
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.body
             wrapMode: Text.WordWrap
           }
 
