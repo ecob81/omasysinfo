@@ -81,6 +81,9 @@ README; consider an Omarchy marketplace listing.
 ### A8. 🔶 UX polish candidates (each is a feature — ask before doing)
 "Reset all settings" button; alert thresholds for WiFi/disk rates;
 process-list pause-on-hover; Icon-mode tooltip summary.
+**Requested 2026-12-22:** a logo for the process section when it's shown
+in the main window (dashboard) — currently it renders as a plain titled
+table like the other sections.
 
 ---
 
