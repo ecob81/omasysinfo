@@ -169,6 +169,18 @@ semantic versioning. The plugin is pre-release: development builds carry an
   kernel threads never carry GPU values. Previously a pid reused by a kernel
   thread inherited a dead process's VRAM (an iwlwifi IRQ thread showed
   ~22.5 GB taken from a former llama-server).
+- king95 case diagram: the coolant/temperature slots (Extra Sensors 1–3) and
+  the fan/pump channels (Extra Sensors 7–10) now reject wrong-kind bindings,
+  so an RPM sensor bound to a temperature channel no longer renders as °C —
+  the readout is hidden instead. The remaining Extra Sensors slots stay
+  generic and accept any sensor kind.
+- The alert banner renders its cause text as plain text, so a sensor renamed
+  to something like `<b>x</b>` shows literally instead of vanishing into
+  markup.
+- Dashboard sections whose every sensor target is set to "no sensor" now
+  collapse completely (header and empty frames removed), matching what
+  unticking all their sensors already did; disk cards follow the same rule
+  (a live disk-temperature readout still keeps its card alive).
 
 ### Security
 

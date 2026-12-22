@@ -9,16 +9,19 @@ Status at review time: `python3 -m py_compile bin/omasysinfo` OK,
 `block-scope-var-declaration` warnings). A live run of `bin/omasysinfo` on this
 machine took ~2.5–3.1 s and printed a ROCm-SMI deprecation warning to stderr.
 
-**Nine rounds are recorded here.** Rounds 1–3 (original + post-fix reviews),
+**Ten rounds are recorded here.** Rounds 1–3 (original + post-fix reviews),
 Round 4 (post-ProcTable split + efficiency), Rounds 5–7 (hidden sampling,
 alarms, --loop sampler, and their re-reviews), Round 8 (naming rework +
-Ridge diagram) — all fixed and committed (`f4938f1`). **Round 9**
-(`R9-*`, 2026-12-21 night) re-reviews the R8 fixes: **all ten verified
-present and correct**, including the option cache, the "— hidden —" blank
-option wiring, `caseChannelNames` toast naming, the suffixed duplicate-chip
-labels (no key-format migration issue), the `setName` cache refreshes, and
-the dead-code/comment cleanups. Three minor leftovers below; R9-1 is the
-only one with real user impact.
+Ridge diagram), Round 9 (R8 fix review) — all fixed and committed
+(`f4938f1`). **Round 10** (`R10-*`, 2026-12-22) reviews everything since
+`f4938f1`: the `DiagramHelpers.js` extraction (with the H-shadowing
+regression fixed), keep-both-diagrams-instantiated, generic Extra Sensors
+slots, the alert banner/tooltips rework, the sampler fan% rework, and the
+new static test suite. **Verdict: no S1/S2 defects.** The extraction is
+clean (no shadowing, all 14 helpers used and signature-checked), the alert
+guards hold end-to-end (the GPU2 fix chain is pinned by tests), and both
+new test suites are sound. The items below are the polish list; R10-1 is
+the only one with user-visible impact.
 
 **How to work this round:** R8-1 and R8-2 first (both touch the Case-tab
 dropdown rows — do them together, backup + visual pass). Then R8-3, R8-4,
@@ -2315,28 +2318,199 @@ comparison in the loop. Do not change it now.
 
 ---
 
+# Round 10 — review of the helper extraction, generic Extra Sensors, and the alert rework (2026-12-22)
+
+Snapshot: commit `b2dc069`, `Panel.qml` 5,424 lines, `CaseDiagram.qml` 652,
+`CaseDiagramRidge.qml` 435, `DiagramHelpers.js` 230, `ProcTable.qml` 930,
+`bin/omasysinfo` 2,290, plus new `tests/test_static.py`. `py_compile` OK,
+sampler tests 8/8, static tests 7/7 (<1 s), `qmllint` 0 errors on all seven
+QML files, deployed md5s match, live shell log clean.
+
+**Verified sound (do not re-litigate):** the `DiagramHelpers.js` extraction
+(no local `DH` shadowing anywhere — checked both files; all 14 helpers used,
+signatures match every wrapper; no `Qt.*` in the JS, `parseColor()` shape
+matches `hexColor`/`blendColor`/`fadeColor`; no divergence between the two
+diagram files — remaining per-file bodies are genuinely layout-specific);
+keep-both-diagrams-instantiated (both `fanSpin` timers require
+`opened && mainTab === 2 && diagram.visible`, so the hidden diagram's timer
+stops; neither diagram writes any `host.*` property; height stable via
+`Math.max`); the fan-speed quartering applied identically in both files;
+generic Extra Sensors mapping (king95's old `aq-temp-1/2/3` →
+`extra-sensor-1/2/3`, `aq-fan-1..4` → `extra-sensor-7..10` via the
+migration remap; Aquaero machines resolve to the same hwmon keys as the old
+hardcoded defaults; the alert loop guards all 12 slots for kind);
+`setBinding("")` → `unboundTargets` blocks defaults from sneaking back and
+the "no sensor" option now covers all Case rows except cpu/gpu-temp (the
+R9-1 rule); the alert rework (banner naming the cause, bar tooltips, hidden/
+wrong-kind guards in temp alerts, `targetSensorKind` +
+`DiagramHelpers.targetKindMismatch` across `selSensor`/`rangeSpin`/
+`rangeStyle`, `targetForSensor`/`keyStatColor`/disk & RAM alert loops
+skipping hidden or non-usage sources) — all present and pinned by
+`test_hidden_and_kind_mismatched_sources_never_leak`; sampler cache-clear
+list still correct with the new code (`_RANGES_CACHE` intentionally
+survives ticks with self-validation); manifest 35→37 keys consistent both
+ways (enforced by `test_manifest_schema_matches_qml`).
+
+## R10-1 ✅ (S3) — king95 "coolant" readouts render any bound kind as °C (vacuous kind guard)
+
+> ✅ **DONE 2026-12-22** — `targetSensorKind()` now returns a fixed `"temp"` for
+> `extra-sensor-1/2/3` (the king95 coolant/thermometer sites) and a fixed
+> `"fan"` for `extra-sensor-7/8/9/10` (its fan/pump channels), so the existing
+> `targetKindMismatch` guard rejects wrong-kind bindings there instead of
+> drawing an RPM reading through the °C path. Slots 4/5/6/11/12 stay generic
+> (kind of the bound sensor) per the user's "just extra sensor slots" rule;
+> the Ridge diagram uses no extra-sensor slots and is unaffected.
+
+- **Where:** `CaseDiagram.qml:110–120` (`extraSensor`/`boundVal`) +
+  `Panel.qml:571–580` (`targetSensorKind`).
+- **What:** For `extra-sensor-*` targets, `targetSensorKind()` returns the
+  *bound sensor's own kind*, so `targetKindMismatch()` compares `s.kind`
+  against a `want` derived from the same `s` — always equal, never rejects.
+  Binding a fan/usage/power sensor to the "CPU rad coolant" dropdown (which
+  offers all enabled sensors) draws its value through `fmtT` ("45°") on a
+  thermometer and colours the coolant loop against a 20–40 °C default.
+  The Ridge equivalents (cpu/gpu/ram/vram/case-temp) are properly
+  kind-coded; only the three king95 generic temp slots are exposed.
+  Cosmetic wrong-unit readout, user-induced.
+- **Fix:** Give `targetSensorKind("extra-sensor-N")` a fixed kind for slots
+  1–4 (temp) and 7–12 (fan) when the slot's target is one of the coolant/
+  thermometer sites — the slots have known display semantics in the king95
+  diagram (temps as °C, fans as RPM). Then the existing
+  `targetKindMismatch` guard starts rejecting mismatches there. Leave
+  slots 5/6/12 (unbound generics) as pass-through.
+- **Verify:** Bind a fan sensor to "CPU rad coolant" → the row shows no
+  wrong-unit readout (element hidden or shown with correct unit).
+
+## R10-2 ✅ (S4) — Alert banner and bar tooltips don't escape rich-text
+
+> ✅ **DONE 2026-12-22** — the alert banner Text now sets
+> `textFormat: Text.PlainText`, so renames containing `<…>` render literally.
+> The two tooltip strings need no change: they feed `tooltipText` on
+> Omarchy's `Button`/`BarIconButton`, whose ToolTip contentItem already
+> renders `Text.PlainText` (checked `/usr/share/omarchy/shell/Ui/Button.qml`
+> l.158–159) — the review's "if their host control renders rich text"
+> conditional is not met.
+
+- **Where:** `Panel.qml:3271` (`text: "Alert: " + root.alertSummary`, no
+  `textFormat`, no `escXml()`); tooltip concatenations at l.2853 and l.2890.
+- **What:** Cause strings embed user renames and sensor names; a rename
+  containing `<…>` renders as markup in the banner (AutoText). The wifi
+  rows already use `escXml()` — the banner doesn't.
+- **Fix:** Set `textFormat: Text.PlainText` on the banner (simplest — no
+  markup needed) or wrap `alertSummary` in `escXml()`. Same for the two
+  tooltip strings if their host control renders rich text.
+- **Verify:** Rename a sensor to `<b>x</b>` → banner shows the literal
+  text.
+
+## R10-3 ✅ (S3, resolved: collapse) — a section whose targets are all "no sensor" keeps an empty header
+
+> ✅ **DONE 2026-12-22** — user decision: an all-"no-sensor" section collapses
+> (header + frames gone), like a fully unticked one. Implemented via a new
+> `sectionTargetLive(id)` (= `windowTargetEnabled(id) && boundKey(id) !== ""`):
+> `sectionHasVisibleTarget` and `diskCardVisible` now count only targets that
+> resolve to a live sensor, so explicitly unbound targets (and text/info
+> targets that never bind one) no longer keep a section alive. The review's
+> literal "treat `k === ""` as not visible in `windowTargetVisible`" would
+> also have hidden every info row (kernel/uptime/models/ESSID) — the
+> discriminator is the stricter `boundKey` check instead. The System row needs
+> no change: its targets are info-only and have no "no sensor" picker, so it
+> already collapses via its section/target toggles.
+
+- **Where:** `rawBoundKey()` returns `""` for `unboundTargets` and
+  `windowTargetVisible()` treats `k === ""` as visible.
+- **What:** Unticking a sensor removes its section header; setting every
+  target in a section to "no sensor" leaves the header (and empty graph
+  frames) in place. Asymmetric, deliberate-looking, but odd.
+- **Decision for the user:** should an all-"no sensor" section collapse
+  (like hidden sensors) or keep its frame? If collapse:
+  `sectionHasVisibleTarget` should treat `k === ""` as not visible — one
+  condition change; then verify each section header appears/disappears as
+  targets are unbound/rebound.
+
+## R10-4 (S3) — `gpu.fan` disappears for a tick when NVML partially fails
+
+- **Where:** `bin/omasysinfo` `build_sensors()`: `fan_rpms = [None, 1500]`
+  emits only `gpu.fan2` that tick.
+- **What:** A binding/range/graph on `gpu.fan` blinks off for one tick and
+  self-heals. Rare (NVML partial failure).
+- **Fix (optional):** fall back to the last known good `fan.speed` or emit
+  `gpu.fan` with the next available fan's value; or leave (self-healing).
+
+## R10-5 (S4) — Fan % can exceed 100
+
+- **Where:** `bin/omasysinfo` `hwmon_sensors()` fan text:
+  `raw*100/rmax` with `rmax` = saved max or fixed 2000; a 3000 RPM header
+  reads "(150%)".
+- **Fix (optional):** clamp the displayed percent to ≤100, or accept as
+  "above configured max is possible" and document it.
+
+## R10-6 (S4) — `saved_sensor_ranges()` mtime cache edges
+
+- **Where:** `bin/omasysinfo` l.~1392.
+- **What:** (a) a same-second settings rewrite can serve one stale tick of
+  ranges; (b) the file-deleted branch returns `{}` without clearing the
+  cached mtime, so a recreate with an identical mtime stays stale.
+  Edge-of-edge; the mtime validation is otherwise the right call for
+  `--loop`.
+- **Fix (optional):** store `(mtime_ns, size)` instead of mtime, and clear
+  the cached mtime in the deleted branch.
+
+## R10-7 ✅ (S4) — `DiagramHelpers.js` is not linted and lacks a trailing newline
+
+> ✅ **DONE 2026-12-22** — appended the trailing newline; `tests/test_static.py`
+> now lints `JS_FILES` (the repo's single `.js` file) alongside `QML_FILES`
+> in `test_qmllint_no_syntax_errors`. qmllint gives JS limited checks (no QML
+> type resolution) but catches syntax errors — noted in the test comment.
+
+- **Where:** `tests/test_static.py` passes only `*.qml` to qmllint;
+  `DiagramHelpers.js` has no final newline.
+- **Fix:** add the .js file to the static test's qmllint invocation (and
+  note that QuickShell-adjacent JS gets limited checks), add the newline.
+  This is the closest guard to the R9-era H-shadowing class short of a
+  headless QML smoke-load (which would be the only real catch for that
+  class — consider as a future test).
+
+## R10-8 (S4, no action) — Weak tripwire tests noted
+
+- `test_ranges_use_fixed_defaults_not_sampler_max` greps `\bs\.max\b` (a
+  rename defeats it); `panel.count("model: 6") >= 2` can false-pass;
+  per-function regexes are formatting-coupled. Acceptable as tripwires —
+  don't strengthen unless they start firing spuriously.
+
+---
+
 ## Quick verification checklist for the fixing session
 
-1. `python3 -m py_compile bin/omasysinfo` and `python3 tests/test_sampler.py` (3/3
-   after the export/import tests were removed; don't expect 6/6).
+1. `python3 -m py_compile bin/omasysinfo`, `python3 tests/test_sampler.py`
+   (**8/8**) and `python3 tests/test_static.py` (**7/7**, includes the
+   qmllint gate and the manifest-schema ↔ QML consistency check).
 2. Tests: the old "items 2, 27, 28, 29" line referred to Round-1 findings
    (`bin/omasysinfo` `ai()` KeyError, wifi peak reset, disks statvfs race,
-   misc backend hardening). All four are FIXED (Round 1 ✅; the crash
-   hardening batch is in HANDOFF "CODE-REVIEW #2 / #28 / #29a"). Writing
-   mock-based tests for them was already decided against — see HANDOFF
-   "Round 5", checklist item 2: the test harness is black-box CLI invocation
-   and a loop-mode test would be flaky against live Aquaero I2C; R5-3/R5-4
-   were verified via scratch-copy simulations instead. **Treat this item as
-   SKIPPED BY DECISION — do not write these tests, do not re-open the
-   question.** If you want test work, the useful additions are a manifest
-   schema-consistency check (every `setting("key")` read exists in
-   `barWidget.schema`, and vice versa) and a sampler-output JSON contract
-   test (required keys/types) — both cheap and CI-friendly.
+   misc backend hardening). All four are FIXED (Round 1 ✅) and mock-based
+   tests for them were declined by decision (black-box CLI harness; loop
+   tests would be flaky against live Aquaero I2C). **SKIPPED BY DECISION —
+   do not write these tests, do not re-open the question.** The previously
+   suggested schema-consistency and qmllint-gate tests now EXIST in
+   `tests/test_static.py` — do not duplicate them.
 3. Run `qmllint` on changed QML files; confirm no new errors beyond the existing
    `block-scope-var-declaration` warnings.
-4. Deploy changed files to `~/.config/omarchy/plugins/omasysinfo/`, verify md5s,
+4. Deploy changed files (including `DiagramHelpers.js` when touched) to
+   `~/.config/omarchy/plugins/omasysinfo/`, verify md5s,
    `rm -rf ~/.cache/quickshell/qmlcache && omarchy-restart-shell`, check the
    newest quickshell log for errors.
+   NOTE (2026-12-21 incident): run this only at a moment the user accepts a
+   desktop restart — the restart tears down and redraws the whole shell.
+5. Manual exercises (Round 10):
+   a. R10-1: bind a fan sensor to the king95 "CPU rad coolant" row → the
+      diagram must not render the value as °C on a thermometer.
+   b. R10-2: rename a sensor to `<b>x</b>` → the alert banner shows the
+      literal text, no markup.
+   c. R10-3 (after the user picks a behaviour): set every target of a
+      section to "no sensor" → header collapses or stays, matching the
+      decision.
+   The old outstanding R5 checks (single toast at 100%, fan clamp 60000,
+   hiddenSampleRate persistence, alarm-naming toasts) are ✅ user-verified
+   as of the Round 9 outcome — no longer outstanding.
 5. Manual exercises — do them in this order, they take a few minutes:
    a. **R9-1/R9-2 first** (the two fixes in this round): pick then "— hidden —"
       on the ridge vram-temp row and a king95 aq row; disable a sensor in the

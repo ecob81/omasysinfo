@@ -570,8 +570,17 @@ Panel {
   // being drawn/alerted as °C (and vice versa).
   function targetSensorKind(target) {
     if (!target) return ""
-    // Generic Extra Sensors slots take the kind of whatever sensor is bound
-    // to them (temp, fan, usage, …); an unbound slot has no kind.
+    // Extra Sensors slots 1-3 are the Case diagram's temperature channels and
+    // 7-10 its fan/pump channels, so they only accept sensors of that kind —
+    // an RPM reading can never render as °C on a thermometer there (R10-1).
+    // The remaining slots stay generic and take the kind of whatever sensor
+    // is bound to them; an unbound slot has no kind.
+    if (target === "extra-sensor-1" || target === "extra-sensor-2"
+        || target === "extra-sensor-3")
+      return "temp"
+    if (target === "extra-sensor-7" || target === "extra-sensor-8"
+        || target === "extra-sensor-9" || target === "extra-sensor-10")
+      return "fan"
     if (target.indexOf("extra-sensor-") === 0) {
       var es = root.sensorByKey(root.boundKey(target))
       return es ? es.kind : ""
@@ -986,14 +995,19 @@ Panel {
     var k = root.rawBoundKey(id)
     return k === "" || root.sensorEnabled(k)
   }
-  // A dashboard section is shown only when its Window-tab switch is on and at
-  // least one of its targets is visible, so unticking every sensor in a
-  // section (or hiding all its rows) removes the header too instead of
-  // leaving an empty block behind.
+  // R10-3: a target only keeps its section alive when it resolves to a live
+  // sensor — one explicitly set to "no sensor" (or a text/info target that
+  // never binds one) does not. A dashboard section is shown when its Window-
+  // tab switch is on and at least one of its sensor targets is live, so
+  // unticking or unbinding every sensor in a section removes the header too
+  // instead of leaving an empty block behind.
+  function sectionTargetLive(id) {
+    return root.windowTargetEnabled(id) && root.boundKey(id) !== ""
+  }
   function sectionHasVisibleTarget(name) {
     var ts = root.windowTargets
     for (var i = 0; i < ts.length; i++)
-      if (ts[i].section === name && root.windowTargetVisible(ts[i].id)) return true
+      if (ts[i].section === name && root.sectionTargetLive(ts[i].id)) return true
     return false
   }
   function cpuSectionVisible() {
@@ -1862,9 +1876,11 @@ Panel {
   }
   function diskCardVisible(mount) {
     var base = "disk:" + mount
-    return root.windowTargetVisible(base + ":used")
-        || root.windowTargetVisible(base + ":read")
-        || root.windowTargetVisible(base + ":write")
+    // R10-3: unbinding every disk target ("no sensor") empties the card the
+    // same way unticking does — a live temp readout still keeps it alive.
+    return root.sectionTargetLive(base + ":used")
+        || root.sectionTargetLive(base + ":read")
+        || root.sectionTargetLive(base + ":write")
         || root.diskTempVisible(mount)
   }
   function anyDiskCardVisible() {
@@ -3269,6 +3285,9 @@ Panel {
             width: parent.width
             visible: root.alertAny && root.alertSummary !== ""
             text: "Alert: " + root.alertSummary
+            // Sensor renames are user text: render them literally, never as
+            // markup (R10-2 — a rename like "<b>x</b>" must not vanish).
+            textFormat: Text.PlainText
             color: Commons.Color.urgent
             font.family: root.bar.fontFamily
             font.pixelSize: Style.font.body

@@ -29,6 +29,10 @@ legacy_reads = {"barSensor"}  # read in QML, intentionally not in the schema
 # Deployed plugin QML: everything in the repo tree except scratch/legacy dirs.
 QML_FILES = sorted(p for p in ROOT.rglob("*.qml")
                    if not SKIP_DIRS & set(p.relative_to(ROOT).parts))
+# R10-7: plugin JS gets the same qmllint gate (limited checks — no QML type
+# resolution — but enough to catch syntax errors in the shared diagram code).
+JS_FILES = sorted(p for p in ROOT.rglob("*.js")
+                  if not SKIP_DIRS & set(p.relative_to(ROOT).parts))
 
 
 def test_manifest_schema_matches_qml():
@@ -191,7 +195,8 @@ def test_qmllint_no_syntax_errors():
         print("  (skipped: qmllint not installed)")
         return
     assert QML_FILES, "no QML files found"
-    r = subprocess.run([qmllint] + [str(p) for p in QML_FILES],
+    lint_files = QML_FILES + JS_FILES
+    r = subprocess.run([qmllint] + [str(p) for p in lint_files],
                        capture_output=True, text=True, timeout=300)
     syntax = [ln for ln in (r.stdout + r.stderr).splitlines()
               if "[syntax]" in ln]
