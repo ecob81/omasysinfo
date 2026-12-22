@@ -88,6 +88,9 @@ NOT DONE (next): group the 16 per-core graphs under one shared "CPU cores
 - Remote: `https://github.com/ecob81/omasysinfo.git` (origin)
 - Deployed copy: `~/.config/omarchy/plugins/omasysinfo/` (Panel.qml + manifest.json)
 - STALE, do not use: `/home/ecob/Projects/omasysinfo-backup`, `/home/ecob/Work/omasysinfo`
+- Backups (B7, 2026-12-22): all pre-task backups + the old deployed snapshot now
+  live in `/home/ecob/omasysinfo-backups/`; `omasysinfo-backup-*` paths in the
+  session logs below refer to their pre-move locations.
 - Shell source: `/usr/share/omarchy/shell/` (root-owned; `Ui/*.qml` components)
 
 ## Deploy procedure (fixed)

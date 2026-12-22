@@ -54,7 +54,7 @@ this if Panel/SettingsPopup churn continues; otherwise skip.
   `sensor()` pattern. Note: new sensors are a feature — confirm first.
 
 ### A5. ✅ Tests & CI
-Existing: `tests/test_sampler.py` (3/3, black-box CLI). Worth adding:
+Existing: `tests/test_sampler.py` (3/3, black-box CLI). Added:
 - Manifest schema-consistency check: every `setting("key")` read in QML
   exists in `manifest.json` `barWidget.schema`, and vice versa (only
   legacy `barSensor` excluded).
@@ -67,6 +67,8 @@ see HANDOFF Round 5.
 directions + qmllint gate; qmllint reports everything — even syntax
 errors — as warnings with exit 0, so the gate counts `[syntax]` lines),
 `test_sample_types` in test_sampler.py (4/4), ci.yml runs both files.
+**Extended 2026-12-22:** the qmllint gate also covers `DiagramHelpers.js`
+(R10-7 — `JS_FILES` list in `test_static.py`).
 
 ### A6. ⬜ README portability section
 Document the machine assumptions: AMD-first defaults (k10temp/amdgpu),
@@ -78,9 +80,11 @@ helper, and how the plugin degrades without each (nulls → dashes).
 GitHub release + tagged zip (A1); screenshots/GIF of the dashboard in the
 README; consider an Omarchy marketplace listing.
 
-### A8. 🔶 UX polish candidates (each is a feature — ask before doing)
-"Reset all settings" button; alert thresholds for WiFi/disk rates;
-process-list pause-on-hover; Icon-mode tooltip summary.
+### A8. 🔶 UX polish — Icon-mode tooltip summary (the rest dropped)
+User decision 2026-12-22: dropped "reset all settings" button, WiFi/disk-rate
+alert thresholds, and process-list pause-on-hover. Kept: hovering the bar
+icon in Icon mode should summarise the active bar sensors (name: value per
+line, matching the Value-mode segment readouts). Scheduled after B7.
 **Done 2026-12-22:** process-section logo — the PROCESSES title now carries
 the same section-icon treatment as the other sections ( tasks glyph,
 before the title). The shared ProcTable title row covers both the main
@@ -119,12 +123,17 @@ identical splits. Delete the bitmask path, keep greedy for all n.
 **Needs user OK:** column balance may differ by one group.
 **Verify:** visually check the Sensors/Window/Bar tabs' two-column layout.
 
-### B4. ⬜ Extract the duplicated diagram helper layer (R8-9 carry-over)
-~90 lines duplicated verbatim between CaseDiagram.qml and
-CaseDiagramRidge.qml (`sensorVal`/`boundVal`/`selSensor`/`selVal`/
-`dieColor`/`rangeStyle`/`rangeSpin` + palette). Extract into one shared
-file both consume. Own task; touches every CASE colour/rate path — backup
-+ pixel-diff the CASE tab (both layouts) after.
+### B4. ✅ Extract the duplicated diagram helper layer (R8-9 carry-over)
+**Done 2026-12-22:** the shared helpers live in `DiagramHelpers.js`
+(extracted Round 9, consumed by both diagrams); Round 10 verified no `DH`
+shadowing, added the file to the qmllint gate + trailing newline (R10-7),
+and the kind-mismatch path now flows through the shared helpers with
+kind-pinned king95 slots (R10-1).
+- ~90 lines duplicated verbatim between CaseDiagram.qml and
+  CaseDiagramRidge.qml (`sensorVal`/`boundVal`/`selSensor`/`selVal`/
+  `dieColor`/`rangeStyle`/`rangeSpin` + palette). Extract into one shared
+  file both consume. Own task; touches every CASE colour/rate path — backup
+  + pixel-diff the CASE tab (both layouts) after.
 **Verify:** CASE tab renders pixel-identical in king95 and ridge before/
 after; Ranges-tab range/colour changes still update both live.
 
@@ -144,7 +153,13 @@ R4-O5 later). Own task; touches every graph at once — do one graph type
 first (e.g. two-way disk graphs), then convert the rest in batches with
 visual diffs.
 
-### B7. ⬜ Repo tidy-up
+### B7. ✅ Repo tidy-up
+**Done 2026-12-22:** all backups consolidated into `/home/ecob/omasysinfo-backups/`
+(the four `omasysinfo-backup-2026-12-21*` dirs, the pre-helpers tar.gz, and the
+`old/` snapshot moved out of the deployed plugin dir as
+`deployed-old-snapshot-20261222/`). Nothing deleted; the repo and deploy paths
+no longer carry backup copies. Session-log references to the old backup paths
+in HANDOFF.md refer to their pre-move locations.
 `old/` inside the deployed plugin dir; stale backups in the project tree
 (`omasysinfo-backup-*` dirs). Move backups out of the repo/deploy paths
 (git history is the archive). Never delete without the user's OK.
@@ -153,8 +168,8 @@ visual diffs.
 
 ## Priority order suggestion
 1. A1 release step (finish what's shipped).
-2. B1 + B2 (quick, zero risk).
-3. A2 theme adaptivity (biggest visible win).
-4. B4 diagram helper extraction (removes the standing divergence risk).
-5. B3 (with user OK), then B5, B6 as separate sessions.
-6. A5/A6/A7 docs & CI whenever convenient; A4/A8 only on request.
+2. A2 theme adaptivity (biggest visible win).
+3. B3 (with user OK), then B5, B6 as separate sessions.
+4. A6/A7 docs & publishing whenever convenient; A4 only on request.
+Done so far: B1, B2 (2026-12-21); A5, B4, B7 and the A8 trim (2026-12-22);
+the A8 Icon-mode tooltip summary is next after B7.
