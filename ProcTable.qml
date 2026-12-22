@@ -21,10 +21,12 @@ Rectangle {
   // list scrolls inside itself and the header row stays put —
   // same behaviour as the procsInMain box. The page itself has
   // nothing left to scroll, so the header can't drift off-screen.
+  // The header/tab bar live above the flickable (in topSection), so
+  // only a visible error row is subtracted here — the card window
+  // itself is sized to the available space (tabBaseHeight).
   readonly property bool tabMode: host.mainTab === 1 && !host.procsInMain
   implicitHeight: tabMode
-    ? Math.max(0, host.cardFlicker.height - host.cardHeaderRow.implicitHeight
-        - host.cardTabBar.implicitHeight - Style.space(14) * 3
+    ? Math.max(0, host.cardFlicker.height
         - (host.errorText !== "" || (host.metrics === null && host.opened)
            ? host.cardErrorMeasure.implicitHeight + Style.space(14) : 0))
     : procSecCol.implicitHeight + Style.space(12)
@@ -51,7 +53,7 @@ Rectangle {
       textFormat: Text.PlainText
       anchors.verticalCenter: parent.verticalCenter
       text: "PROCESSES"
-      color: host.palAqTitle
+      color: host.palExtraTitle
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.subtitle
       font.bold: true
@@ -122,7 +124,7 @@ Rectangle {
       textFormat: Text.PlainText
       text: "PID" + (host.procSortKey === "pid"
             ? (host.procSortDesc ? " ▾" : " ▴") : "")
-      color: host.palAqTemp
+      color: host.palTemp
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
       font.bold: true
@@ -137,7 +139,7 @@ Rectangle {
       textFormat: Text.PlainText
       text: "Program" + (host.procSortKey === "name"
             ? (host.procSortDesc ? " ▾" : " ▴") : "")
-      color: host.palAqTemp
+      color: host.palTemp
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
       font.bold: true
@@ -152,7 +154,7 @@ Rectangle {
       textFormat: Text.PlainText
       text: "Command" + (host.procSortKey === "command"
             ? (host.procSortDesc ? " ▾" : " ▴") : "")
-      color: host.palAqTemp
+      color: host.palTemp
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
       font.bold: true
@@ -167,7 +169,7 @@ Rectangle {
       textFormat: Text.PlainText
       text: "User" + (host.procSortKey === "user"
             ? (host.procSortDesc ? " ▾" : " ▴") : "")
-      color: host.palAqTemp
+      color: host.palTemp
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
       font.bold: true
@@ -182,7 +184,7 @@ Rectangle {
       textFormat: Text.PlainText
       text: "CPU" + (host.procSortKey === "cpu_pct"
             ? (host.procSortDesc ? " ▾" : " ▴") : "")
-      color: host.palAqTemp
+      color: host.palTemp
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
       font.bold: true
@@ -198,7 +200,7 @@ Rectangle {
       textFormat: Text.PlainText
       text: "Mem" + (host.procSortKey === "mem_mib"
             ? (host.procSortDesc ? " ▾" : " ▴") : "")
-      color: host.palAqTemp
+      color: host.palTemp
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
       font.bold: true
@@ -214,7 +216,7 @@ Rectangle {
       textFormat: Text.PlainText
       text: "GPU" + (host.procSortKey === "gpu_pct"
             ? (host.procSortDesc ? " ▾" : " ▴") : "")
-      color: host.palAqTemp
+      color: host.palTemp
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
       font.bold: true
@@ -230,7 +232,7 @@ Rectangle {
       textFormat: Text.PlainText
       text: "VRAM" + (host.procSortKey === "vram_mib"
             ? (host.procSortDesc ? " ▾" : " ▴") : "")
-      color: host.palAqTemp
+      color: host.palTemp
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
       font.bold: true
@@ -246,7 +248,7 @@ Rectangle {
       textFormat: Text.PlainText
       text: "I/O" + (host.procSortKey === "io_bps"
             ? (host.procSortDesc ? " ▾" : " ▴") : "")
-      color: host.palAqTemp
+      color: host.palTemp
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
       font.bold: true

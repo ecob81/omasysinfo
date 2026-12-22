@@ -234,7 +234,7 @@
         "type": "int",
         "label": "Temp alarm (% of range)",
         "defaultValue": 80,
-        "description": "Notify when a main temperature source (CPU/GPU/RAM/Aquaero) rises above this percentage of its Ranges-tab max — an early warning below the 100% alert; 0 disables. Edit via the Ranges tab."
+        "description": "Notify when a main temperature source (CPU/GPU/RAM/Extra Sensors) rises above this percentage of its Ranges-tab max — an early warning below the 100% alert; 0 disables. Edit via the Ranges tab."
       },
       {
         "key": "alertFanRpm",

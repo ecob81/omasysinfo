@@ -141,7 +141,7 @@ def test_hidden_and_kind_mismatched_sources_never_leak():
     kind = re.search(r"function targetSensorKind\(target\) \{.*?\n  \}", panel, re.S)
     assert kind, "targetSensorKind() missing"
     body = kind.group(0)
-    for role in ("cpu-temp", "aq-temp-", "aq-fan-", "gpu-fan-1", "exhaust-fan"):
+    for role in ("cpu-temp", "extra-temp-", "extra-fan-", "gpu-fan-1", "exhaust-fan"):
         assert role in body, "targetSensorKind misses " + role
     assert 'return "temp"' in body and 'return "fan"' in body
 

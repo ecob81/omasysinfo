@@ -22,11 +22,11 @@ import "DiagramHelpers.js" as DH
 // Air-cooled build: no pumps, no coolant loops — the CPU loop/pump sections of
 // CaseDiagram.qml are replaced by the air-cooler fan.
 //
-// Live wiring (host.metrics, bound targets, Ranges-tab colours) is identical in
-// mechanism to CaseDiagram.qml, but the targets here are generic catalog keys
-// (no aquaero dependency): cpu-temp, gpu-temp, ram-temp, case-temp, plus the
-// fan channels gpu-fan-1 / gpu-fan-2 / exhaust-fan / intake-fan / cpu-fan.
-// Rebind them in the panel and every readout, colour and spin rate follows.
+// Ridges resolve their channels through the panel targets directly
+// (generic catalog keys): cpu-temp, gpu-temp, ram-temp, case-temp, plus
+// the fan channels gpu-fan-1 / gpu-fan-2 / exhaust-fan / intake-fan /
+// cpu-fan. Rebind them in the panel and every readout, colour and spin
+// rate follows.
 Item {
   id: diagram
 

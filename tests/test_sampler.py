@@ -6,7 +6,7 @@ Run:  python3 tests/test_sampler.py     (no dependencies)
 
 The tests invoke bin/omasysinfo the way the shell plugin does and check the
 JSON contract the QML side relies on. Assertions are deliberately loose where
-hardware varies (CI has no GPU/aquaero): shape and required keys are checked,
+hardware varies (CI has no GPU/extra sensors): shape and required keys are checked,
 not values. Settings tests run with a temporary HOME + XDG_STATE_HOME so they
 never touch the real settings file or the state dir.
 
@@ -45,7 +45,7 @@ def test_sample_shape():
     r = run([], timeout=120)
     assert r.returncode == 0, r.stderr[-500:]
     doc = json.loads(r.stdout)
-    for key in ("cpu", "ram", "gpu", "disks", "sensors", "aquaero",
+    for key in ("cpu", "ram", "gpu", "disks", "sensors",
                 "procs", "uptime"):
         assert key in doc, "missing key: " + key
     cpu = doc["cpu"]
@@ -160,9 +160,8 @@ def test_gpu_fans_per_fan_percentage():
 
 
 def test_gpu_fans_fan_slot_defaults():
-    # Without an Aquaero the Extra Sensors fan slots take the board headers
-    # first and the GPU fans last, so the fourth slot keeps defaulting to the
-    # GPU's first fan on a board with three headers.
+    # The Extra Sensors fan slots take the machine's fans in channel order —
+    # board headers first, GPU fans last — with neutral "Fan N" names.
     mod = _sampler_module()
 
     def sensors(fan_keys):
@@ -173,24 +172,23 @@ def test_gpu_fans_fan_slot_defaults():
 
     board = ["hwmon.x.fan1", "hwmon.x.fan2", "hwmon.x.fan3", "gpu.fan", "gpu.fan2"]
     d = mod.build_defaults(sensors(board), [], None, {})
-    assert [d[f"aq-fan-{i}"]["key"] for i in range(1, 6)] == [
+    assert [d[f"extra-fan-{i}"]["key"] for i in range(1, 6)] == [
         "hwmon.x.fan1", "hwmon.x.fan2", "hwmon.x.fan3", "gpu.fan", "gpu.fan2"]
-    assert d["aq-fan-4"]["name"] == "GPU fan 1"
-    assert d["aq-fan-5"]["name"] == "GPU fan 2"
+    assert d["extra-fan-4"]["name"] == "Fan 4"
+    assert d["extra-fan-5"]["name"] == "Fan 5"
     # A fifth board header also gets a slot; a missing sixth is left empty.
     board = ["hwmon.x.fan1", "hwmon.x.fan2", "hwmon.x.fan3", "hwmon.x.fan4",
              "hwmon.x.fan5", "gpu.fan", "gpu.fan2"]
     d = mod.build_defaults(sensors(board), [], None, {})
-    assert [d[f"aq-fan-{i}"]["key"] for i in range(1, 6)] == [
+    assert [d[f"extra-fan-{i}"]["key"] for i in range(1, 6)] == [
         "hwmon.x.fan1", "hwmon.x.fan2", "hwmon.x.fan3", "hwmon.x.fan4",
         "hwmon.x.fan5"]
-    # Two headers: the GPU's two fans fill the remaining slots, each named
-    # after its sensor instead of "Fan 3" / "Fan 4".
+    # Two headers: the GPU's two fans fill the remaining slots.
     board = ["hwmon.x.fan1", "hwmon.x.fan2", "gpu.fan", "gpu.fan2"]
     d = mod.build_defaults(sensors(board), [], None, {})
-    assert [(d[f"aq-fan-{i}"]["key"], d[f"aq-fan-{i}"]["name"]) for i in (3, 4)] == [
-        ("gpu.fan", "GPU fan 1"), ("gpu.fan2", "GPU fan 2")]
-    assert d["aq-fan-5"]["key"] == ""
+    assert [(d[f"extra-fan-{i}"]["key"], d[f"extra-fan-{i}"]["name"]) for i in (3, 4)] == [
+        ("gpu.fan", "Fan 3"), ("gpu.fan2", "Fan 4")]
+    assert d["extra-fan-5"]["key"] == ""
 
 
 def test_settings_backup_roundtrip():

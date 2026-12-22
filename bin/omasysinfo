@@ -164,40 +164,17 @@ def wifi_ifaces():
         return []
 
 
-_AQUA_FAN_MAX_CACHE = {}
-
-
-def aquaero_fan_max(channel):
-    """Max RPM for an Aquaero channel from hwmon, or 0 when the driver does
-    not report one (the panel then auto-scales the graph). Cached per process:
-    the value is the channel's configured limit, and the driver does not cache
-    it — every read pays a ~200 ms control-report throttle. The cache is
-    per-process, so every fresh one-shot sampler run re-pays the ~1.8 s
-    warmup for all four channels; --loop mode pays it once."""
-    if channel in _AQUA_FAN_MAX_CACHE:
-        return _AQUA_FAN_MAX_CACHE[channel]
-    d = hwmon_dir("aquaero")
-    if not d:
-        return 0
-    raw = read_int(os.path.join(d, f"fan{channel}_max"))
-    if raw is None:
-        return 0
-    _AQUA_FAN_MAX_CACHE[channel] = raw
-    return raw or 0
 RAPL_PATH = "/sys/class/powercap/intel-rapl:0/energy_uj"
 
 
 # ---------------------------------------------------------------- helpers
 
 # The sampler is a fresh process per sample, so these memos live for exactly one
-# sample: they collapse duplicate sysfs reads (aquaero() and hwmon_sensors() read
-# the same channels; hwmon_dir() is probed ~14x/sample) without any staleness
+# sample: they collapse duplicate sysfs reads (hwmon_dir() is probed ~14x/sample)
+# without any staleness
 # across samples — run_tick() clears them at the start of every tick, which
 # --loop mode (one long-lived process) requires. No delta counter is read twice
 # through these — CPU/disk/wifi/proc deltas keep the previous value in state.
-# Deliberate exception: _AQUA_FAN_MAX_CACHE is NOT cleared per tick — the
-# aquaero fan limits are a configured device property, not a measurement, so
-# they persist for the process lifetime (see aquaero_fan_max()).
 _READ_CACHE = {}
 _HWMON_DIR_CACHE = {}
 
@@ -1208,18 +1185,6 @@ def disks(prev, prev_ts, now):
     return rows
 
 
-def aquaero():
-    d = hwmon_dir("aquaero")
-    if not d:
-        return {"temps": [None] * 4, "fans": [None] * 4}
-    temps = [read_int(os.path.join(d, f"temp{i}_input")) for i in range(1, 5)]
-    fans = [read_int(os.path.join(d, f"fan{i}_input")) for i in range(1, 5)]
-    return {
-        "temps": [(t // 1000) if t is not None else None for t in temps],
-        "fans": fans,
-    }
-
-
 def wifi_essid(iface):
     """Connected network name: iwgetid when present, else parse iw dev."""
     try:
@@ -1384,7 +1349,6 @@ CHIP_CATEGORY = {
     "k10temp": "CPU", "coretemp": "CPU", "zenpower": "CPU",
     "amdgpu": "GPU", "nouveau": "GPU", "i915": "GPU",
     "nvme": "Disks",
-    "aquaero": "Extra Sensors",
     "spd5118": "Memory",
     "iwlwifi_1": "Network", "iwlwifi": "Network", "mt7921": "Network",
     "it8792": "Motherboard", "it87": "Motherboard", "nct6798": "Motherboard",
@@ -1398,14 +1362,6 @@ HWMON_OVERRIDES = {
     ("amdgpu", "temp1"): ("amdgpu edge °C", "GPUedge"),
     ("amdgpu", "temp2"): ("GPU temp °C", "GPUTemp"),
     ("amdgpu", "temp3"): ("amdgpu mem °C", "GPUmem"),
-    ("aquaero", "temp1"): ("Temp 1 °C", "Temp1"),
-    ("aquaero", "temp2"): ("Temp 2 °C", "Temp2"),
-    ("aquaero", "temp3"): ("Temp 3 °C", "Temp3"),
-    ("aquaero", "temp4"): ("Temp 4 °C", "Temp4"),
-    ("aquaero", "fan1"): ("Fan 1 RPM", "Fan1"),
-    ("aquaero", "fan2"): ("Fan 2 RPM", "Fan2"),
-    ("aquaero", "fan3"): ("Fan 3 RPM", "Fan3"),
-    ("aquaero", "fan4"): ("Fan 4 RPM", "Fan4"),
 }
 
 
@@ -1425,9 +1381,35 @@ def hwmon_chip_keys():
     return keys
 
 
+_RANGES_CACHE = {"mtime": None, "ranges": {}}
+
+
+def saved_sensor_ranges():
+    """The Ranges tab's saved ranges ({key: {min, max}}), or {} when there
+    are none. The panel rewrites settings.json on every change; the mtime
+    check keeps this off the hot path while staying fresh between ticks —
+    unlike the per-sample memos, this cache validates itself."""
+    path = settings_backup_path()
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return {}
+    if _RANGES_CACHE["mtime"] != mtime:
+        try:
+            with open(path) as f:
+                doc = json.load(f)
+            r = doc.get("sensorRanges")
+            _RANGES_CACHE["ranges"] = r if isinstance(r, dict) else {}
+        except (OSError, ValueError):
+            _RANGES_CACHE["ranges"] = {}
+        _RANGES_CACHE["mtime"] = mtime
+    return _RANGES_CACHE["ranges"]
+
+
 def hwmon_sensors():
     """Every numeric channel exposed by /sys/class/hwmon."""
     out = []
+    ranges = saved_sensor_ranges()
     chip_keys = hwmon_chip_keys()
     for directory in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
         chip = read_str(os.path.join(directory, "name")) or os.path.basename(directory)
@@ -1467,7 +1449,6 @@ def hwmon_sensors():
                 short = f"{chip_key} {desc}"
                 category = CHIP_CATEGORY.get(chip, "Extra Sensors")
 
-            maximum = 0
             if kind == "temp":
                 value = round(raw / 1000.0, 1)
                 display = f"{round(value)}°"
@@ -1476,10 +1457,14 @@ def hwmon_sensors():
                 value = raw
                 display = str(raw)
                 text = f"{raw}RPM"
-                if chip == "aquaero" and base.startswith("fan"):
-                    maximum = aquaero_fan_max(int(base[3:]))
-                    if maximum:
-                        text = f"{raw}RPM ({round(raw * 100 / maximum)}%)"
+                # The % scales off the Ranges tab: the saved range for this
+                # sensor, or the per-kind fan default (2000 RPM, matching the
+                # panel's defaultRangeMaxByKind) when none is saved.
+                r = ranges.get(f"hwmon.{chip_key}.{base}")
+                rmax = r.get("max") if isinstance(r, dict) else None
+                if not isinstance(rmax, (int, float)) or rmax <= 0:
+                    rmax = 2000
+                text = f"{raw}RPM ({round(raw * 100 / rmax)}%)"
             elif kind == "power":
                 value = round(raw / 1e6, 1)
                 display = f"{value:.0f}W"
@@ -1708,35 +1693,32 @@ def build_defaults(sensors, disk_rows, wifi_iface, models):
         "vram-mclk": {"key": "", "name": ""},
     }
 
-    aq_temps = {1: "Temp 1", 2: "Temp 2", 3: "Temp 3", 4: "Temp 4"}
-    aq_fans = {1: "Fan 1", 2: "Fan 2", 3: "Fan 3", 4: "Fan 4", 5: "Fan 5"}
-    # Without an Aquaero card, fill the Extra Sensors fan slots with the
-    # machine's other fans (motherboard headers first, GPU fans last) so the
-    # section shows real fans instead of dashes. Five slots let a board with
-    # three headers and a two-fan GPU show every fan side by side.
-    has_aquaero_fans = any(f"hwmon.aquaero.fan{i}" in keys for i in range(1, 5))
-    other_fans = [s["key"] for s in sensors
-                  if s["kind"] == "fan"
-                  and not s["key"].startswith("hwmon.aquaero.")]
-    # GPU fans go last, gpu.fan first, so a board with three working headers
-    # keeps the GPU's first fan in the fourth slot — the default that saved
-    # settings and the "GPU fan" slot name refer to.
-    gpu_fans = [k for k in other_fans if k.startswith("gpu.fan")]
-    other_fans = [k for k in other_fans if not k.startswith("gpu.fan")] + gpu_fans
+    # Extra Sensors slots default to the machine's own extra sensors,
+    # whatever chip they come from (Aquaero card, motherboard headers, …):
+    # the first four temps and first five fans in channel order (natural,
+    # so temp2 precedes temp10), GPU fans last. Neutral "Temp N"/"Fan N"
+    # labels — the user renames slots to anything they like.
+    def chan_sort(k):
+        chip, _, chan = k.rpartition(".")
+        m = re.search(r"(\d+)$", chan)
+        return (chip, int(m.group(1)) if m else 0)
+
+    extra_temps = sorted((s["key"] for s in sensors
+                          if s["category"] == "Extra Sensors" and s["kind"] == "temp"),
+                         key=chan_sort)
+    fans = [s["key"] for s in sensors if s["kind"] == "fan"]
+    cat = {s["key"]: s["category"] for s in sensors}
+    gpu_fans = sorted((k for k in fans if cat.get(k) == "GPU"), key=chan_sort)
+    fans = sorted((k for k in fans if cat.get(k) != "GPU"),
+                  key=chan_sort) + gpu_fans
     for i in range(1, 5):
-        defaults[f"aq-temp-{i}"] = {"key": f"hwmon.aquaero.temp{i}", "name": aq_temps[i]}
-    other_idx = 0
+        defaults[f"extra-temp-{i}"] = {
+            "key": extra_temps[i - 1] if i - 1 < len(extra_temps) else "",
+            "name": f"Temp {i}"}
     for i in range(1, 6):
-        if has_aquaero_fans and i <= 4:
-            key, name = f"hwmon.aquaero.fan{i}", aq_fans[i]
-        else:
-            key = other_fans[other_idx] if other_idx < len(other_fans) else ""
-            other_idx += 1
-            # A GPU fan in a fallback slot keeps the sensor's own name
-            # ("GPU fan", "GPU fan 2"); the number lives in the sensor name.
-            name = (re.sub(r" (RPM|%)$", "", keys[key]["name"])
-                    if key.startswith("gpu.fan") else aq_fans[i])
-        defaults[f"aq-fan-{i}"] = {"key": key, "name": name}
+        defaults[f"extra-fan-{i}"] = {
+            "key": fans[i - 1] if i - 1 < len(fans) else "",
+            "name": f"Fan {i}"}
 
     if wifi_iface:
         defaults["wifi-down"] = {"key": f"net:{wifi_iface}:down", "name": ""}
@@ -2253,7 +2235,6 @@ def run_tick(state):
         "gpu": gpu_row,
         "vram": vram_row,
         "disks": disk_rows,
-        "aquaero": aquaero(),
         "wifi": wifi_row,
         "ai": ai_row,
         "agents": agents(),

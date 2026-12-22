@@ -33,8 +33,8 @@ KeyboardPanel {
     ]
     property int settingsTabIndex: 0
     // Case-tab sensor assignment rows, per diagram layout: label + catalog
-    // target. Ridge has its own fan channels; the Montech uses the aquaero
-    // slots for rad fans/pumps and rad coolants.
+    // target. Ridge has its own fan channels; the Montech uses the Extra
+    // Sensors slots for rad fans/pumps and rad coolants.
     property var caseSensorRows: host.caseDiagramLayout === "ridge" ? [
       { label: "CPU temperature", target: "cpu-temp" },
       { label: "GPU temperature", target: "gpu-temp" },
@@ -51,13 +51,13 @@ KeyboardPanel {
       { label: "GPU temperature", target: "gpu-temp" },
       { label: "VRAM temperature", target: "vram-temp" },
       { label: "RAM temperature", target: "ram-temp" },
-      { label: "CPU rad coolant", target: "aq-temp-1" },
-      { label: "GPU rad coolant", target: "aq-temp-2" },
-      { label: "Case temperature", target: "aq-temp-3" },
-      { label: "CPU rad fans", target: "aq-fan-1" },
-      { label: "CPU pump", target: "aq-fan-2" },
-      { label: "GPU rad fans", target: "aq-fan-3" },
-      { label: "GPU pump", target: "aq-fan-4" }
+      { label: "CPU rad coolant", target: "extra-temp-1" },
+      { label: "GPU rad coolant", target: "extra-temp-2" },
+      { label: "Case temperature", target: "extra-temp-3" },
+      { label: "CPU rad fans", target: "extra-fan-1" },
+      { label: "CPU pump", target: "extra-fan-2" },
+      { label: "GPU rad fans", target: "extra-fan-3" },
+      { label: "GPU pump", target: "extra-fan-4" }
     ]
 
     PanelKeyCatcher {
@@ -1209,7 +1209,7 @@ KeyboardPanel {
               width: parent.width
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
-              text: "0 disables an alarm. Temp alarm fires when a main source (CPU/GPU/RAM/Aquaero) rises above this percentage of its Ranges-tab max (the saved range, or the sensor's fixed default range when none is saved) — an early warning below the 100% alert. Fan alarm is inverted — it fires when a fan drops below the bound; only fans seen spinning are checked, so dead headers and zero-RPM-idle fans stay silent."
+              text: "0 disables an alarm. Temp alarm fires when a main source (CPU/GPU/RAM/Extra Sensors) rises above this percentage of its Ranges-tab max (the saved range, or the sensor's fixed default range when none is saved) — an early warning below the 100% alert. Fan alarm is inverted — it fires when a fan drops below the bound; only fans seen spinning are checked, so dead headers and zero-RPM-idle fans stay silent."
               color: Commons.Color.muted
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall

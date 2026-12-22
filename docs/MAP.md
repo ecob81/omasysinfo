@@ -44,7 +44,7 @@ Find exact lines with `rg -n '// ----' Panel.qml` or `scripts/outline.sh Panel.q
 - **3312–3591** — GPU + VRAM side by side (`gpuSec`, `vramSec`).
 - **3592–3599** — PROCESSES: `ProcTable { id: procTableSec; host: root }` — the table itself lives in `ProcTable.qml` (extracted 2026-12-21).
 - **3600–3650** — CASE tab, hosts `CaseDiagram { host: root }`; gated by `root.showCaseDiagram`.
-- **3651–3900** — Extra Sensors (Aquaero/fans/motherboard temps).
+- **3651–3900** — Extra Sensors (extra sensor chips, fans, motherboard temps).
 - **3901–4161** — Disks cards.
 - **4162–4776** — WiFi + AI side by side (local llama-server or omarchy.agents usage records).
 - **4777–end** — `SettingsPopup` mount.

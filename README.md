@@ -9,7 +9,8 @@ per-process GPU load and VRAM), WiFi stats and an AI-inference section.
 
 - Omarchy 4.x (tested on 4.0.0.alpha)
 - Python 3, standard library only — no pip packages
-- Optional hardware: AMD or NVIDIA GPU (GPU/VRAM section), Aquaero card
+- Optional hardware: AMD or NVIDIA GPU (GPU/VRAM section), extra sensor
+  hardware such as an Aquaero card or motherboard fan/temperature headers
   (Extra Sensors section), WiFi interface. Sections without their hardware
   hide or show dashes automatically; nothing breaks on machines that lack
   them.
@@ -88,8 +89,8 @@ Settings persist in `shell.json` with a backup at
   that call has nothing. Settings group them
   with the other GPU sensors; the
   dashboard shows it in the Extra Sensors fan row with the motherboard
-  headers. Without an Aquaero card the Extra Sensors fan slots fall back to
-  the machine's other fans.
+  headers. The Extra Sensors slots default to the machine's own extra
+  sensors — whatever chip they come from — GPU fans last.
 - The AI section shows local llama-server details when one is running. Without
   a local server it falls back to the usage records written by the built-in
   `omarchy.agents` plugin: each agent's plan, limit meters, reset times, and

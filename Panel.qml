@@ -89,7 +89,7 @@ Panel {
   readonly property int refreshRate: root.rateClamped(setting("refreshRate", 2))
   readonly property int graphRange: root.rangeClamped(setting("graphRange", 1))
   // Threshold alerts. Temperature alerts are driven by the Ranges tab: each
-  // temperature source (CPU/GPU/RAM/Aquaero 1-4) alerts when it climbs past
+  // temperature source (CPU/GPU/RAM/Extra Sensors 1-4) alerts when it climbs past
   // the max of its bound sensor's saved range, else its fixed per-kind
   // default range max — auto-range peaks don't count (#11), and an unbound or
   // disabled source never alerts. Disk % and RAM % have no Ranges-tab
@@ -567,11 +567,11 @@ Panel {
     if (!target) return ""
     if (target === "cpu-temp" || target === "gpu-temp" || target === "ram-temp"
         || target === "vram-temp" || target === "vram-tj" || target === "wifi-temp"
-        || target === "case-temp" || target.indexOf("aq-temp-") === 0)
+        || target === "case-temp" || target.indexOf("extra-temp-") === 0)
       return "temp"
     if (target === "gpu-fan-1" || target === "gpu-fan-2" || target === "exhaust-fan"
         || target === "intake-fan" || target === "cpu-fan"
-        || target.indexOf("aq-fan-") === 0)
+        || target.indexOf("extra-fan-") === 0)
       return "fan"
     return ""
   }
@@ -622,62 +622,41 @@ Panel {
     return String(s === null || s === undefined ? "" : s)
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
   }
-  // Aquaero rows keep the reference widget's split: sensor name in body white,
+  // Extra Sensors rows keep the reference widget's split: sensor name in body white,
   // value in its colour.
-  function aqRowText(id, valueColor) {
+  function extraRowText(id, valueColor) {
     return '<font color="' + Commons.Color.foreground + '">' + root.targetLabel(id)
          + '</font><font color="' + root.statColor(id, valueColor) + '">' + root.targetText(id) + '</font>'
   }
-  // The Extra Sensors (Aquaero) section only makes sense when an Aquaero card
-  // is actually reporting; without the hardware it would be rows of dashes,
-  // so hide it on machines that lack the card.
-  function aquaeroPresent() {
-    var a = root.metrics ? root.metrics.aquaero : null
-    if (a) {
-      var lists = [a.temps, a.fans]
-      for (var l = 0; l < lists.length; l++) {
-        var arr = lists[l] || []
-        for (var i = 0; i < arr.length; i++)
-          if (arr[i] !== null && arr[i] !== undefined) return true
-      }
-    }
-    // Also show the section when its rows are bound to other sensors
-    // (motherboard headers, GPU fan) even without an Aquaero card.
-    var ids = ["aq-temp-1", "aq-temp-2", "aq-temp-3", "aq-temp-4",
-               "aq-fan-1", "aq-fan-2", "aq-fan-3", "aq-fan-4", "aq-fan-5"]
-    for (var j = 0; j < ids.length; j++)
-      if (root.boundKey(ids[j]) !== "") return true
-    return false
-  }
   // Extra Sensors rows only make sense when the slot has a sensor bound;
   // unbound slots would otherwise render as dashes.
-  function aqRowVisible(id) {
+  function extraRowVisible(id) {
     return root.windowTargetVisible(id) && root.boundKey(id) !== ""
   }
   // Extra Sensors section: hide the whole block when every slot is hidden
   // (unticked in the Sensors tab, toggled off, or unbound) so no empty header
   // remains on the dashboard.
-  function anyAqRowVisible() {
-    var ids = ["aq-temp-1", "aq-temp-2", "aq-temp-3", "aq-temp-4",
-               "aq-fan-1", "aq-fan-2", "aq-fan-3", "aq-fan-4", "aq-fan-5"]
+  function anyExtraRowVisible() {
+    var ids = ["extra-temp-1", "extra-temp-2", "extra-temp-3", "extra-temp-4",
+               "extra-fan-1", "extra-fan-2", "extra-fan-3", "extra-fan-4", "extra-fan-5"]
     for (var i = 0; i < ids.length; i++)
-      if (root.aqRowVisible(ids[i])) return true
+      if (root.extraRowVisible(ids[i])) return true
     return false
   }
   function extraSensorsVisible() {
     return root.windowSectionEnabled("Extra Sensors")
-        && root.aquaeroPresent() && root.anyAqRowVisible()
+        && root.anyExtraRowVisible()
   }
   // Extra Sensors fan graphs share one row: count the visible fan slots and
   // size each column so up to five sit side by side across the full width.
-  function aqFanCount() {
+  function extraFanCount() {
     var n = 0
     for (var i = 1; i <= 5; i++)
-      if (root.aqRowVisible("aq-fan-" + i)) n++
+      if (root.extraRowVisible("extra-fan-" + i)) n++
     return n
   }
-  function aqFanColWidth(rowWidth) {
-    var n = Math.max(1, root.aqFanCount())
+  function extraFanColWidth(rowWidth) {
+    var n = Math.max(1, root.extraFanCount())
     return (rowWidth - Style.space(8) * (n - 1)) / n
   }
   // The AI section shows local llama-server details when one is running, and
@@ -763,7 +742,7 @@ Panel {
     if (root.windowTargetVisible("vram-temp")) {
       var t = root.targetText("vram-temp")
       if (t !== "" && t !== "—")
-        parts.push('<font color="' + fg + '">Temp: </font><font color="' + root.statColor("vram-temp", root.palAqTemp) + '">' + root.padVal(t) + '</font>')
+        parts.push('<font color="' + fg + '">Temp: </font><font color="' + root.statColor("vram-temp", root.palTemp) + '">' + root.padVal(t) + '</font>')
     }
     if (root.windowTargetVisible("vram-tj")) {
       var tj = root.targetText("vram-tj")
@@ -894,15 +873,15 @@ Panel {
       { section: "VRAM", id: "vram-temp", desc: "temperature · text" },
       { section: "VRAM", id: "vram-tj", desc: "junction temp · text + graph" },
       { section: "VRAM", id: "vram-used", desc: "used · text + graph" },
-      { section: "Extra Sensors", id: "aq-temp-1", desc: "text + graph" },
-      { section: "Extra Sensors", id: "aq-temp-2", desc: "text + graph" },
-      { section: "Extra Sensors", id: "aq-temp-3", desc: "text + graph" },
-      { section: "Extra Sensors", id: "aq-temp-4", desc: "text + graph" },
-      { section: "Extra Sensors", id: "aq-fan-1", desc: "text + graph" },
-      { section: "Extra Sensors", id: "aq-fan-2", desc: "text + graph" },
-      { section: "Extra Sensors", id: "aq-fan-3", desc: "text + graph" },
-      { section: "Extra Sensors", id: "aq-fan-4", desc: "text + graph" },
-      { section: "Extra Sensors", id: "aq-fan-5", desc: "text + graph" },
+      { section: "Extra Sensors", id: "extra-temp-1", desc: "text + graph" },
+      { section: "Extra Sensors", id: "extra-temp-2", desc: "text + graph" },
+      { section: "Extra Sensors", id: "extra-temp-3", desc: "text + graph" },
+      { section: "Extra Sensors", id: "extra-temp-4", desc: "text + graph" },
+      { section: "Extra Sensors", id: "extra-fan-1", desc: "text + graph" },
+      { section: "Extra Sensors", id: "extra-fan-2", desc: "text + graph" },
+      { section: "Extra Sensors", id: "extra-fan-3", desc: "text + graph" },
+      { section: "Extra Sensors", id: "extra-fan-4", desc: "text + graph" },
+      { section: "Extra Sensors", id: "extra-fan-5", desc: "text + graph" },
       { section: "WiFi", id: "wifi-essid", desc: "essid · text", info: "wifi-essid" },
       { section: "WiFi", id: "wifi-ip", desc: "ip · text", info: "wifi-ip" },
       { section: "WiFi", id: "wifi-temp", desc: "temperature · text" },
@@ -1413,23 +1392,23 @@ Panel {
   function targetBaseColor(target) {
     switch (target) {
       case "cpu-usage": return root.palCpuPct
-      case "cpu-temp": return root.palAqTemp
+      case "cpu-temp": return root.palTemp
       case "cpu-power": return root.palCpuPower
       case "ram-used": return root.palLoadGraph
-      case "ram-temp": return root.palAqTemp
+      case "ram-temp": return root.palTemp
       case "ram-psi": return root.palCpuPower
       case "gpu-busy": return root.palGpuPct
-      case "gpu-temp": return root.palAqTemp
+      case "gpu-temp": return root.palTemp
       case "gpu-power": return root.palGpuPower
       case "vram-used": return root.palVramBar
-      case "vram-temp": return root.palAqTemp
+      case "vram-temp": return root.palTemp
       case "vram-tj": return root.palTjOrange
-      case "wifi-temp": return root.palAqTemp
+      case "wifi-temp": return root.palTemp
       case "wifi-down": return root.palWifiDown
       case "wifi-up": return root.palWifiUp
     }
-    if (target.indexOf("aq-temp-") === 0) return root.palAqTemp
-    if (target.indexOf("aq-fan-") === 0) return root.palAqFan
+    if (target.indexOf("extra-temp-") === 0) return root.palTemp
+    if (target.indexOf("extra-fan-") === 0) return root.palFan
     if (/^disk:.*:used$/.test(target)) return root.palLoadGraph
     if (/^disk:.*:read$/.test(target)) return root.palDiskRead
     if (/^disk:.*:write$/.test(target)) return root.palDiskWrite
@@ -1454,8 +1433,8 @@ Panel {
       return root.statColor(t, root.targetBaseColor(t), s && s.frac !== null)
     }
     var base = Commons.Color.foreground
-    if (s && s.kind === "temp") base = root.palAqTemp
-    else if (s && s.kind === "fan") base = root.palAqFan
+    if (s && s.kind === "temp") base = root.palTemp
+    else if (s && s.kind === "fan") base = root.palFan
     if (root.gradualOff(key)) return base
     var rng = root.rangeOf(key) || root.defaultRangeOf(key)
     var val = s ? (s.frac !== null && s.frac !== undefined ? s.frac * 100 : s.value) : null
@@ -1557,7 +1536,7 @@ Panel {
   // Height of the system tab's content: header + tab buttons + all six
   // sections (each with its 12px bottom margin), plus the 14px column gap
   // after each visible child. Each part's implicitHeight stays valid even
-  // while hidden; the process and Aquaero sections are only counted when
+  // while hidden; the process and Extra Sensors sections are only counted when
   // they are actually shown, so the window never reserves space for a
   // hidden section.
   // Height of the bottom key-legend + separator strip pinned to the card. The
@@ -1758,9 +1737,9 @@ Panel {
   // Hot endpoint of the graph redline gradient: the top third of every main
   // series fades to this so a trace climbing toward max reads red (Tokyo Night red).
   readonly property color palGraphHot:   "#f7768e"
-  readonly property color palAqTitle:    "#bb9af7"
-  readonly property color palAqTemp:     "#7dcfff"
-  readonly property color palAqFan:      "#9ece6a"
+  readonly property color palExtraTitle:    "#bb9af7"
+  readonly property color palTemp:     "#7dcfff"
+  readonly property color palFan:      "#9ece6a"
   readonly property color palDiskTitle:  "#a9b1d6"
   readonly property color palDiskBar:    "#e0af68"
   // Between Commons.Color.muted (#707880, too dark on the tinted card) and foreground.
@@ -1795,7 +1774,7 @@ Panel {
   function closeSettings() { settingsOpen = false }
 
   readonly property real graphH: Style.space(30)
-  // Section graphs (CPU/GPU/VRAM/AQUAERO) are taller so the CPU graphs reach
+  // Section graphs (CPU/GPU/VRAM/Extra Sensors) are taller so the CPU graphs reach
   // the bottom of the System Memory section; disk cards keep graphH.
   readonly property real sectionGraphH: Style.space(40)
   // Disk rows for the main-window Repeater: the enabled disks in display
@@ -1891,7 +1870,7 @@ Panel {
     }
     root.consecutiveErrors = 0
     if (!doc || !doc.cpu || !doc.ram || !doc.gpu || !doc.vram ||
-        !doc.disks || !doc.aquaero || !doc.wifi || !doc.header) return
+        !doc.disks || !doc.wifi || !doc.header) return
     // A healthy sample clears stale sampler error text (R5-2): once the loop
     // recovers, the red overlay must not linger.
     if (root.errorText !== "")
@@ -1916,7 +1895,7 @@ Panel {
 
   // ---- Threshold alerts (improvement #6) --------------------------------
   // Temperature alerts are driven by the Ranges tab: each source (CPU/GPU/
-  // RAM/Aquaero 1-4) latches on the rising edge past the max of its bound
+  // RAM/Extra Sensors 1-4) latches on the rising edge past the max of its bound
   // sensor's saved range, else its fixed per-kind default range max
   // (auto-range peaks excluded, #11), and fires one desktop notification;
   // the latch clears only when the value drops ALERT_HYSTERESIS below that
@@ -1973,7 +1952,7 @@ Panel {
     return latched
   }
 
-  // "hwmon.aquaero.fan1" → "Aquaero fan1" for notification text.
+  // "hwmon.nct6775.fan1" → "Nct6775 fan1" for notification text.
   function fanLabel(key) {
     var n = String(key).replace(/^hwmon\./, "").replace(/\./g, " ").replace(/_/g, " ")
     return n.charAt(0).toUpperCase() + n.slice(1)
@@ -1989,14 +1968,14 @@ Panel {
       if (!root.windowTargetVisible(tid)) continue
       if (root.boundKey(tid) !== key) continue
       // Don't name a fan alert after a temperature slot rebound to it (e.g.
-      // aq-temp-2 -> gpu.fan2 showing up as "GPU2").
+      // extra-temp-2 -> gpu.fan2 showing up as "GPU2").
       var want = root.targetSensorKind(tid)
       if (s && want && s.kind !== want) continue
       return tid
     }
     // R8-3: Case-tab-only channels (Ridge fan rows) are not window targets —
     // check their bindings too so a stalled fan through one still gets a
-    // proper name instead of the key-derived "Aquaero fanN" fallback.
+    // proper name instead of the key-derived sensor-name fallback.
     var chans = ["gpu-fan-1", "gpu-fan-2", "exhaust-fan", "intake-fan", "cpu-fan"]
     for (var c = 0; c < chans.length; c++) {
       var wantChan = root.targetSensorKind(chans[c])
@@ -2033,15 +2012,16 @@ Panel {
       ["GPU", "gpu-temp", m.gpu ? m.gpu.temp_c : null],
       ["RAM", "ram-temp", m.ram ? m.ram.ram_temp_c : null],
     ]
-    var atemps = (m.aquaero && m.aquaero.temps) || []
-    for (var a = 0; a < atemps.length; a++)
-      tsrc.push(["Aquaero " + (a + 1), "aq-temp-" + (a + 1), atemps[a]])
+    // The Extra Sensors temp slots alert off their bound sensors like any
+    // other source — no raw sampler field backs them.
+    for (var a = 1; a <= 4; a++)
+      tsrc.push(["Extra " + a, "extra-temp-" + a, null])
     var latches = {}
     var pctLatches = {}
     for (var t = 0; t < tsrc.length; t++) {
       var label = tsrc[t][0], target = tsrc[t][1], tv = tsrc[t][2]
       // A target hidden in the Window tab must not alert either (e.g. the
-      // Aquaero temp slots turned off in favour of the fan slots).
+      // Extra Sensors temp slots turned off in favour of the fan slots).
       if (!root.windowTargetEnabled(target)) continue
       var key = root.boundKey(target)
       // Value from the BOUND sensor when there is one, so rebinding moves the
@@ -2055,7 +2035,7 @@ Panel {
       if (bs && bs.value !== null && bs.value !== undefined) tv = bs.value
       // Alert text uses the dashboard's name for this source — the user's
       // rename when set, else the default/sysfs label — not the generic
-      // channel label ("Aquaero 2" vs the window's "GPUrad"). The latch key
+      // channel label ("Extra 2" vs the window's "GPUrad"). The latch key
       // stays the generic label so renames don't reset latches.
       var dn = root.targetName(target)
       if (!dn) dn = label
@@ -2684,8 +2664,55 @@ Panel {
     root.persistSettings(restore)
   }
 
+  // One-time slot-id migration: the Extra Sensors slots were ids
+  // "aq-temp-*"/"aq-fan-*" when they defaulted to an Aquaero card; they are
+  // generic "extra-*" slots now. Rewrite saved bindings, custom names and
+  // disabled targets to the new ids so existing setups keep working.
+  // Idempotent — a no-op once no aq-* keys remain. An existing extra-* key
+  // always wins over a migrated aq-* one.
+  function migrateSlotIds() {
+    // Read root.settings directly: the derived windowBindings/windowNames
+    // bindings can still be stale while this runs inside onSettingsChanged.
+    var s = root.settings || {}
+    var wb = s.windowBindings || {}, wn = s.windowNames || {}
+    var dw = s.disabledWindowTargets || []
+    var hasOld = false
+    for (var k in wb) if (/^aq-(temp|fan)-/.test(k)) { hasOld = true; break }
+    if (!hasOld)
+      for (var k2 in wn) if (/^aq-(temp|fan)-/.test(k2)) { hasOld = true; break }
+    if (!hasOld)
+      for (var i = 0; i < dw.length; i++)
+        if (/^aq-(temp|fan)-/.test(dw[i])) { hasOld = true; break }
+    if (!hasOld) return
+    var nb = {}, nn = {}, nd = []
+    for (var k3 in wb) if (!/^aq-/.test(k3)) nb[k3] = wb[k3]
+    for (var k4 in wn) if (!/^aq-/.test(k4)) nn[k4] = wn[k4]
+    for (var j = 0; j < dw.length; j++)
+      if (!/^aq-/.test(dw[j]) && nd.indexOf(dw[j]) < 0) nd.push(dw[j])
+    for (var k5 in wb) if (/^aq-(temp|fan)-/.test(k5)) {
+      var nk = k5.replace(/^aq-(temp|fan)-/, "extra-$1-")
+      if (!(nk in nb)) nb[nk] = wb[k5]
+    }
+    for (var k6 in wn) if (/^aq-(temp|fan)-/.test(k6)) {
+      var nk2 = k6.replace(/^aq-(temp|fan)-/, "extra-$1-")
+      if (!(nk2 in nn)) nn[nk2] = wn[k6]
+    }
+    for (var j2 = 0; j2 < dw.length; j2++) {
+      var nt = dw[j2].replace(/^aq-(temp|fan)-/, "extra-$1-")
+      if (nd.indexOf(nt) < 0) nd.push(nt)
+    }
+    root.persistSettings({ windowBindings: nb, windowNames: nn,
+                           disabledWindowTargets: nd })
+  }
+
+  // The live shell.json entry arrives after Component.onCompleted (async),
+  // so the migration also re-runs on every settings change — it is a no-op
+  // unless aq-* slot keys are present.
+  onSettingsChanged: root.migrateSlotIds()
+
   Component.onCompleted: {
     root.restoreSettingsFromBackup()
+    root.migrateSlotIds()
     root.samplerSync()
   }
 
@@ -2835,7 +2862,7 @@ Panel {
     focusTarget: keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(820))
     // Window size on both tabs: sized exactly to the visible content (the
-    // process and Aquaero sections count only when shown) so the bottom
+    // process and Extra Sensors sections count only when shown) so the bottom
     // padding matches the top; the process list scrolls inside itself.
     contentHeight: panel.fittedContentHeight(root.tabBaseHeight)
 
@@ -3241,7 +3268,7 @@ Panel {
                     textFormat: Text.RichText
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.windowTargetVisible("cpu-temp")
-                    text: '<font color="' + Commons.Color.foreground + '">Temp: </font><font color="' + root.statColor("cpu-temp", root.palAqTemp) + '">' + root.padVal(root.targetText("cpu-temp")) + '</font>'
+                    text: '<font color="' + Commons.Color.foreground + '">Temp: </font><font color="' + root.statColor("cpu-temp", root.palTemp) + '">' + root.padVal(root.targetText("cpu-temp")) + '</font>'
                     color: Commons.Color.foreground
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
@@ -3277,7 +3304,7 @@ Panel {
                   renderStrategy: Canvas.Cooperative
                   property var pts: root.hist[root.boundKey("cpu-temp")] || []
                   property real maxValue: 100
-                  property color lineColor: root.palAqTemp
+                  property color lineColor: root.palTemp
                   onPtsChanged: requestPaint()
                   onPaint: root.paintGraph(gCpuTemp, root.boundKey("cpu-temp"))
                 }
@@ -3813,7 +3840,7 @@ Panel {
                     width: parent.width
                     textFormat: Text.RichText
                     text: (root.metrics && root.metrics.ram)
-                      ? '<font color="' + Commons.Color.foreground + '">Temp: </font><font color="' + root.statColor("ram-temp", root.palAqTemp) + '">' + root.padVal(root.targetText("ram-temp")) + '</font>'
+                      ? '<font color="' + Commons.Color.foreground + '">Temp: </font><font color="' + root.statColor("ram-temp", root.palTemp) + '">' + root.padVal(root.targetText("ram-temp")) + '</font>'
                       : ""
                     color: Commons.Color.foreground
                     font.family: root.bar.fontFamily
@@ -3827,7 +3854,7 @@ Panel {
                     renderStrategy: Canvas.Cooperative
                     property var pts: root.hist[root.boundKey("ram-temp")] || []
                     property real maxValue: 100
-                    property color lineColor: root.palAqTemp
+                    property color lineColor: root.palTemp
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gRamTemp, root.boundKey("ram-temp"))
                   }
@@ -4012,7 +4039,7 @@ Panel {
                       textFormat: Text.RichText
                       anchors.verticalCenter: parent.verticalCenter
                       visible: root.windowTargetVisible("gpu-temp")
-                      text: '<font color="' + Commons.Color.foreground + '">Temp: </font><font color="' + root.statColor("gpu-temp", root.palAqTemp) + '">' + root.padVal(root.targetText("gpu-temp")) + '</font>'
+                      text: '<font color="' + Commons.Color.foreground + '">Temp: </font><font color="' + root.statColor("gpu-temp", root.palTemp) + '">' + root.padVal(root.targetText("gpu-temp")) + '</font>'
                       color: Commons.Color.foreground
                       font.family: root.bar.fontFamily
                       font.pixelSize: Style.font.body
@@ -4049,7 +4076,7 @@ Panel {
                     renderStrategy: Canvas.Cooperative
                     property var pts: root.hist[root.boundKey("gpu-temp")] || []
                     property real maxValue: 100
-                    property color lineColor: root.palAqTemp
+                    property color lineColor: root.palTemp
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gGpuTemp, root.boundKey("gpu-temp"))
                   }
@@ -4179,7 +4206,7 @@ Panel {
                     property var pts: root.windowTargetVisible("vram-temp")
                       ? (root.hist[root.boundKey("vram-temp")] || []) : []
                     property real maxValue: 100
-                    property color lineColor: root.palAqTemp
+                    property color lineColor: root.palTemp
                     property var overlay2Pts: root.windowTargetVisible("vram-tj")
                       ? (root.hist[root.boundKey("vram-tj")] || []) : []
                     property color overlay2Color: root.palTjOrange
@@ -4287,7 +4314,7 @@ Panel {
                 id: extraIcon
                 textFormat: Text.PlainText
                 text: "󰈐"
-                color: root.palAqTitle
+                color: root.palExtraTitle
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.subtitle
               }
@@ -4297,7 +4324,7 @@ Panel {
                 elide: Text.ElideRight
                 width: Math.min(extraTitle.implicitWidth, parent.width - extraIcon.implicitWidth - Style.space(12))
                 text: root.sectionTitle("Extra Sensors")
-                color: root.palAqTitle
+                color: root.palExtraTitle
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.subtitle
                 font.bold: true
@@ -4323,22 +4350,22 @@ Panel {
                   spacing: root.textGraphGap
                   Text {
                     textFormat: Text.RichText
-                    visible: root.aqRowVisible("aq-temp-1")
-                    text: root.aqRowText("aq-temp-1", root.palAqTemp)
+                    visible: root.extraRowVisible("extra-temp-1")
+                    text: root.extraRowText("extra-temp-1", root.palTemp)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
                   Canvas {
                     id: gAqT1
-                    visible: root.aqRowVisible("aq-temp-1")
+                    visible: root.extraRowVisible("extra-temp-1")
                     width: parent.width
                     height: root.sectionGraphH
                     renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("aq-temp-1")] || []
+                    property var pts: root.hist[root.boundKey("extra-temp-1")] || []
                     property real maxValue: 0
-                    property color lineColor: root.palAqTemp
+                    property color lineColor: root.palTemp
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gAqT1, root.boundKey("aq-temp-1"))
+                    onPaint: root.paintGraph(gAqT1, root.boundKey("extra-temp-1"))
                   }
                 }
 
@@ -4347,22 +4374,22 @@ Panel {
                   spacing: root.textGraphGap
                   Text {
                     textFormat: Text.RichText
-                    visible: root.aqRowVisible("aq-temp-2")
-                    text: root.aqRowText("aq-temp-2", root.palAqTemp)
+                    visible: root.extraRowVisible("extra-temp-2")
+                    text: root.extraRowText("extra-temp-2", root.palTemp)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
                   Canvas {
                     id: gAqT2
-                    visible: root.aqRowVisible("aq-temp-2")
+                    visible: root.extraRowVisible("extra-temp-2")
                     width: parent.width
                     height: root.sectionGraphH
                     renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("aq-temp-2")] || []
+                    property var pts: root.hist[root.boundKey("extra-temp-2")] || []
                     property real maxValue: 0
-                    property color lineColor: root.palAqTemp
+                    property color lineColor: root.palTemp
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gAqT2, root.boundKey("aq-temp-2"))
+                    onPaint: root.paintGraph(gAqT2, root.boundKey("extra-temp-2"))
                   }
                 }
 
@@ -4371,22 +4398,22 @@ Panel {
                   spacing: root.textGraphGap
                   Text {
                     textFormat: Text.RichText
-                    visible: root.aqRowVisible("aq-temp-3")
-                    text: root.aqRowText("aq-temp-3", root.palAqTemp)
+                    visible: root.extraRowVisible("extra-temp-3")
+                    text: root.extraRowText("extra-temp-3", root.palTemp)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
                   Canvas {
                     id: gAqT3
-                    visible: root.aqRowVisible("aq-temp-3")
+                    visible: root.extraRowVisible("extra-temp-3")
                     width: parent.width
                     height: root.sectionGraphH
                     renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("aq-temp-3")] || []
+                    property var pts: root.hist[root.boundKey("extra-temp-3")] || []
                     property real maxValue: 0
-                    property color lineColor: root.palAqTemp
+                    property color lineColor: root.palTemp
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gAqT3, root.boundKey("aq-temp-3"))
+                    onPaint: root.paintGraph(gAqT3, root.boundKey("extra-temp-3"))
                   }
                 }
 
@@ -4395,22 +4422,22 @@ Panel {
                   spacing: root.textGraphGap
                   Text {
                     textFormat: Text.RichText
-                    visible: root.aqRowVisible("aq-temp-4")
-                    text: root.aqRowText("aq-temp-4", root.palAqTemp)
+                    visible: root.extraRowVisible("extra-temp-4")
+                    text: root.extraRowText("extra-temp-4", root.palTemp)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
                   Canvas {
                     id: gAqT4
-                    visible: root.aqRowVisible("aq-temp-4")
+                    visible: root.extraRowVisible("extra-temp-4")
                     width: parent.width
                     height: root.sectionGraphH
                     renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("aq-temp-4")] || []
+                    property var pts: root.hist[root.boundKey("extra-temp-4")] || []
                     property real maxValue: 0
-                    property color lineColor: root.palAqTemp
+                    property color lineColor: root.palTemp
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gAqT4, root.boundKey("aq-temp-4"))
+                    onPaint: root.paintGraph(gAqT4, root.boundKey("extra-temp-4"))
                   }
                 }
               }
@@ -4419,127 +4446,127 @@ Panel {
                 width: parent.width
                 spacing: Style.space(8)
                 Column {
-                  visible: root.aqRowVisible("aq-fan-1")
-                  width: root.aqFanColWidth(parent.width)
+                  visible: root.extraRowVisible("extra-fan-1")
+                  width: root.extraFanColWidth(parent.width)
                   spacing: root.textGraphGap
                   Text {
                     textFormat: Text.RichText
-                    visible: root.aqRowVisible("aq-fan-1")
-                    text: root.aqRowText("aq-fan-1", root.palAqFan)
+                    visible: root.extraRowVisible("extra-fan-1")
+                    text: root.extraRowText("extra-fan-1", root.palFan)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
                   Canvas {
                     id: gAqF1
-                    visible: root.aqRowVisible("aq-fan-1")
+                    visible: root.extraRowVisible("extra-fan-1")
                     width: parent.width
                     height: root.sectionGraphH
                     renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("aq-fan-1")] || []
+                    property var pts: root.hist[root.boundKey("extra-fan-1")] || []
                     property real maxValue: 0
-                    property color lineColor: root.palAqFan
+                    property color lineColor: root.palFan
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gAqF1, root.boundKey("aq-fan-1"))
+                    onPaint: root.paintGraph(gAqF1, root.boundKey("extra-fan-1"))
                   }
                 }
 
                 Column {
-                  visible: root.aqRowVisible("aq-fan-2")
-                  width: root.aqFanColWidth(parent.width)
+                  visible: root.extraRowVisible("extra-fan-2")
+                  width: root.extraFanColWidth(parent.width)
                   spacing: root.textGraphGap
                   Text {
                     textFormat: Text.RichText
-                    visible: root.aqRowVisible("aq-fan-2")
-                    text: root.aqRowText("aq-fan-2", root.palAqFan)
+                    visible: root.extraRowVisible("extra-fan-2")
+                    text: root.extraRowText("extra-fan-2", root.palFan)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
                   Canvas {
                     id: gAqF2
-                    visible: root.aqRowVisible("aq-fan-2")
+                    visible: root.extraRowVisible("extra-fan-2")
                     width: parent.width
                     height: root.sectionGraphH
                     renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("aq-fan-2")] || []
+                    property var pts: root.hist[root.boundKey("extra-fan-2")] || []
                     property real maxValue: 0
-                    property color lineColor: root.palAqFan
+                    property color lineColor: root.palFan
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gAqF2, root.boundKey("aq-fan-2"))
+                    onPaint: root.paintGraph(gAqF2, root.boundKey("extra-fan-2"))
                   }
                 }
 
                 Column {
-                  visible: root.aqRowVisible("aq-fan-3")
-                  width: root.aqFanColWidth(parent.width)
+                  visible: root.extraRowVisible("extra-fan-3")
+                  width: root.extraFanColWidth(parent.width)
                   spacing: root.textGraphGap
                   Text {
                     textFormat: Text.RichText
-                    visible: root.aqRowVisible("aq-fan-3")
-                    text: root.aqRowText("aq-fan-3", root.palAqFan)
+                    visible: root.extraRowVisible("extra-fan-3")
+                    text: root.extraRowText("extra-fan-3", root.palFan)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
                   Canvas {
                     id: gAqF3
-                    visible: root.aqRowVisible("aq-fan-3")
+                    visible: root.extraRowVisible("extra-fan-3")
                     width: parent.width
                     height: root.sectionGraphH
                     renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("aq-fan-3")] || []
+                    property var pts: root.hist[root.boundKey("extra-fan-3")] || []
                     property real maxValue: 0
-                    property color lineColor: root.palAqFan
+                    property color lineColor: root.palFan
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gAqF3, root.boundKey("aq-fan-3"))
+                    onPaint: root.paintGraph(gAqF3, root.boundKey("extra-fan-3"))
                   }
                 }
 
                 Column {
-                  visible: root.aqRowVisible("aq-fan-4")
-                  width: root.aqFanColWidth(parent.width)
+                  visible: root.extraRowVisible("extra-fan-4")
+                  width: root.extraFanColWidth(parent.width)
                   spacing: root.textGraphGap
                   Text {
                     textFormat: Text.RichText
-                    visible: root.aqRowVisible("aq-fan-4")
-                    text: root.aqRowText("aq-fan-4", root.palAqFan)
+                    visible: root.extraRowVisible("extra-fan-4")
+                    text: root.extraRowText("extra-fan-4", root.palFan)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
                   Canvas {
                     id: gAqF4
-                    visible: root.aqRowVisible("aq-fan-4")
+                    visible: root.extraRowVisible("extra-fan-4")
                     width: parent.width
                     height: root.sectionGraphH
                     renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("aq-fan-4")] || []
+                    property var pts: root.hist[root.boundKey("extra-fan-4")] || []
                     property real maxValue: 0
-                    property color lineColor: root.palAqFan
+                    property color lineColor: root.palFan
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gAqF4, root.boundKey("aq-fan-4"))
+                    onPaint: root.paintGraph(gAqF4, root.boundKey("extra-fan-4"))
                   }
                 }
 
                 Column {
-                  visible: root.aqRowVisible("aq-fan-5")
-                  width: root.aqFanColWidth(parent.width)
+                  visible: root.extraRowVisible("extra-fan-5")
+                  width: root.extraFanColWidth(parent.width)
                   spacing: root.textGraphGap
                   Text {
                     textFormat: Text.RichText
-                    visible: root.aqRowVisible("aq-fan-5")
-                    text: root.aqRowText("aq-fan-5", root.palAqFan)
+                    visible: root.extraRowVisible("extra-fan-5")
+                    text: root.extraRowText("extra-fan-5", root.palFan)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
                   Canvas {
                     id: gAqF5
-                    visible: root.aqRowVisible("aq-fan-5")
+                    visible: root.extraRowVisible("extra-fan-5")
                     width: parent.width
                     height: root.sectionGraphH
                     renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("aq-fan-5")] || []
+                    property var pts: root.hist[root.boundKey("extra-fan-5")] || []
                     property real maxValue: 0
-                    property color lineColor: root.palAqFan
+                    property color lineColor: root.palFan
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gAqF5, root.boundKey("aq-fan-5"))
+                    onPaint: root.paintGraph(gAqF5, root.boundKey("extra-fan-5"))
                   }
                 }
               }
@@ -4877,7 +4904,7 @@ Panel {
                     segs.push(root.escXml(root.infoName("wifi-essid", root.metrics.wifi.essid || "—")))
                   var t = root.targetText("wifi-temp")
                   if (root.windowTargetVisible("wifi-temp") && t !== "" && t !== "—")
-                    segs.push('<font color="' + root.statColor("wifi-temp", root.palAqTemp)
+                    segs.push('<font color="' + root.statColor("wifi-temp", root.palTemp)
                               + '">' + root.escXml(t) + '</font>')
                   if (root.windowTargetVisible("wifi-ip") && root.metrics.wifi.ip)
                     segs.push(root.escXml(root.infoName("wifi-ip", root.metrics.wifi.ip)))

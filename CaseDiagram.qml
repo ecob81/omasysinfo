@@ -25,7 +25,7 @@ Item {
   id: diagram
 
   // Pump impeller rotation, radians — one angle per pump so each spins at its
-  // own live RPM (the CPU and GPU pumps are separate Aquaero channels). A timer
+  // own live RPM (the CPU and GPU pumps are separate Extra Sensors channels). A timer
   // advances both each tick by an amount proportional to that pump's RPM.
   property real pumpAngleCpu: 0
   property real pumpAngleGpu: 0
@@ -57,17 +57,17 @@ Item {
   onFanAngleBottomChanged: canvas.requestPaint()
   onFanAngleTopChanged: canvas.requestPaint()
 
-  // Resolve an Aquaero target ("aq-fan-1", "aq-temp-2", …) to its live sensor
+  // Resolve an Extra Sensors target ("extra-fan-1", "extra-temp-2", …) to its live sensor
   // through the panel's own binding + label system, so the diagram always shows
   // the same channel the panel labels instead of hardcoded hwmon indices.
-  function aqSensor(target) {
+  function extraSensor(target) {
     if (!host) return null
     var key = host.boundKey(target)
     if (!key || DH.targetKindMismatch(host, target)) return null
     return host.sensorByKey(key)
   }
   function aqVal(target) {
-    var s = aqSensor(target)
+    var s = extraSensor(target)
     return s && s.value !== null && s.value !== undefined ? s.value : null
   }
   // Value for a window target via its bound sensor, falling back to the raw
@@ -118,11 +118,11 @@ Item {
   // "CPUfan" channel, the top (GPU-rad) fans the "GPUfan" channel. The pumps
   // are separate channels and are not drawn as spinning fan groups. All four
   // are pick-your-own channels: unassigned, they read 0 (blades idle).
-  readonly property real fanRpmBottom: selVal("aq-fan-1") || 0
-  readonly property real fanRpmTop: selVal("aq-fan-3") || 0
-  // Pumps are their own channels (aq-fan-2 = CPUpump, aq-fan-4 = GPUpump).
-  readonly property real pumpRpmCpu: selVal("aq-fan-2") || 0
-  readonly property real pumpRpmGpu: selVal("aq-fan-4") || 0
+  readonly property real fanRpmBottom: selVal("extra-fan-1") || 0
+  readonly property real fanRpmTop: selVal("extra-fan-3") || 0
+  // Pumps are their own channels (extra-fan-2 / extra-fan-4 by default).
+  readonly property real pumpRpmCpu: selVal("extra-fan-2") || 0
+  readonly property real pumpRpmGpu: selVal("extra-fan-4") || 0
 
   function rangeSpin(target, value, defLo, defHi, minSpin, maxSpin) {
     return DH.rangeSpin(host, target, value, defLo, defHi, minSpin, maxSpin)
@@ -146,20 +146,20 @@ Item {
       // Unassigned channels don't spin at all — the pump idle floor below only
       // keeps a SELECTED pump that reads near zero looking alive.
       // Fan groups: 0–2500 RPM fallback window, 0–0.5 rad/tick envelope.
-      if (diagram.selSensor("aq-fan-1"))
+      if (diagram.selSensor("extra-fan-1"))
         diagram.fanAngleBottom = (diagram.fanAngleBottom
-            + diagram.rangeSpin("aq-fan-1", diagram.fanRpmBottom, 0, 2500, 0, 0.5)) % twoPi
-      if (diagram.selSensor("aq-fan-3"))
+            + diagram.rangeSpin("extra-fan-1", diagram.fanRpmBottom, 0, 2500, 0, 0.5)) % twoPi
+      if (diagram.selSensor("extra-fan-3"))
         diagram.fanAngleTop = (diagram.fanAngleTop
-            + diagram.rangeSpin("aq-fan-3", diagram.fanRpmTop, 0, 2500, 0, 0.5)) % twoPi
+            + diagram.rangeSpin("extra-fan-3", diagram.fanRpmTop, 0, 2500, 0, 0.5)) % twoPi
       // Pump impellers: 1800–4000 RPM fallback window, 0.12–0.5 envelope (the
       // floor keeps an idle pump looking alive rather than frozen).
-      if (diagram.selSensor("aq-fan-2"))
+      if (diagram.selSensor("extra-fan-2"))
         diagram.pumpAngleCpu = (diagram.pumpAngleCpu
-            + diagram.rangeSpin("aq-fan-2", diagram.pumpRpmCpu, 1800, 4000, 0.12, 0.5)) % twoPi
-      if (diagram.selSensor("aq-fan-4"))
+            + diagram.rangeSpin("extra-fan-2", diagram.pumpRpmCpu, 1800, 4000, 0.12, 0.5)) % twoPi
+      if (diagram.selSensor("extra-fan-4"))
         diagram.pumpAngleGpu = (diagram.pumpAngleGpu
-            + diagram.rangeSpin("aq-fan-4", diagram.pumpRpmGpu, 1800, 4000, 0.12, 0.5)) % twoPi
+            + diagram.rangeSpin("extra-fan-4", diagram.pumpRpmGpu, 1800, 4000, 0.12, 0.5)) % twoPi
     }
   }
 
@@ -174,8 +174,8 @@ Item {
   readonly property color accent: "#f7768e"     // red accent: pumps + CPU loop
   readonly property color loopGpu: "#7dcfff"    // cyan: GPU coolant loop
   // Fade bases for the Ranges-tab colouring: the cool end of the diagram's
-  // heat gradients (same value as palAqTemp in Panel.qml) for temperature-
-  // driven elements, and the panel's fan green (palAqFan) for fan/pump RPM
+  // heat gradients (same value as palTemp in Panel.qml) for temperature-
+  // driven elements, and the panel's fan green (palFan) for fan/pump RPM
   // readouts, so a range-driven diagram matches the window's readout colours.
   readonly property color coolBlue: "#7dcfff"
   readonly property color fanGreen: "#9ece6a"
@@ -324,8 +324,8 @@ Item {
       L.pumpGpuY = L.gpuRunY     // GPU pump sits on the loop's horizontal run
 
       // ---- live readings -------------------------------------------------
-      // CPU/GPU/RAM temps resolve through the panel's targets like the Aquaero
-      // ones (aq-temp-1/2/3), so rebinding a target moves its number together
+      // CPU/GPU/RAM temps resolve through the panel's targets like the Extra Sensors
+      // ones (extra-temp-1/2/3), so rebinding a target moves its number together
       // with its colour/scale; the raw sampler field is the fallback when the
       // bound key has no catalog entry.
       var d = diagram.doc
@@ -333,9 +333,9 @@ Item {
         cpuT: diagram.boundVal("cpu-temp", d && d.cpu ? d.cpu.temp_c : null),
         gpuT: diagram.boundVal("gpu-temp", d && d.gpu ? d.gpu.temp_c : null),
         ramTemp: diagram.selVal("ram-temp"),   // pick-your-own: hidden until assigned
-        cpuRadT: diagram.selVal("aq-temp-1"),   // CPUrad — bottom (CPU-loop) rad
-        gpuRadT: diagram.selVal("aq-temp-2"),   // GPUrad — top (GPU-loop) rad
-        caseT: diagram.selVal("aq-temp-3"),      // Case — rear of the case
+        cpuRadT: diagram.selVal("extra-temp-1"),   // CPUrad — bottom (CPU-loop) rad
+        gpuRadT: diagram.selVal("extra-temp-2"),   // GPUrad — top (GPU-loop) rad
+        caseT: diagram.selVal("extra-temp-3"),      // Case — rear of the case
         vramT: diagram.selVal("vram-temp")      // pick-your-own: hidden until assigned
       }
 
@@ -443,15 +443,15 @@ Item {
         // Radiator caption: 10px visible gap to the slab (see L.gpuCaptionDy note).
         // Colour follows the top fans' Ranges-tab range when one is set. Hidden
         // until the user assigns the channel in the Case tab.
-        if (diagram.selSensor("aq-fan-3"))
+        if (diagram.selSensor("extra-fan-3"))
           label("GPU RAD FANS " + Math.round(diagram.fanRpmTop) + "rpm", W / 2, L.topRadY + L.radH + L.gpuCaptionDy,
-                diagram.rangeStyle("aq-fan-3", diagram.fanRpmTop, diagram.fanGreen, diagram.labelDim).color, "center")
+                diagram.rangeStyle("extra-fan-3", diagram.fanRpmTop, diagram.fanGreen, diagram.labelDim).color, "center")
       }
       function paintFans() {
         // Blade colour fades with each group's Ranges-tab range like the
         // caption does (identity blue while no range is set).
-        var topBlade = diagram.rangeStyle("aq-fan-3", diagram.fanRpmTop, diagram.fanBlade, diagram.fanBlade).color
-        var botBlade = diagram.rangeStyle("aq-fan-1", diagram.fanRpmBottom, diagram.fanBlade, diagram.fanBlade).color
+        var topBlade = diagram.rangeStyle("extra-fan-3", diagram.fanRpmTop, diagram.fanBlade, diagram.fanBlade).color
+        var botBlade = diagram.rangeStyle("extra-fan-1", diagram.fanRpmBottom, diagram.fanBlade, diagram.fanBlade).color
         for (var i = 0; i < L.fanXs.length; i++)
           fan(L.fanXs[i], L.topFanY, L.fanR, diagram.fanAngleTop, topBlade)
         for (var j = 0; j < L.fanXs.length; j++)
@@ -462,9 +462,9 @@ Item {
         // See the GPU caption note: same 10px visible-gap rule, mirrored above
         // the bottom slab. Colour follows the bottom fans' Ranges-tab range.
         // Hidden until the user assigns the channel in the Case tab.
-        if (diagram.selSensor("aq-fan-1"))
+        if (diagram.selSensor("extra-fan-1"))
           label("CPU RAD FANS " + Math.round(diagram.fanRpmBottom) + "rpm", W / 2, L.botRadY + L.cpuCaptionDy,
-                diagram.rangeStyle("aq-fan-1", diagram.fanRpmBottom, diagram.fanGreen, diagram.labelDim).color, "center")
+                diagram.rangeStyle("extra-fan-1", diagram.fanRpmBottom, diagram.fanGreen, diagram.labelDim).color, "center")
       }
 
       // ---- motherboard + CPU/RAM/GPU blocks -------------------------------
@@ -534,12 +534,12 @@ Item {
         // CPU circuit — closed loop via the bottom radiator; colour = CPUrad
         // heat (its Ranges-tab range when one is set, else the 20–40°C band).
         ctx.lineWidth = L.loopWidth
-        ctx.strokeStyle = diagram.rangeStyle("aq-temp-1", R.cpuRadT, diagram.coolBlue, diagram.coolantColor(R.cpuRadT), 20, 40).color
+        ctx.strokeStyle = diagram.rangeStyle("extra-temp-1", R.cpuRadT, diagram.coolBlue, diagram.coolantColor(R.cpuRadT), 20, 40).color
         strokePath(cpuLoop)
         // GPU circuit — closed loop via the top radiator, into both ends;
         // colour = GPUrad heat (its Ranges-tab range when one is set, else
         // the 30–40°C band).
-        ctx.strokeStyle = diagram.rangeStyle("aq-temp-2", R.gpuRadT, diagram.coolBlue, diagram.coolantColor(R.gpuRadT, 30, 40), 30, 40).color
+        ctx.strokeStyle = diagram.rangeStyle("extra-temp-2", R.gpuRadT, diagram.coolBlue, diagram.coolantColor(R.gpuRadT, 30, 40), 30, 40).color
         strokePath(gpuLoop)
       }
 
@@ -551,9 +551,9 @@ Item {
         // Casing colour = the loop's coolant heat, same range-driven colour as
         // the tubing (Ranges-tab range when set, else the hardcoded band).
         pump(L.pumpCpuX, L.pumpCpuY, diagram.pumpAngleCpu,
-             diagram.rangeStyle("aq-temp-1", R.cpuRadT, diagram.coolBlue, diagram.coolantColor(R.cpuRadT), 20, 40).color)
+             diagram.rangeStyle("extra-temp-1", R.cpuRadT, diagram.coolBlue, diagram.coolantColor(R.cpuRadT), 20, 40).color)
         pump(L.pumpGpuX, L.pumpGpuY, diagram.pumpAngleGpu,
-             diagram.rangeStyle("aq-temp-2", R.gpuRadT, diagram.coolBlue, diagram.coolantColor(R.gpuRadT, 30, 40), 30, 40).color)
+             diagram.rangeStyle("extra-temp-2", R.gpuRadT, diagram.coolBlue, diagram.coolantColor(R.gpuRadT, 30, 40), 30, 40).color)
       }
 
       // ---- live readings overlay ----------------------------------------
@@ -592,19 +592,19 @@ Item {
         // Margin readouts (x=42) — one unified bar size (h=34), evenly spaced:
         // TOP RAD near the top, CASE centred on the case midline (y=300), BOT RAD
         // near the bottom. Each temp sits centred 14px below its bulb. All three
-        // are pick-your-own aquaero channels: bar + label + readout stay hidden
+        // are pick-your-own Extra Sensors channels: bar + label + readout stay hidden
         // until the channel is assigned in the Case tab.
         // Top radiator (GPU loop) coolant — window matches the GPU loop's
         // 30–40 band so tubing, pump and thermometer agree (R2-17).
-        if (diagram.selSensor("aq-temp-2")) {
-          var topS = diagram.rangeStyle("aq-temp-2", R.gpuRadT, diagram.coolBlue, diagram.coolantColor(R.gpuRadT, 30, 40), 30, 40)
+        if (diagram.selSensor("extra-temp-2")) {
+          var topS = diagram.rangeStyle("extra-temp-2", R.gpuRadT, diagram.coolBlue, diagram.coolantColor(R.gpuRadT, 30, 40), 30, 40)
           thermometer(L.marginX, L.topRadY + L.topRadThermoDy, L.marginBarH, R.gpuRadT, topS.color, topS.lo, topS.hi)
           tempTextCentred(fmtT(R.gpuRadT), L.marginX, L.topRadY + L.topRadThermoTextDy, topS.color)
         }
         // Case temperature — rear of the case (left wall), centred. Keeps its
         // "CASE" label above the bar; neutral until a range is set for it.
-        if (diagram.selSensor("aq-temp-3")) {
-          var caseS = diagram.rangeStyle("aq-temp-3", R.caseT, diagram.label, diagram.label, 0, 50)
+        if (diagram.selSensor("extra-temp-3")) {
+          var caseS = diagram.rangeStyle("extra-temp-3", R.caseT, diagram.label, diagram.label, 0, 50)
           thermometer(L.marginX, L.caseThermoY, L.marginBarH, R.caseT, caseS.color, caseS.lo, caseS.hi)
           label("CASE", L.marginX, L.caseThermoY + L.caseLabelDy, diagram.labelDim, "center")
           tempTextCentred(fmtT(R.caseT), L.marginX, L.caseThermoY + L.caseTextDy, caseS.color)
@@ -612,20 +612,20 @@ Item {
         // Bottom radiator (CPU loop) coolant. Bar tracks the bottom rad slab;
         // the bar top derives from the slab (botRadY - 38). Window matches the
         // CPU loop's 20–40 band (R2-17).
-        if (diagram.selSensor("aq-temp-1")) {
-          var botS = diagram.rangeStyle("aq-temp-1", R.cpuRadT, diagram.coolBlue, diagram.coolantColor(R.cpuRadT), 20, 40)
+        if (diagram.selSensor("extra-temp-1")) {
+          var botS = diagram.rangeStyle("extra-temp-1", R.cpuRadT, diagram.coolBlue, diagram.coolantColor(R.cpuRadT), 20, 40)
           thermometer(L.marginX, L.botRadThermoY, L.marginBarH, R.cpuRadT, botS.color, botS.lo, botS.hi)
           tempTextCentred(fmtT(R.cpuRadT), L.marginX, L.botRadThermoY + L.botRadThermoTextDy, botS.color)
         }
         // Pump RPM readouts beside each impeller, colour-matched to the pump/loop
         // they belong to (fan green fade when their channel has a range); just
         // the RPM value, no label. Hidden until the pump channel is assigned.
-        if (diagram.selSensor("aq-fan-2"))
+        if (diagram.selSensor("extra-fan-2"))
           tempTextRight(Math.round(diagram.pumpRpmCpu) + " RPM", L.cpuPumpTextX, L.cpuPumpTextY,
-                        diagram.rangeStyle("aq-fan-2", diagram.pumpRpmCpu, diagram.fanGreen, diagram.label).color)
-        if (diagram.selSensor("aq-fan-4"))
+                        diagram.rangeStyle("extra-fan-2", diagram.pumpRpmCpu, diagram.fanGreen, diagram.label).color)
+        if (diagram.selSensor("extra-fan-4"))
           tempText(Math.round(diagram.pumpRpmGpu) + " RPM", L.gpuPumpTextX, L.gpuPumpTextY,
-                   diagram.rangeStyle("aq-fan-4", diagram.pumpRpmGpu, diagram.fanGreen, diagram.label).color)
+                   diagram.rangeStyle("extra-fan-4", diagram.pumpRpmGpu, diagram.fanGreen, diagram.label).color)
       }
 
       // ---- orientation hint ---------------------------------------------

@@ -9,11 +9,11 @@ semantic versioning. The plugin is pre-release: development builds carry an
 
 ### Added
 
-- A fifth Extra Sensors fan graph slot (`aq-fan-5`). The fan graphs share one
+- A fifth Extra Sensors fan graph slot (`extra-fan-5`). The fan graphs share one
   row sized to the number of visible slots, so up to five fans — for example
   three motherboard headers plus both GPU fans — sit side by side across the
-  full width. Without an Aquaero card the sampler fills the fifth slot with
-  the next fan it finds (a two-fan GPU now fills slots 4 and 5).
+  full width. The sampler fills the fifth slot with the next fan it finds (a
+  two-fan GPU now fills slots 4 and 5).
 - Process table keyboard navigation and kill: arrow keys move the row
   selection, `t` or Delete sends SIGTERM and `K` sends SIGKILL to the
   selected process; right-clicking a row offers both in a menu. The
@@ -28,9 +28,9 @@ semantic versioning. The plugin is pre-release: development builds carry an
 - GPU fan speed: RPM from NVML (`nvmlDeviceGetFanSpeedRPM`), with the
   `nvidia-smi` percentage kept as a separate GPU sensor and used as a fallback
   where the RPM API is unavailable. Settings group it with the other GPU
-  sensors; the dashboard shows it in the Extra Sensors fan row. Without an
-  Aquaero card, the Extra Sensors fan slots show the machine's other fans
-  (motherboard headers, then the GPU fan) instead of four dashes.
+  sensors; the dashboard shows it in the Extra Sensors fan row. The Extra
+  Sensors fan slots default to the machine's own fans — motherboard headers
+  first, GPU fans last — instead of dashes.
 - Per-process GPU use on NVIDIA: VRAM from `nvidia-smi` and utilization from
   `nvidia-smi pmon` when the driver exposes it. AMD keeps the DRM-fdinfo path;
   when a driver has no number, the process tab shows `—` rather than a
@@ -51,6 +51,14 @@ semantic versioning. The plugin is pre-release: development builds carry an
 
 ### Changed
 
+- Extra Sensors are now fully generic: every temp/fan sensor from any chip
+  (Aquaero card, motherboard headers, …) is picked up the same way, the slot
+  defaults fill in channel order (board sensors first, GPU fans last) with
+  neutral "Temp N"/"Fan N" names, and fan RPM shows its percentage against
+  the Ranges-tab range (2000 RPM default) like any other fan. Saved
+  `aq-temp-*`/`aq-fan-*` bindings, names and disabled targets migrate to the
+  new `extra-*` slot ids on first launch (idempotent; an existing `extra-*`
+  key always wins).
 - Colour fading and temperature alerts now use the fixed per-kind default
   ranges when a sensor has no saved manual range, instead of hardcoded
   per-element windows (Case diagram colours/thermometers) or staying silent
