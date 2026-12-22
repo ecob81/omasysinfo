@@ -1455,7 +1455,10 @@ def hwmon_sensors():
                 text = f"{round(value)}°C"
             elif kind == "fan":
                 value = raw
-                display = str(raw)
+                # The bar shows this compact string: keep the unit on it so a
+                # fan/pump segment reads "1250RPM" instead of a bare number
+                # (dashboard `text` below already carries RPM + %).
+                display = f"{raw}RPM"
                 text = f"{raw}RPM"
                 # The % scales off the Ranges tab: the saved range for this
                 # sensor, or the per-kind fan default (2000 RPM, matching the

@@ -69,6 +69,9 @@ semantic versioning. The plugin is pre-release: development builds carry an
 
 ### Changed
 
+- Fan and pump segments on the bar now carry their unit: the compact reading
+  shows "1250RPM" instead of a bare number (the dashboard reading already
+  showed RPM + %).
 - Case-diagram fan and pump spinners run at a quarter of their previous
   speed (single scale in the shared spin helper), so a max-speed fan stays
   legible instead of blurring.
