@@ -80,13 +80,14 @@ helper, and how the plugin degrades without each (nulls → dashes).
 GitHub release + tagged zip (A1); screenshots/GIF of the dashboard in the
 README; consider an Omarchy marketplace listing.
 
-### A8. 🔶 UX polish — Icon-mode tooltip summary (the rest dropped)
+### A8. ✅ UX polish — Icon-mode tooltip summary (the rest dropped)
 User decision 2026-12-22: dropped "reset all settings" button, WiFi/disk-rate
-alert thresholds, and process-list pause-on-hover. Kept: hovering the bar
-icon in Icon mode should summarise the active bar sensors (name: value per
-line, matching the Value-mode segment readouts). Scheduled after B7.
+alert thresholds, and process-list pause-on-hover. Kept and done: hovering the
+bar icon in Icon mode now summarises the active bar sensors — one "name: value"
+line per sensor via `sensorName`/`sensorText`, matching the Value-mode segment
+tooltips (the bar renders tooltips as plain text, so renames show literally).
 **Done 2026-12-22:** process-section logo — the PROCESSES title now carries
-the same section-icon treatment as the other sections ( tasks glyph,
+the same section-icon treatment as the other sections (󰊮 tasks glyph,
 before the title). The shared ProcTable title row covers both the main
 window and the dedicated tab.
 

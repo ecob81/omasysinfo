@@ -9,6 +9,10 @@ semantic versioning. The plugin is pre-release: development builds carry an
 
 ### Added
 
+- **Icon-mode bar tooltip summary** — hovering the bar icon in Icon mode now
+  lists every active bar sensor as its own "name: value" line (the same
+  readouts the Value-mode segments show), so Icon mode keeps the per-sensor
+  information in one tooltip. Rendered as plain text like all bar tooltips.
 - When an alert latches (temp, temp % of range, RAM, disk, or a fan dropping
   below its bound), the dashboard now shows a persistent banner naming the
   cause — e.g. "Alert: RAM usage above 95% (95% now)" — for as long as the

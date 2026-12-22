@@ -2865,7 +2865,16 @@ Panel {
       bar: root.bar
       // nf-md-memory (U+F035B), a CPU chip
       text: "󰍛"
+      // Icon mode has no per-sensor segments, so the icon's tooltip carries
+      // the summary: one "name: value" line per active bar sensor, matching
+      // the Value-mode segment tooltips. The bar renders tooltips as plain
+      // text (Bar.qml tooltipLabel), so renames show literally.
       tooltipText: "Omasysinfo — system monitor"
+        + (root.metrics && root.activeBarSensors.length > 0
+           ? root.activeBarSensors.map(function(k) {
+               return "\n" + root.sensorName(k) + ": " + root.sensorText(k)
+             }).join("")
+           : "")
         + (root.alertAny && root.alertSummary !== ""
            ? "\nAlert: " + root.alertSummary : "")
       active: root.alertAny
