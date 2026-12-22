@@ -170,9 +170,10 @@ function selVal(host, target) {
 // Spin rate (radians per 50 ms tick) for a rotating element, normalised to
 // its channel's effective range (saved Ranges-tab range, else the fixed
 // per-kind default): range-min spins at `minSpin`, range-max at `maxSpin`,
-// linear between and clamped. Only when no range exists at all does the
-// element keep its fallback scale (the defLo–defHi window through the same
-// envelope).
+// linear between and clamped — then quarter-scaled so even a max-speed
+// spinner stays legible (~0.4 rev/s) instead of blurring. Only when no
+// range exists at all does the element keep its fallback scale (the
+// defLo–defHi window through the same envelope).
 function rangeSpin(host, target, value, defLo, defHi, minSpin, maxSpin) {
   var lo = defLo, hi = defHi
   if (host) {
@@ -188,7 +189,7 @@ function rangeSpin(host, target, value, defLo, defHi, minSpin, maxSpin) {
     if (f < 0) f = 0
     if (f > 1) f = 1
   }
-  return minSpin + f * (maxSpin - minSpin)
+  return (minSpin + f * (maxSpin - minSpin)) / 4
 }
 
 // Ranges-tab integration: one helper every live-coloured element goes

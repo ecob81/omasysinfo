@@ -51,6 +51,9 @@ semantic versioning. The plugin is pre-release: development builds carry an
 
 ### Changed
 
+- Case-diagram fan and pump spinners run at a quarter of their previous
+  speed (single scale in the shared spin helper), so a max-speed fan stays
+  legible instead of blurring.
 - Extra Sensors are now fully generic: every temp/fan sensor from any chip
   (Aquaero card, motherboard headers, …) is picked up the same way, the slot
   defaults fill in channel order (board sensors first, GPU fans last) with

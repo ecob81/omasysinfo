@@ -118,8 +118,9 @@ Item {
     repeat: true
     onTriggered: {
       var twoPi = 2 * Math.PI
-      // Fans: 0–2500 RPM fallback window, 0–0.5 rad/tick envelope. Each GPU
-      // fan steps on its own channel's RPM; unassigned channels don't spin.
+      // Fans: 0–2500 RPM fallback window, 0–0.5 rad/tick envelope (quarter-
+      // scaled by rangeSpin). Each GPU fan steps on its own channel's RPM;
+      // unassigned channels don't spin.
       if (diagram.selSensor("gpu-fan-1"))
         diagram.fanAngleGpu1 = (diagram.fanAngleGpu1
             + diagram.rangeSpin("gpu-fan-1", diagram.fanRpmGpu1, 0, 2500, 0, 0.5)) % twoPi

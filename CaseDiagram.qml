@@ -132,7 +132,8 @@ Item {
   // comes from rangeSpin(): normalised to its channel's Ranges-tab range when
   // one is set (range max = fastest), else its fallback RPM window — so an
   // element near its range max visibly spins faster than one near the min.
-  // The envelopes keep even max speed a legible ~1.5 rev/s instead of a blur.
+  // The envelopes plus the helper's quarter-speed scale keep even max speed
+  // a legible ~0.4 rev/s instead of a blur.
   // Runs only while the CASE tab is actually showing (host.mainTab === 2); a
   // child item's own `visible` stays true when its parent tab is hidden, so we
   // gate on the tab condition directly.
