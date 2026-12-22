@@ -9,6 +9,9 @@ semantic versioning. The plugin is pre-release: development builds carry an
 
 ### Added
 
+- The PROCESSES section title now carries a section logo (the  tasks
+  glyph) before it, matching the icon treatment of the other sections —
+  in the main window and on the dedicated Processes tab alike.
 - Extra Sensors is a pool of twelve generic slots — up to six per dashboard
   row — and any sensor kind can be bound to any slot. Each row sizes its
   columns so the visible slots sit side by side across the full width. The

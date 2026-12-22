@@ -49,6 +49,15 @@ Rectangle {
     height: Math.max(procTitleText.implicitHeight, procFilterInput.implicitHeight)
     spacing: Style.space(4)
     Text {
+      id: procIcon
+      textFormat: Text.PlainText
+      anchors.verticalCenter: parent.verticalCenter
+      text: ""
+      color: host.palExtraTitle
+      font.family: host.bar.fontFamily
+      font.pixelSize: Style.font.subtitle
+    }
+    Text {
       id: procTitleText
       textFormat: Text.PlainText
       anchors.verticalCenter: parent.verticalCenter
@@ -98,7 +107,8 @@ Rectangle {
     }
     // Section rule: a line from after the title to the right edge.
     Rectangle {
-      width: Math.max(0, parent.width - procTitleText.implicitWidth
+      width: Math.max(0, parent.width - procIcon.implicitWidth
+             - Style.space(4) - procTitleText.implicitWidth
              - (procStatusText.visible ? procStatusText.implicitWidth + Style.space(4) : 0)
              - Style.space(8))
       height: 2

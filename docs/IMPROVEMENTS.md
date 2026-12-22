@@ -81,9 +81,10 @@ README; consider an Omarchy marketplace listing.
 ### A8. 🔶 UX polish candidates (each is a feature — ask before doing)
 "Reset all settings" button; alert thresholds for WiFi/disk rates;
 process-list pause-on-hover; Icon-mode tooltip summary.
-**Requested 2026-12-22:** a logo for the process section when it's shown
-in the main window (dashboard) — currently it renders as a plain titled
-table like the other sections.
+**Done 2026-12-22:** process-section logo — the PROCESSES title now carries
+the same section-icon treatment as the other sections ( tasks glyph,
+before the title). The shared ProcTable title row covers both the main
+window and the dedicated tab.
 
 ---
 
