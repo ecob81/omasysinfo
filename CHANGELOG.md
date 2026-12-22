@@ -13,8 +13,12 @@ semantic versioning. The plugin is pre-release: development builds carry an
   row — and any sensor kind can be bound to any slot. Each row sizes its
   columns so the visible slots sit side by side across the full width. The
   sampler defaults fill row 1 with the Extra Sensors temps and row 2 with the
-  machine's fans (board headers first, GPU fans last), with neutral
-  "Temp N"/"Fan N" names.
+  machine's fans (board headers first, GPU fans last), with generic
+  "Sensor N" names (N = the slot number).
+- Sensor dropdowns gained an explicit "no sensor" option (Window tab and Case
+  tab): picking it unbinds the target for good — a new `unboundTargets` list
+  keeps the default binding from taking over again — and picking any sensor
+  clears it.
 - Process table keyboard navigation and kill: arrow keys move the row
   selection, `t` or Delete sends SIGTERM and `K` sends SIGKILL to the
   selected process; right-clicking a row offers both in a menu. The

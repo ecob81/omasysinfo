@@ -84,6 +84,12 @@
         "description": "Individual main-window readings unchecked in the settings Window tab."
       },
       {
+        "key": "unboundTargets",
+        "type": "string[]",
+        "label": "No-sensor targets",
+        "description": "Main-window targets explicitly set to \"no sensor\" in the settings Window tab."
+      },
+      {
         "key": "disabledDisks",
         "type": "string[]",
         "label": "Hidden disks",

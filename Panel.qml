@@ -316,7 +316,7 @@ Panel {
   // R8-2: pick-your-own rows get a blank option so an assigned channel can be
   // unassigned (setBinding("") deletes the binding and hides the readout).
   readonly property var caseSensorOptionsWithBlank:
-    [{ value: "", label: "— hidden —" }].concat(root.caseSensorOptions)
+    [{ value: "", label: "no sensor" }].concat(root.caseSensorOptions)
 
   readonly property var sensorCategoryOrder: ["CPU", "GPU", "Memory", "Disks",
     "Network", "Extra Sensors", "Motherboard", "Other"]
@@ -509,6 +509,10 @@ Panel {
   // it. Only overrides are stored, so defaults follow the detected hardware.
   readonly property var windowBindings: objectFrom(setting("windowBindings", ({})))
   readonly property var windowNames: objectFrom(setting("windowNames", ({})))
+  // Targets the user explicitly set to "no sensor": they stay unbound even
+  // though a default binding exists, so the readout hides instead of falling
+  // back to the detected hardware.
+  readonly property var unboundTargets: arrayFrom(setting("unboundTargets", []))
 
   function defaultKeyFor(target) {
     var d = root.defaultBindings[target]
@@ -522,6 +526,7 @@ Panel {
   // checkbox. Used by windowTargetVisible() and the Case diagrams to tell a
   // disabled sensor apart from an unbound target.
   function rawBoundKey(target) {
+    if (root.unboundTargets.indexOf(target) >= 0) return ""
     var key = root.windowBindings[target]
     if (key && root.sensorByKey(key)) return key
     var def = root.defaultKeyFor(target)
@@ -777,13 +782,22 @@ Panel {
   }
   function setBinding(target, key) {
     var m = objectFrom(root.windowBindings)
+    var u = root.unboundTargets.slice()
     // Store any picked sensor, even when it equals the target's automatic
     // default: the Case-tab rows read windowBindings directly (no default
     // fallback), so dropping a default-equal pick would make the dropdown
-    // snap back to blank and leave the readout hidden.
-    if (!key) delete m[target]
-    else m[target] = key
-    root.persistSettings({ windowBindings: m })
+    // snap back to blank and leave the readout hidden. An empty pick is the
+    // explicit "no sensor" choice: record it so the default binding does not
+    // take over again.
+    if (!key) {
+      delete m[target]
+      if (u.indexOf(target) < 0) u.push(target)
+    } else {
+      m[target] = key
+      var ui = u.indexOf(target)
+      if (ui >= 0) u.splice(ui, 1)
+    }
+    root.persistSettings({ windowBindings: m, unboundTargets: u })
   }
   function setName(target, name) {
     var m = objectFrom(root.windowNames)

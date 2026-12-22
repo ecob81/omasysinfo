@@ -1714,15 +1714,18 @@ def build_defaults(sensors, disk_rows, wifi_iface, models):
     # Generic Extra Sensors slots (up to six per dashboard row): rows default
     # to the Extra Sensors temps on row 1 (slots 1-4) and the fans on row 2
     # (slots 7-11), matching the pre-generic layout. Slots 5, 6 and 12 start
-    # unbound — the user binds anything to any slot.
+    # unbound — the user binds anything to any slot. Default names are generic
+    # ("Sensor N", N = the slot number), never kind-coded.
     for i in range(1, 5):
         defaults[f"extra-sensor-{i}"] = {
             "key": extra_temps[i - 1] if i - 1 < len(extra_temps) else "",
-            "name": f"Temp {i}"}
+            "name": f"Sensor {i}"}
     for i in range(1, 6):
         defaults[f"extra-sensor-{i + 6}"] = {
             "key": fans[i - 1] if i - 1 < len(fans) else "",
-            "name": f"Fan {i}"}
+            "name": f"Sensor {i + 6}"}
+    for i in (5, 6, 12):
+        defaults[f"extra-sensor-{i}"] = {"key": "", "name": f"Sensor {i}"}
 
     if wifi_iface:
         defaults["wifi-down"] = {"key": f"net:{wifi_iface}:down", "name": ""}

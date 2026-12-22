@@ -828,7 +828,11 @@ KeyboardPanel {
                         rowHeight: Style.space(20)
                         showLabel: false
                         placeholderText: "select sensor"
-                        options: host.enabledSensorOptions
+                        // "no sensor" clears the binding — picking a sensor
+                        // that is no longer enabled would otherwise strand
+                        // the readout on a hidden source.
+                        options: [{ value: "", label: "no sensor" }]
+                                 .concat(host.enabledSensorOptions)
                         value: host.boundKey(modelData.id)
                         onChanged: function(v) { host.setBinding(modelData.id, v) }
                       }
@@ -1555,7 +1559,7 @@ KeyboardPanel {
               topPadding: Style.space(10)
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
-              text: "Pick which sensor feeds each readout in the case diagram. CPU and GPU temps default to their usual sensors; every other readout shows the sensor feeding it automatically and stays hidden in the diagram until you assign it one here. Choosing “— hidden —” turns a readout off."
+              text: "Pick which sensor feeds each readout in the case diagram. CPU and GPU temps default to their usual sensors; every other readout shows the sensor feeding it automatically and stays hidden in the diagram until you assign it one here. Choosing “no sensor” turns a readout off."
               color: Commons.Color.muted
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
@@ -1583,7 +1587,7 @@ KeyboardPanel {
                   showLabel: false
                   placeholderText: "select sensor"
                   // R9-1: every Case row whose diagram element hides without
-                  // an explicit binding gets the "— hidden —" escape hatch —
+                  // an explicit binding gets the "no sensor" escape hatch —
                   // that's all rows except CPU/GPU temp, whose elements always
                   // show via their default (boundVal).
                   options: (modelData.target === "cpu-temp" || modelData.target === "gpu-temp")
