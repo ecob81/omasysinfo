@@ -2,10 +2,13 @@
 
 All notable changes to omasysinfo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
-semantic versioning. The plugin is pre-release: development builds carry an
-`-alpha.N` suffix (e.g. `1.4.0-alpha.1`) until an official release is cut.
+semantic versioning. Development builds toward the next release carry an
+`-alpha.N` suffix (e.g. `1.5.0-alpha.1`); official releases are tagged
+`vX.Y.Z`.
 
 ## [Unreleased]
+
+## [1.4.0] - 2026-12-23
 
 ### Added
 
@@ -145,6 +148,13 @@ semantic versioning. The plugin is pre-release: development builds carry an
 
 ### Fixed
 
+- Bar tooltips now update live: while a bar widget stays hovered, its
+  tooltip text refreshes at the sample cadence instead of freezing at the
+  values from pointer entry. The push only fires when the text actually
+  changed, so there is no blink.
+- Two-way graph lines honour the colour picker: the WiFi upload and disk
+  write lines used the fixed fallback colour while the download/read line
+  and the text readouts already followed the swatch.
 - Switching case diagrams (king95 ↔ ridge) no longer flashes the desktop:
   both diagrams stay instantiated and only `visible` swaps, so the
   content-sized window no longer collapses for a frame while a Loader

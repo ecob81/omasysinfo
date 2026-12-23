@@ -21,13 +21,14 @@ still open). Rules for this file:
 
 ## A. Product / architecture improvements
 
-### A1. ✅ Commit + release — mostly done, one step left
+### A1. ✅ Commit + release — done (official 1.4.0 cut 2026-12-23)
 The batch is committed and pushed (`d1ca43e`, rounds as `64c8dfa`,
 `ae6f894`, `f4938f1`, naming as `185e9a0`/`f4938f1`; version
 1.4.0-alpha.4).
-**Remaining:** cut an official `1.4.0` release — move the CHANGELOG
-`[Unreleased]` block into `1.4.0`, tag, and attach a tagged zip so
-`omarchy plugin add <url>` installs a known version instead of HEAD.
+**Done 2026-12-23:** CHANGELOG `[Unreleased]` moved into `[1.4.0] -
+2026-12-23` (with the C6 live-tooltip and C1 picker-fix entries),
+manifest bumped to 1.4.0, tagged `v1.4.0`, GitHub release created with
+the tagged zip attached.
 
 ### A2. ⬜ Theme adaptivity (biggest visual win)
 **Problem:** the `pal*` palette (`palLoadGraph`, `palAqTemp`,
@@ -169,7 +170,11 @@ in HANDOFF.md refer to their pre-move locations.
 
 ## C. User-requested items (2026-12-22)
 
-### C1. 🔶 WiFi colour picker only changes the text — graph line ignores it (bug, ROOT CAUSE FOUND 2026-12-22)
+### C1. ✅ WiFi colour picker only changes the text — graph line ignores it (bug, FIXED 2026-12-23)
+**Shipped:** commit `18f7f3c` — `paintGraph()` now resolves the negative
+series colour from `rangeColor(extraKey)` before falling back to the
+canvas's fixed `negLineColor`, so the upload/write line follows its
+swatch like everything else. Applies to any future two-way graph.
 **Report:** picking a swatch changes the temperature/rate TEXT but nothing
 else.
 **Root cause (verified in code):** `paintGraph()` (Panel.qml ~l.2464) draws
@@ -291,9 +296,9 @@ the sample cadence, no blink; tooltip still hides on pointer exit. ✔
 ---
 
 ## Priority order suggestion
-1. A1 release step (finish what's shipped).
-2. **C1 WiFi picker fix (bug), C2 disk temp picker, C3/C4 bar options,
-   C5 All/None — the user-requested batch, in that order** (C6 done).
+1. ~~A1 release step~~ — done: official 1.4.0 cut 2026-12-23.
+2. **C2 disk temp picker, C3/C4 bar options, C5 All/None — the
+   user-requested batch, in that order** (C1, C6 done).
 3. A2 theme adaptivity (biggest visible win).
 4. B3 (with user OK), then B5, B6 as separate sessions.
 5. A6/A7 docs & publishing whenever convenient; A4 only on request.

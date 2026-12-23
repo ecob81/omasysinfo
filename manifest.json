@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "omasysinfo",
   "name": "Omasysinfo",
-  "version": "1.4.0-alpha.4",
+  "version": "1.4.0",
   "author": "ecob",
   "description": "Full system monitor for the bar: CPU, RAM, GPU, VRAM, disks, fan controller temps and fans, WiFi \u2014 a dashboard with live graphs. Bar shows a plain icon or any sensor's live value.",
   "kinds": [
