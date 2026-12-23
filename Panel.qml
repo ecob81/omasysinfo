@@ -1811,6 +1811,15 @@ Panel {
   property int paintRevision: 0
   property int lastGraphSeq: -1
   property var latestSensors: []
+  // The Value-mode delegate currently hovered, so the live tooltip push knows
+  // which segment (if any) the bar's tooltip is showing.
+  property var hoveredBarSegment: null
+  // Last tooltip text pushed to the bar, and when the current hover began —
+  // the bar's tooltip is re-shown (warm) only when the text changed, and not
+  // at all in the first moments of a hover so its 400 ms show delay is never
+  // restarted by a push.
+  property string lastTipText: ""
+  property int tipHoverAt: 0
 
   // Settings popup (cog in the bar) — separate from the dashboard panel.
   property bool settingsOpen: false
@@ -1937,6 +1946,7 @@ Panel {
     root.checkAlerts()
     root.trackSessionPeaks()
     sampleSeq++
+    root.pushLiveTooltip()
   }
 
   // ---- Threshold alerts (improvement #6) --------------------------------
@@ -2551,6 +2561,30 @@ Panel {
     samplerProc.write("now\n")
   }
 
+  // The bar snapshots tooltipText when the pointer lands on a button, so a
+  // hovered tooltip would otherwise freeze at the values from that moment.
+  // The bar-plugin facade exposes no writable tooltip state, so re-run the
+  // bar's showTooltip on every sample whose text changed — the warm path
+  // re-shows it at once. Nothing is pushed during the first 600 ms of a
+  // hover, so the bar's own 400 ms show delay is never restarted by a push.
+  // If this visibly blinks the bubble on each update, the fallback is a
+  // plugin-owned tooltip window (same PanelWindow scaffolding as the
+  // dashboard's KeyboardPanel).
+  function pushLiveTooltip() {
+    if (!root.bar) return
+    var target = root.hoveredBarSegment
+    if (!target && iconButton.tooltipHovered) target = iconButton
+    if (!target || !target.tooltipHovered) {
+      root.lastTipText = ""
+      return
+    }
+    if (Date.now() - root.tipHoverAt < 600) return
+    var text = target.tooltipText
+    if (text === root.lastTipText) return
+    root.lastTipText = text
+    root.bar.showTooltip(target, text)
+  }
+
   onSamplerWantedChanged: root.samplerSync()
   onSamplerRateSecChanged: {
     // Cadence changed while running: restart the loop at the new rate (brief
@@ -2877,6 +2911,9 @@ Panel {
            : "")
         + (root.alertAny && root.alertSummary !== ""
            ? "\nAlert: " + root.alertSummary : "")
+      onTooltipHoveredChanged: {
+        if (tooltipHovered) root.tipHoverAt = Date.now()
+      }
       active: root.alertAny
       onPressed: function(b) {
         if (b === Qt.RightButton) root.samplerRequestTick()
@@ -2914,6 +2951,14 @@ Panel {
           ? ": " + root.sensorText(modelData)
           : "") + (root.alertAny && root.alertSummary !== ""
           ? "\nAlert: " + root.alertSummary : "")
+        onTooltipHoveredChanged: {
+          if (tooltipHovered) {
+            root.hoveredBarSegment = segment
+            root.tipHoverAt = Date.now()
+          } else if (root.hoveredBarSegment === segment) {
+            root.hoveredBarSegment = null
+          }
+        }
         onPressed: function(b) {
           if (b === Qt.RightButton) root.samplerRequestTick()
           else {

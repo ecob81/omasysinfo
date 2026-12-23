@@ -167,10 +167,136 @@ in HANDOFF.md refer to their pre-move locations.
 
 ---
 
+## C. User-requested items (2026-12-22)
+
+### C1. 🔶 WiFi colour picker only changes the text — graph line ignores it (bug, ROOT CAUSE FOUND 2026-12-22)
+**Report:** picking a swatch changes the temperature/rate TEXT but nothing
+else.
+**Root cause (verified in code):** `paintGraph()` (Panel.qml ~l.2464) draws
+the negative series of two-way graphs as
+`canvas.negLineColor || lineCol` — and both two-way canvases hardcode
+their negative colour, bypassing the picker:
+- `gWifiIo` (l.4978): `property color negLineColor: root.palWifiUp` →
+  the UPLOAD line never takes the wifi-up swatch.
+- `gDiskIo` (l.4830): `property color negLineColor: root.palDiskWrite` →
+  the WRITE line never takes the disk-write swatch either (same bug).
+The positive series (download/read) and both text readouts go through
+`statColor`/`rangeColor(key)` and honour the picker — which is exactly the
+reported symptom.
+**Fix (one line, covers both graphs and any future two-way graph):** in
+`paintGraph`, compute the negative colour from the extra key's picker
+override first — the extraKey argument already IS the negative key
+(`paintGraph(gWifiIo, activeKey, boundKey("wifi-up"))`,
+`paintGraph(gDiskIo, activeKey, boundKey(writeTarget))`):
+```qml
+var negCol = (extraKey && extraKey !== key) ? root.rangeColor(extraKey) : null
+if (twoWay) series(negPts, negMax, negCol || canvas.negLineColor || lineCol,
+                   false, negBase, false, true)
+```
+(When read/download is hidden, activeKey == extraKey, `negPts` is empty, and
+the positive series already uses `lineCol` — no conflict.)
+**Verify:** pick a colour for WiFi up → upload line changes immediately;
+same for a disk Write swatch; pick for WiFi down / disk Read still works;
+restart persists.
+
+### C2. 🔶 Disk temperature colour picker missing (feature)
+**Cause (deliberate today):** the disk card's temp text has no sensor key
+of its own, so it gets no Ranges-tab row and no picker ("No sensor key of
+its own" comment at the disk temp Text in Panel.qml).
+**Do:** give each disk temp a synthetic catalog sensor in the sampler — in
+`build_sensors`, for each disk row add
+`sensor("disk:<mount>:temp", "<label> temp °C", "<label>temp", "Disks",
+"temp", temp_c, …)` (temp_c already exists in the row). Then:
+- `build_defaults` adds a `disk:<mount>:temp` default (visibility-only,
+  name = label).
+- Panel's disk temp text switches from the inline
+  `fadeColor(foreground, temp_c, {0,100})` to
+  `statColor("disk:<mount>:temp", …)` — giving it the picker, the fade,
+  and a Ranges row with min/max.
+- The Ranges tab picks it up automatically once the sensor feeds a window
+  target (or add the disk temp targets to `windowTargets` like the
+  `:used/:read/:write` ones).
+**Verify:** disk temp rows appear in Ranges with swatches; a picked colour
+changes the card's temp text; min/max affects the fade.
+
+### C3. 🔶 Bar "icon + sensors" display mode (feature)
+**Do:** extend `barMode` from `"Value" | "Icon"` with a third option
+`"Icon+Value"`:
+- `manifest.json`: add the option to the enum + description; default
+  unchanged.
+- `Panel.qml`: the icon `BarIconButton` currently hides in Value mode
+  (`visible: root.barMode !== "Value" || root.activeBarSensors.length === 0`)
+  and segments hide in Icon mode — make the new mode show the icon chip
+  AND the value segments (icon first, then segments). Width/spacing as for
+  Value mode.
+- SettingsPopup Bar tab: add the third radio option.
+**Verify:** select the mode → bar shows the chip + all selected sensor
+values; bar width grows; toggle/tooltip/right-click refresh still work in
+all three modes.
+
+### C4. 🔶 Bar tooltip on/off setting (feature)
+**Do:** new setting `barTooltips` (bool, default true) in
+`manifest.json` + a checkbox in the Bar tab.
+- `Panel.qml`: add `readonly property bool barTooltips:
+setting("barTooltips", true)`; the bar buttons' `tooltipText` bindings
+(icon + value segments) become
+`root.barTooltips ? <current text> : ""`.
+**Verify:** off → hovering bar items shows no tooltip; on → as today;
+persists across restart.
+
+### C5. 🔶 Select-all / deselect-all buttons in the settings tabs (feature)
+**Do:** add an "All / None" pair at the top of the affected tabs:
+- Sensors tab: per-category toggles already exist (`categoryAllEnabled` /
+  `toggleCategory`, Panel.qml ~798–810) — add row-level All/None that
+  calls `toggleCategory` for every category (or a dedicated
+  `setAllSensors(enabled)` that writes the whole `disabledSensors` list).
+- Window tab: All/None over `windowTargets` (writes
+  `disabledWindowTargets`; sections stay as-is or get their own pair).
+- Bar tab: All/None over `enabledSensors` (writes `barSensors`).
+- Ranges tab: All/None for the gradual tick and Auto tick columns
+  (writes `gradualColorOff` / `autoRanges` wholesale — reuse the same
+  array-write pattern as `resetSensorRanges`).
+Keep them as small text buttons on the tab header row; confirm dialogs
+not needed (R9-2's immediate refresh calls apply — call
+`noteCaseSensorOptions()`/`noteRanges*` where touched).
+**Verify:** each tab's All/None acts instantly on its rows; sampler-side
+state unaffected; no settings keys beyond the existing ones.
+
+### C6. ✅ Live bar tooltip updates (shipped 2026-12-23, user-verified)
+**Report:** the bar tooltip froze at the values from the moment the
+pointer landed; the user wanted it to refresh at the sample cadence
+(refreshRate / hiddenSampleRate) while hovered.
+**Root cause (found 2026-12-23):** the bar-plugin facade
+(`shell/Ui/PluginBarApi.qml`) exposes NO tooltip state — third-party
+widgets receive the facade, not the bar root (`Bar.qml injectProps`).
+The first attempt guarded on `bar.tooltipShown` / `bar.tooltipTarget`
+and wrote `bar.tooltipText`: all undefined on the facade, so
+`pushLiveTooltip()` early-returned on every sample and the bubble kept
+the entry-time snapshot the bar takes in `WidgetButton.onEntered`.
+**Fix:** `pushLiveTooltip()` now tracks the hovered target itself —
+`hoveredBarSegment` (Value-mode delegate's `onTooltipHoveredChanged`)
+or `iconButton.tooltipHovered` (Icon mode) — and re-calls the
+facade's `bar.showTooltip(target, text)`, but only when the text
+changed since the last push (`lastTipText`) and never within 600 ms
+of hover start (`tipHoverAt`), so the bar's own 400 ms show delay is
+never restarted by a push. The warm re-call re-shows at once; no new
+window, no system patch.
+**Fallback (not needed):** a plugin-owned tooltip window (PanelWindow,
+same KeyboardPanel scaffolding as the dashboard) was designed as the
+no-blink fallback in case the re-call blinked; user tested 2026-12-23 —
+values update at the sample cadence with no visible blink.
+**Verify:** hover icon and a Value segment → values update in place at
+the sample cadence, no blink; tooltip still hides on pointer exit. ✔
+
+---
+
 ## Priority order suggestion
 1. A1 release step (finish what's shipped).
-2. A2 theme adaptivity (biggest visible win).
-3. B3 (with user OK), then B5, B6 as separate sessions.
-4. A6/A7 docs & publishing whenever convenient; A4 only on request.
+2. **C1 WiFi picker fix (bug), C2 disk temp picker, C3/C4 bar options,
+   C5 All/None — the user-requested batch, in that order** (C6 done).
+3. A2 theme adaptivity (biggest visible win).
+4. B3 (with user OK), then B5, B6 as separate sessions.
+5. A6/A7 docs & publishing whenever convenient; A4 only on request.
 Done so far: B1, B2 (2026-12-21); A5, B4, B7 and the A8 trim (2026-12-22);
-the A8 Icon-mode tooltip summary is next after B7.
+the A8 Icon-mode tooltip summary is next after B7; C6 live bar tooltip
+(2026-12-23).
