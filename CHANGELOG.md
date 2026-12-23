@@ -8,6 +8,15 @@ semantic versioning. Development builds toward the next release carry an
 
 ## [Unreleased]
 
+### Added
+
+- The disk card's temperature readout has a sensor of its own
+  (`disk:<mount>:temp`): it gets a Ranges-tab row with min/max and a colour
+  swatch, a Window-tab binding row and a Sensors-tab checkbox, and the text
+  fades from the base colour to red over the chosen range like every other
+  temperature readout. Hiding its target or unticking the sensor hides the
+  readout, as before.
+
 ## [1.4.0] - 2026-12-23
 
 ### Added

@@ -3392,3 +3392,54 @@ sources could leak after the GPU2 alert fix. Found and fixed:
 Tests: new `test_hidden_and_kind_mismatched_sources_never_leak` in
 `tests/test_static.py`; static 6/6, sampler 8/8, `omarchy plugin validate .`
 clean. Cleared qmlcache and restarted shell; log clean.
+
+## C2: disk temp colour picker (2026-12-23)
+
+User asked to carry on; picked the next batch item (C2) from
+`docs/IMPROVEMENTS.md`. The disk card's temp readout had no sensor key of
+its own (deliberate at the time — comment at the disk temp Text), so it
+got no Ranges row, no colour picker and no range fade.
+
+Change (sampler + Panel, no new settings keys):
+- `bin/omasysinfo` `build_sensors`: each disk row with a temperature gets a
+  synthetic `disk:<mount>:temp` sensor (kind temp, category Disks,
+  `"<label> temp °C"` / `"<label> T"`); temp-less disks emit nothing extra.
+  `build_defaults` adds the matching `disk:<mount>:temp` default binding
+  (name = label) when the sensor key exists.
+- `Panel.qml`: `windowTargets` gains a `disk:<mount>:temp` row per disk
+  (guarded on `sensorByKey`, so temp-less disks are unchanged) — Window-tab
+  binding row + Ranges-tab row with swatch come from there. The card's temp
+  text now colours via `statColor("disk:<mount>:temp", foreground)`:
+  picker swatch, manual min/max and the 0–100 °C default fade. The old
+  inline `fadeColor(foreground, temp_c, rangeOf(temp_key) || default)`
+  (which faded on the NVMe hwmon key) is gone.
+- `diskTempVisible(mount)` additionally requires
+  `windowTargetVisible("disk:<mount>:temp")`, so the Window-tab toggle and
+  the Sensors-tab checkbox hide the readout like any other target. The
+  NVMe `temp_key` guard stays: unticking that sensor still hides it.
+- Disk temps stay out of `checkAlerts()`' tsrc (no disk temp alarms — not
+  requested).
+
+Tests: `test_disk_temp_sensors_and_defaults` (test_sampler.py — sensor
+shape + defaults, temp-less disk emits nothing), `test_disk_temp_has_own_sensor_key`
+(test_static.py — statColor call, old fade gone, target + visibility guard
+present). static 8/8, sampler 9/9, `omarchy plugin validate .` clean on a
+copy without `.tmp` (see below), deployed (md5 verified), qmlcache cleared,
+shell restarted, sampler `--loop` running the new code, log clean.
+
+Notes for next session:
+- `omarchy plugin validate .` fails IN THE REPO because `.tmp/qml-imports/qs/{Commons,Ui}`
+  (Dec-18 qmllint scaffolding symlinks) trip the validator's no-symlinks
+  rule. Left `.tmp` alone per AGENTS.md; validated a clean copy instead.
+  Ask the user before deleting `.tmp/qml-imports`.
+- `omarchy-restart-shell` run from this terminal timed out at 60 s and was
+  killed AFTER it killed the old shell but BEFORE dispatching the new one —
+  desktop left with no shell. Recovered by replicating the script's own
+  launch: `hyprctl dispatch 'hl.dsp.exec_cmd("omarchy-launch-shell")'` with
+  the live `HYPRLAND_INSTANCE_SIGNATURE` (newest dir under
+  `/run/user/1000/hypr`, or read `/proc/<quickshell pid>/environ`), then
+  polled `omarchy-shell shell ping`. Give restarts a longer timeout or run
+  them detached.
+- MAP.md anchors had drifted since d1bb97b (1.4.0 batch added ~700 lines);
+  fixed the Disks (4613–4876), WiFi+AI (4878–5494) and SettingsPopup
+  (5495–end) entries. Other MAP.md anchors may still be stale.

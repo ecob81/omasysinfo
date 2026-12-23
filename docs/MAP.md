@@ -45,9 +45,10 @@ Find exact lines with `rg -n '// ----' Panel.qml` or `scripts/outline.sh Panel.q
 - **3592–3599** — PROCESSES: `ProcTable { id: procTableSec; host: root }` — the table itself lives in `ProcTable.qml` (extracted 2026-12-21).
 - **3600–3650** — CASE tab, hosts `CaseDiagram { host: root }`; gated by `root.showCaseDiagram`.
 - **3651–3900** — Extra Sensors (extra sensor chips, fans, motherboard temps).
-- **3901–4161** — Disks cards.
-- **4162–4776** — WiFi + AI side by side (local llama-server or omarchy.agents usage records).
-- **4777–end** — `SettingsPopup` mount.
+- **4613–4876** — Disks cards (the temp readout is fed by the synthetic
+  `disk:<mount>:temp` target/sensor — C2).
+- **4878–5494** — WiFi + AI side by side (local llama-server or omarchy.agents usage records).
+- **5495–end** — `SettingsPopup` mount.
 
 ## SettingsPopup.qml section index
 

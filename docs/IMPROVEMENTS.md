@@ -204,7 +204,17 @@ the positive series already uses `lineCol` — no conflict.)
 same for a disk Write swatch; pick for WiFi down / disk Read still works;
 restart persists.
 
-### C2. 🔶 Disk temperature colour picker missing (feature)
+### C2. ✅ Disk temperature colour picker missing (feature)
+**Done 2026-12-23:** each disk with a temperature now gets a synthetic
+`disk:<mount>:temp` catalog sensor (kind temp, category Disks) in
+`build_sensors`, a matching default binding in `build_defaults`, and a
+`disk:<mount>:temp` entry in `windowTargets` (guarded on the sensor
+existing, so temp-less disks are unchanged). The card's temp text uses
+`statColor("disk:<mount>:temp", foreground)` — picker swatch, min/max range
+and the 0–100 °C default fade all work; `diskTempVisible` additionally
+honours the target's Window-tab toggle. Tests: `test_disk_temp_sensors_and_defaults`
+(test_sampler.py), `test_disk_temp_has_own_sensor_key` (test_static.py);
+static 8/8, sampler 9/9, plugin validate clean, deployed + shell restarted.
 **Cause (deliberate today):** the disk card's temp text has no sensor key
 of its own, so it gets no Ranges-tab row and no picker ("No sensor key of
 its own" comment at the disk temp Text in Panel.qml).
@@ -297,8 +307,8 @@ the sample cadence, no blink; tooltip still hides on pointer exit. ✔
 
 ## Priority order suggestion
 1. ~~A1 release step~~ — done: official 1.4.0 cut 2026-12-23.
-2. **C2 disk temp picker, C3/C4 bar options, C5 All/None — the
-   user-requested batch, in that order** (C1, C6 done).
+2. **C3/C4 bar options, C5 All/None — the
+   user-requested batch, in that order** (C1, C2, C6 done).
 3. A2 theme adaptivity (biggest visible win).
 4. B3 (with user OK), then B5, B6 as separate sessions.
 5. A6/A7 docs & publishing whenever convenient; A4 only on request.

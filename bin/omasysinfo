@@ -1629,6 +1629,13 @@ def build_sensors(cpu_usage_pct, cpu_power_w, cpu_freq_ghz, mem, gpu_row,
             out.append(sensor(f"{base}:{direction}", f"{row['label']} {name} MB/s",
                               f"{row['label']} {key}", "Disks", "rate", value,
                               compact, f"{value:.1f}MB/s" if value is not None else "—"))
+        # C2: the card's temp readout gets its own catalog sensor so it has a
+        # Ranges row, colour picker and range fade like every other target.
+        if row.get("temp_c") is not None:
+            out.append(sensor(base + ":temp", f"{row['label']} temp °C",
+                              row["label"] + " T", "Disks", "temp",
+                              row["temp_c"], f"{row['temp_c']}°",
+                              f"{row['temp_c']}°C"))
 
     if wifi_iface:
         net_base = f"net:{wifi_iface}"
@@ -1748,6 +1755,8 @@ def build_defaults(sensors, disk_rows, wifi_iface, models):
         defaults[base + ":used"] = {"key": base + ":used", "name": row["label"]}
         defaults[base + ":read"] = {"key": base + ":read", "name": ""}
         defaults[base + ":write"] = {"key": base + ":write", "name": ""}
+        if base + ":temp" in keys:
+            defaults[base + ":temp"] = {"key": base + ":temp", "name": row["label"]}
 
     return defaults
 

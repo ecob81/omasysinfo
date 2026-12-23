@@ -942,6 +942,12 @@ Panel {
                  label: label, desc: label + " read · graph + text" })
       out.push({ section: "Disks", id: base + ":write", mount: mount,
                  label: label, desc: label + " write · graph + text" })
+      // C2: the temp readout is a target like the others (synthetic
+      // disk:<mount>:temp sensor), so it gets a Window-tab row and a Ranges
+      // row with the colour picker.
+      if (root.sensorByKey(base + ":temp"))
+        out.push({ section: "Disks", id: base + ":temp", mount: mount,
+                   label: label, desc: label + " temp · text" })
     }
     return out
   }
@@ -1875,13 +1881,15 @@ Panel {
   }
   // Disk-card visibility follows the Sensors tab too: a card disappears when
   // all three disk targets are hidden and its temp sensor is disabled (or
-  // absent). Temp comes from the NVMe hwmon sensor key the sampler publishes
-  // as temp_key so unticking that sensor hides the card's temp readout.
+  // absent). The temp readout is fed by the synthetic disk:<mount>:temp
+  // sensor (C2), so its Window-tab toggle and Sensors-tab checkbox hide it;
+  // the NVMe hwmon sensor key the sampler publishes as temp_key keeps the
+  // old behaviour that unticking it hides the readout as well.
   function diskTempVisible(mount) {
     var live = root.diskRowFor(mount)
     if (!live || live.temp_c === null || live.temp_c === undefined) return false
     if (live.temp_key && !root.sensorEnabled(live.temp_key)) return false
-    return true
+    return root.windowTargetVisible("disk:" + mount + ":temp")
   }
   function diskCardVisible(mount) {
     var base = "disk:" + mount
@@ -4742,12 +4750,11 @@ Panel {
                             // stop them evaluating, and a vanished mount makes
                             // `live` null mid-sample (TypeError per disk).
                             text: (live && live.temp_c !== null) ? " - " + live.temp_c + "°C" : ""
-                            // Disk temp has no Ranges-tab row, so use the temp
-                            // sensor's saved range if any, else its fixed
-                            // default (0-100 °C).
-                            color: live ? root.fadeColor(Commons.Color.foreground, live.temp_c,
-                              (live.temp_key ? root.rangeOf(live.temp_key) : null)
-                              || root.defaultRangeOf(live.temp_key)) : Commons.Color.foreground
+                            // C2: the synthetic disk:<mount>:temp sensor feeds
+                            // this readout, so the Ranges row, colour picker
+                            // and range fade work like any other target.
+                            color: root.statColor("disk:" + modelData.mount + ":temp",
+                                                  Commons.Color.foreground)
                             font.family: root.bar.fontFamily
                             font.pixelSize: Style.font.body
                           }

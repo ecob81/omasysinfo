@@ -182,6 +182,22 @@ def test_hidden_and_kind_mismatched_sources_never_leak():
             name + " still renders wrong-kind sensors as °C/RPM"
 
 
+def test_disk_temp_has_own_sensor_key():
+    # C2: the disk card's temp readout is fed by the synthetic
+    # disk:<mount>:temp sensor (sampler catalog + Window target), so it gets
+    # the Ranges row, colour picker and range fade instead of the inline
+    # fadeColor against the NVMe hwmon key.
+    panel = (ROOT / "Panel.qml").read_text()
+    assert 'root.statColor("disk:" + modelData.mount + ":temp"' in panel, \
+        "disk temp text does not use the synthetic sensor's statColor"
+    assert "root.defaultRangeOf(live.temp_key)" not in panel, \
+        "disk temp text still fades on the NVMe hwmon key"
+    assert 'base + ":temp"' in panel, \
+        "windowTargets does not offer a disk temp target"
+    assert 'return root.windowTargetVisible("disk:" + mount + ":temp")' in panel, \
+        "diskTempVisible ignores the temp target's Window-tab toggle"
+
+
 def find_qmllint():
     for cand in (shutil.which("qmllint"), "/usr/lib/qt6/bin/qmllint"):
         if cand and Path(cand).exists():

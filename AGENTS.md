@@ -25,6 +25,14 @@ sed -n '120,240p' FILE                # read only the relevant range (or read_fi
 - Agents: review `docs/MAP.md` before working; it lists every file and the `Panel.qml` /
   `SettingsPopup.qml` section anchors.
 
+## Loop breaker
+
+If a tool call returns the same/unchanged result as an earlier call this turn (or Hermes
+says "byte-identical"), do not issue it again. Never run the same command more than twice;
+change approach, narrow the question, or stop and report the blocker/ask the user. After a
+context compaction, check whether you were already looping and break out instead of
+repeating the same plan.
+
 ## System-file patch: KeyboardPanel focus in stay-open mode
 
 `/usr/share/omarchy/shell/Ui/KeyboardPanel.qml` is patched (root-owned, applied

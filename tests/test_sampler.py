@@ -192,6 +192,33 @@ def test_gpu_fans_fan_slot_defaults():
     assert d["extra-sensor-11"]["key"] == ""
 
 
+def test_disk_temp_sensors_and_defaults():
+    # C2: every disk with a temperature gets a synthetic disk:<mount>:temp
+    # catalog sensor (kind temp) and a matching default binding, so the card's
+    # temp readout has a Ranges row, colour picker and range fade. Disks
+    # without a temp get neither.
+    mod = _sampler_module()
+
+    def row(label, mount, temp):
+        return {"label": label, "mount": mount, "dev": "/dev/null",
+                "fstype": "btrfs", "used": "1G", "size": "2G",
+                "used_frac": 0.5, "read_mbs": None, "write_mbs": None,
+                "temp_c": temp, "temp_key": ""}
+
+    rows = [row("System", "/", 42), row("Data", "/mnt/data", None)]
+    out = mod.build_sensors(None, None, None, {}, {}, {}, rows, None, None)
+    keys = [s["key"] for s in out if s["key"].startswith("disk:")]
+    assert "disk:/:temp" in keys
+    assert "disk:/mnt/data:temp" not in keys
+    t = [s for s in out if s["key"] == "disk:/:temp"][0]
+    assert t["kind"] == "temp" and t["category"] == "Disks"
+    assert t["value"] == 42 and t["display"] == "42°" and t["text"] == "42°C"
+    assert t["name"] == "System temp °C" and t["short"] == "System T"
+    d = mod.build_defaults(out, rows, None, {})
+    assert d["disk:/:temp"] == {"key": "disk:/:temp", "name": "System"}
+    assert "disk:/mnt/data:temp" not in d
+
+
 def test_settings_backup_roundtrip():
     env, _ = sandbox()
     payload = json.dumps({"barMode": "Value", "refreshRate": 1})
