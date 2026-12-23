@@ -2466,8 +2466,14 @@ Panel {
     var negBase = twoWay ? axisY + 0.75 : h - 1
     var rc = root.rangeColor(key)
     var lineCol = rc ? Qt.color(rc) : canvas.lineColor
+    // Two-way graphs: the negative series takes the extra key's picker colour
+    // when there is one (the extra key IS the negative sensor), falling back
+    // to the canvas's fixed negative colour — otherwise the upload/write line
+    // ignored its swatch (C1).
+    var nrc = (extraKey && extraKey !== key) ? root.rangeColor(extraKey) : null
+    var negCol = nrc ? Qt.color(nrc) : (canvas.negLineColor || lineCol)
     series(pts, posMax, lineCol, true, posBase, false, true, posLo)
-    if (twoWay) series(negPts, negMax, canvas.negLineColor || lineCol, false, negBase, false, true)
+    if (twoWay) series(negPts, negMax, negCol, false, negBase, false, true)
     // Optional overlay (e.g. power on a load graph): scaled to the overlay
     // sensor's effective range (saved, else fixed per-kind default), falling
     // back to canvas.overlayMax (default 0-100 °C). Drawn on top, no fill.
