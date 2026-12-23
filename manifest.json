@@ -24,6 +24,7 @@
       ],
       "barLabels": true,
       "barTooltips": true,
+      "barSensorIcons": false,
       "aiAgent": "",
       "ramSidePsi": false,
       "showCaseDiagram": false,
@@ -73,6 +74,13 @@
         "label": "Bar tooltips",
         "defaultValue": true,
         "description": "Show tooltips when hovering bar items (icon chip and value segments). Edit via the Bar tab."
+      },
+      {
+        "key": "barSensorIcons",
+        "type": "bool",
+        "label": "Sensor icons",
+        "defaultValue": false,
+        "description": "Show a device icon (CPU, GPU, RAM, disk...) in front of each bar value. Edit via the Bar tab."
       },
       {
         "key": "disabledSensors",

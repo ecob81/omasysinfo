@@ -27,6 +27,7 @@ import qs.Ui
 //               dashboard header
 //   barLabels   bool — show each value's short description ("CPUTemp 51°")
 //   barTooltips bool — show hover tooltips on bar items (icon chip + segments)
+//   barSensorIcons bool — device icon in front of each bar value segment
 //   stayOpen    bool — keep the dashboard visible while working elsewhere;
 //               outside clicks pass through (shell's native KeyboardPanel
 //               `yielding` mode, shell >= 4.0.0.alpha); Escape or switching
@@ -57,6 +58,7 @@ Panel {
   readonly property bool barLabels: setting("barLabels", true)
   // Hover tooltips on bar items (icon chip and value segments).
   readonly property bool barTooltips: setting("barTooltips", true)
+  readonly property bool barSensorIcons: setting("barSensorIcons", false)
   // Keep the dashboard visible while working elsewhere. In the shell's
   // native KeyboardPanel `yielding` mode, outside clicks pass straight
   // through the panel (only the card takes input). Escape, clicking the bar
@@ -228,6 +230,25 @@ Panel {
   function sensorDisplay(key) { var s = root.sensorByKey(key); return s ? s.display : "—" }
   function sensorText(key) { var s = root.sensorByKey(key); return s ? s.text : "—" }
   function sensorName(key) { var s = root.sensorByKey(key); return s ? s.name : "" }
+
+  // Bar sensor icons (barSensorIcons setting): category -> Nerd Font glyph,
+  // with kind overrides — fans and power readouts read better with their own
+  // glyph. The glyphs live in the JetBrainsMono Nerd Font the bar's
+  // "monospace" family resolves to, so segments render them like the icon
+  // chip does (no extra font plumbing — WidgetButton only renders `text`).
+  readonly property var sensorIconMap: ({
+      "CPU": "\uF035B", "GPU": "\uF08AE", "Memory": "\uEFC5",
+      "Disks": "\uF02CA", "Network": "\uF05A9", "Motherboard": "\uEABE",
+      "Extra Sensors": "\uF0430", "Other": "\uF061A"
+  })
+  function sensorIcon(key) {
+      if (!root.barSensorIcons) return ""
+      var s = root.sensorByKey(key)
+      if (!s) return ""
+      if (s.kind === "fan") return "\uF0210"
+      if (s.kind === "power") return "\uF0241"
+      return root.sensorIconMap[s.category] || "\uF061A"
+  }
   function sensorShort(key) { var s = root.sensorByKey(key); return s ? s.short : "" }
   // Fraction 0..1 for a sensor: the sampler's frac when it sets one (memory/
   // disk-used sensors), else value/100 for percent-kind sensors — so a
@@ -2997,8 +3018,13 @@ Panel {
         // so the label carries an explicit colour tag and the untagged value
         // inherits `foreground` below — including the alert active-blend.
         foreground: root.keyStatColor(modelData)
+        // Sensor icon prefixes the value when the setting is on ("" when
+        // off, so no stray space); the glyph inherits `foreground`, alert
+        // blend included.
         text: root.metrics
-          ? (root.barLabels
+          ? (root.sensorIcon(modelData) !== ""
+              ? root.sensorIcon(modelData) + " " : "")
+            + (root.barLabels
               ? '<font color="' + root.hexColor(Commons.Color.foreground)
                 + '">' + root.escXml(root.barName(modelData)) + ' </font>'
                 + root.escXml(root.sensorDisplay(modelData))
