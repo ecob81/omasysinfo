@@ -11,10 +11,11 @@ semantic versioning. Development builds toward the next release carry an
 ### Added
 
 - `barSensorIcons` setting (default off) with a Bar-tab checkbox: puts a
-  device icon in front of each bar value — CPU chip, GPU card, RAM/VRAM
-  stick, disk, WiFi, plus fan and thermometer for those sensor types.
-  Works in the Value and Icon+Value bar modes; glyphs come from the
-  JetBrainsMono Nerd Font the bar's monospace family resolves to.
+  device icon in front of each bar value — the same glyphs as the matching
+  dashboard section header (CPU chip, GPU monitor, RAM/VRAM memory chip,
+  disk, WiFi), plus fan and thermometer for those sensor types. Works in
+  the Value and Icon+Value bar modes; glyphs come from the JetBrainsMono
+  Nerd Font the bar's monospace family resolves to.
 - Bar mode "Icon+Value": a third `barMode` option showing the icon chip and
   the selected sensor values together (icon first). The Bar tab's mode
   control is now three options: Live values in bar / Icon only / Icon + live

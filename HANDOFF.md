@@ -3524,16 +3524,19 @@ installs via omarchy-font-set), so PUA glyphs render — caveat: a user-chosen
 non-Nerd monospace font would show tofu.
 
 **Glyph mapping** (`sensorIcon(key)` in Panel.qml after `sensorName`):
-small plain set per user feedback ("the ones you used are very strange
-looking" — the first cut mixed fa-memory/cod-circuit_board/md-pulse/md-flash
-and got rejected). Final, all MDI-family except the RAM stick:
-CPU U+F035B md-memory (the plugin's own chip icon) · GPU U+F08AE
-md-expansion_card · Memory U+EFC5 fa-memory · VRAM U+EFC5 (key rule
-`vram.*` — the font has NO dedicated VRAM glyph, only fa-memory and
-md-memory exist; the segment label tells RAM from VRAM) · Disks U+F02CA
-md-harddisk · Network U+F05A9 md-wifi · kind fan U+F0210 · kind temp
-U+F050F md-thermometer · fallback U+F035B. Kind rules (fan/temp) run
-before the category map, so cpu.temp shows a thermometer, not the CPU chip.
+two rounds of user feedback — first cut mixed fa/codicons ("very strange
+looking"), second cut was all-MDI but still wrong because it didn't match
+the plugin's OWN dashboard section icons ("the icons still look weird").
+Final: the bar uses the SAME glyph as the matching section header —
+CPU U+F061A md-chip (cpuSec) · GPU U+F0379 md-monitor (gpuSec) ·
+Memory U+F035B md-memory (ramSec) · VRAM U+F035B (vramIcon — the plugin's
+VRAM section reuses the RAM glyph) · Disks U+F02CA md-harddisk ·
+Network U+F05A9 md-wifi · kind fan U+F0210 (fan section) · kind temp
+U+F050F md-thermometer · fallback "" (no icon: only the requested devices
+get one; Motherboard/Extra/Other stay text-only). Kind rules (fan/temp)
+run before the category map, so cpu.temp shows a thermometer, not the CPU
+chip; the `vram.*` key rule is needed because those sensors live in the
+GPU category.
 
 **Glyph verification method** (worth reusing): codepoints were NOT guessed —
 `.tmp/glyphmap.py` (run via `uv run --with fonttools python3`, fontTools
