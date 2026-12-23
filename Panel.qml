@@ -2944,7 +2944,15 @@ Panel {
   onOpenedChanged: {
     // The persistent loop process (R4-O8) is already streaming; opening just
     // needs the rate restart, which samplerRateSecChanged handles.
-    if (opened) { errorText = "" }
+    if (opened) {
+      errorText = ""
+      // Refill the process table from the latest sample right now: procRows
+      // is only rebuilt on ticks while open (R4-O2), so without this the
+      // first open shows an empty table until the next sample lands — the
+      // loop has been streaming procs since shell start, so the data is
+      // already there (metrics.procs); only the rows were never built.
+      refreshProcRows()
+    }
     else {
       if (root.settingsOpen) root.closeSettings()
       // Stay-open mode: with yielding on, outside clicks never reach the

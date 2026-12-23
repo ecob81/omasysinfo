@@ -38,6 +38,13 @@ semantic versioning. Development builds toward the next release carry an
   threshold note, both reset tooltips): about a third of the original
   length, no jargon.
 
+### Fixed
+
+- The process table fills immediately on open: rows are rebuilt from the
+  latest sample in `onOpenedChanged`, so the first open no longer shows an
+  empty table until the next sample tick lands (the loop streams procs from
+  shell start; only the rows were never built while closed).
+
 ## [1.4.0] - 2026-12-23
 
 ### Added

@@ -3542,3 +3542,16 @@ every codepoint above is confirmed present in
 /usr/share/fonts/TTF/JetBrainsMonoNerdFont-Regular.ttf. Note: heredoc
 scripts referencing the 20+ MB font get blocked by the lifecycle scan guard;
 write the script to a file first.
+
+## Process table: fill on open (2026-12-23)
+
+User report: process info loads with a delay on (first) open. Root cause:
+`refreshProcRows()` only runs on sample ticks while the panel is open
+(R4-O2 — don't rebuild ~500 hidden delegates per closed tick) and on sort
+clicks; `procRows` stays `[]` until the first tick after opening, even
+though the persistent loop streams `procs` from shell start. The stale
+comment at the metrics handler even claimed "onOpenedChanged refills it on
+open" — the handler never did. Fix: `onOpenedChanged` calls
+`refreshProcRows()` when opening (metrics.procs is already there; rows are
+built once, instantly). Subsequent opens were already instant (stale rows
+persisted) and now also get the latest data at open time.
