@@ -1076,7 +1076,7 @@ KeyboardPanel {
               topPadding: Style.space(10)
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
-              text: "Per-sensor min/max: graph scale, redline and colour-fade basis. Empty = kind default (placeholder). Swatch = line/readout colour."
+              text: "Choose a min and max per sensor — graphs and colours follow this range. Empty fields use the sensor's default range (shown as placeholders). Click a swatch to set the sensor's colour."
               color: Commons.Color.muted
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
@@ -1085,12 +1085,12 @@ KeyboardPanel {
               spacing: Style.space(10)
               Button {
                 text: "Reset ranges"
-                tooltipText: "All manual ranges → defaults"
+                tooltipText: "Reset all ranges to defaults"
                 onClicked: host.resetSensorRanges()
               }
               Button {
                 text: "Reset colours"
-                tooltipText: "All custom colours → defaults"
+                tooltipText: "Reset all colours to defaults"
                 onClicked: host.resetSensorColors()
               }
             }
@@ -1213,7 +1213,7 @@ KeyboardPanel {
               width: parent.width
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
-              text: "0 = off. Temp (CPU/GPU/RAM/Extra): fires above X% of range max (saved, else default) — early warning below the 100% alert. Fan: inverted — below X RPM; spinning fans only."
+              text: "0 turns an alarm off. Temperature (CPU/GPU/RAM/Extra): alerts when the value rises above X% of the sensor's range maximum — an early warning below the 100% alert. Fan: alerts when a spinning fan drops below X RPM."
               color: Commons.Color.muted
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall

@@ -19,9 +19,9 @@ semantic versioning. Development builds toward the next release carry an
 
 ### Changed
 
-- Ranges-tab helper text trimmed to compact engineering phrasing (intro,
-  threshold note, both reset tooltips): same information, about a third of
-  the length.
+- Ranges-tab helper text rewritten in plain, compact language (intro,
+  threshold note, both reset tooltips): about a third of the original
+  length, no jargon.
 
 ## [1.4.0] - 2026-12-23
 
