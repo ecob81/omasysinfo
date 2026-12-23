@@ -3465,3 +3465,43 @@ refuses while the session is locked. Verified live (shell ready, sampler
 running, log clean). Also learned: the qmlcache is content-hash keyed
 (`*.jsc` by hash), so clearing it on every deploy is unnecessary — AGENTS.md
 Deploy section updated with both rules.
+
+## C3/C4/C5: bar mode, bar tooltips, All/None buttons (2026-12-23)
+
+All three shipped in one pass; tests 8/8 static + 9/9 sampler, validate
+clean, deployed, restarted via `scripts/restart-shell`, log clean, user
+verification pending.
+
+**C3 — bar "Icon+Value" mode.** `manifest.json` barMode enum gains
+`"Icon+Value"` (+ description); Panel.qml value Repeater model becomes
+`(barMode === "Value" || barMode === "Icon+Value") ? activeBarSensors : []`;
+the icon chip's `visible` expression already covers the new mode (chip hidden
+only in Value mode with sensors). SettingsPopup Bar tab: the single
+"Live values in bar" checkbox became a 3-row Repeater (Value / Icon /
+Icon+Value), each row persisting `barMode` directly.
+
+**C4 — `barTooltips`.** New manifest schema entry + default (true). Panel.qml
+`readonly property bool barTooltips: setting("barTooltips", true)`; both
+`tooltipText` bindings (icon chip summary, value segments) wrap in
+`root.barTooltips ? … : ""`. Empty text suppresses the bar's own hover
+bubble too (Bar.qml showTooltip ignores falsy text), and pushLiveTooltip
+then no-ops naturally — no extra guard needed. Bar-tab checkbox "Bar
+tooltips".
+
+**C5 — All/None.** Panel.qml gained `allSensorKeys()` + `setAllSensors`,
+`setAllWindowTargets`, `setAllBarSensors`, `setAllGradual`, `setAllAutoRanges`
+(after `toggleCategory`, ~:1100). Semantics: setAllSensors writes the whole
+`disabledSensors` list (+ the three note* refresh calls); setAllWindowTargets
+writes `disabledWindowTargets` over every `windowTargets` id (info rows
+included; sections untouched); setAllBarSensors delegates to `setBarSensors`;
+setAllGradual(true) = gradual ON everywhere = `gradualColorOff: []` (the tick
+column means gradual-on when filled — easy to invert, watch out);
+setAllAutoRanges writes `autoRanges` wholesale per the spec (Auto "None" does
+NOT commit session peaks — deliberate, avoids flooding sensorRanges).
+SettingsPopup: small accent Text+MouseArea pairs (Repeater over
+["All","None"]) — Sensors tab under the intro, Window tab labelled
+"Readings:" above the list, Bar tab above the sensor list, Ranges tab one row
+"Gradual: All None  Auto: All None" above the ranges list.
+
+Log-grep reminder: log.qslog embeds whole QML sources ("intercept" lines);
+grep for errors must exclude those or you drown in false positives.

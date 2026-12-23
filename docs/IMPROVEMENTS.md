@@ -234,7 +234,7 @@ its own" comment at the disk temp Text in Panel.qml).
 **Verify:** disk temp rows appear in Ranges with swatches; a picked colour
 changes the card's temp text; min/max affects the fade.
 
-### C3. 🔶 Bar "icon + sensors" display mode (feature)
+### C3. ✅ Bar "icon + sensors" display mode (shipped 2026-12-23)
 **Do:** extend `barMode` from `"Value" | "Icon"` with a third option
 `"Icon+Value"`:
 - `manifest.json`: add the option to the enum + description; default
@@ -249,7 +249,7 @@ changes the card's temp text; min/max affects the fade.
 values; bar width grows; toggle/tooltip/right-click refresh still work in
 all three modes.
 
-### C4. 🔶 Bar tooltip on/off setting (feature)
+### C4. ✅ Bar tooltip on/off setting (shipped 2026-12-23)
 **Do:** new setting `barTooltips` (bool, default true) in
 `manifest.json` + a checkbox in the Bar tab.
 - `Panel.qml`: add `readonly property bool barTooltips:
@@ -259,7 +259,7 @@ setting("barTooltips", true)`; the bar buttons' `tooltipText` bindings
 **Verify:** off → hovering bar items shows no tooltip; on → as today;
 persists across restart.
 
-### C5. 🔶 Select-all / deselect-all buttons in the settings tabs (feature)
+### C5. ✅ Select-all / deselect-all buttons in the settings tabs (shipped 2026-12-23)
 **Do:** add an "All / None" pair at the top of the affected tabs:
 - Sensors tab: per-category toggles already exist (`categoryAllEnabled` /
   `toggleCategory`, Panel.qml ~798–810) — add row-level All/None that
@@ -307,8 +307,8 @@ the sample cadence, no blink; tooltip still hides on pointer exit. ✔
 
 ## Priority order suggestion
 1. ~~A1 release step~~ — done: official 1.4.0 cut 2026-12-23.
-2. **C3/C4 bar options, C5 All/None — the
-   user-requested batch, in that order** (C1, C2, C6 done).
+2. ~~C3/C4 bar options, C5 All/None — the user-requested batch~~ — done
+   2026-12-23 (C1, C2, C6 also done).
 3. A2 theme adaptivity (biggest visible win).
 4. B3 (with user OK), then B5, B6 as separate sessions.
 5. A6/A7 docs & publishing whenever convenient; A4 only on request.

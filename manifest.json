@@ -23,6 +23,7 @@
         "cpu.usage"
       ],
       "barLabels": true,
+      "barTooltips": true,
       "aiAgent": "",
       "ramSidePsi": false,
       "showCaseDiagram": false,
@@ -41,10 +42,11 @@
         "label": "Bar display",
         "options": [
           "Value",
-          "Icon"
+          "Icon",
+          "Icon+Value"
         ],
         "defaultValue": "Icon",
-        "description": "Show the selected sensors' live values in the bar, or a plain icon."
+        "description": "How bar items read: \"Value\" shows live sensor values, \"Icon\" a plain icon, \"Icon+Value\" both (icon first, then values)."
       },
       {
         "key": "barSensors",
@@ -64,6 +66,13 @@
         "label": "Show sensor labels",
         "defaultValue": true,
         "description": "Prefix each bar value with its short description."
+      },
+      {
+        "key": "barTooltips",
+        "type": "bool",
+        "label": "Bar tooltips",
+        "defaultValue": true,
+        "description": "Show tooltips when hovering bar items (icon chip and value segments). Edit via the Bar tab."
       },
       {
         "key": "disabledSensors",

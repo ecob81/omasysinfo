@@ -21,11 +21,12 @@ import qs.Ui
 //   omarchy-shell omasysinfo open|close|toggle
 //
 // Settings (inline in shell.json, see manifest barWidget.schema):
-//   barMode     "Value" | "Icon" — live sensor values or plain icon in the bar
+//   barMode     "Value" | "Icon" | "Icon+Value" — live values, plain icon, or both in the bar
 //   barSensors  ordered list of sensorOptions — which metrics the bar shows
 //               (Value mode); edited via the cog settings popup in the
 //               dashboard header
 //   barLabels   bool — show each value's short description ("CPUTemp 51°")
+//   barTooltips bool — show hover tooltips on bar items (icon chip + segments)
 //   stayOpen    bool — keep the dashboard visible while working elsewhere;
 //               outside clicks pass through (shell's native KeyboardPanel
 //               `yielding` mode, shell >= 4.0.0.alpha); Escape or switching
@@ -54,6 +55,8 @@ Panel {
   readonly property string barMode: setting("barMode", "Icon")
   // Show the short description in front of each bar value ("CPUTemp 51°").
   readonly property bool barLabels: setting("barLabels", true)
+  // Hover tooltips on bar items (icon chip and value segments).
+  readonly property bool barTooltips: setting("barTooltips", true)
   // Keep the dashboard visible while working elsewhere. In the shell's
   // native KeyboardPanel `yielding` mode, outside clicks pass straight
   // through the panel (only the card takes input). Escape, clicking the bar
@@ -1093,6 +1096,40 @@ Panel {
     root.noteCaseSensorOptions()
     root.noteRangesSensors()
     root.noteRangesGroups()
+  }
+  // ---- C5: All/None bulk toggles for the settings tabs ----
+  function allSensorKeys() {
+    var list = root.sensorCatalog || []
+    var keys = []
+    for (var i = 0; i < list.length; i++) keys.push(list[i].key)
+    return keys
+  }
+
+  function setAllSensors(enabled) {
+    root.persistSettings({ disabledSensors: enabled ? [] : root.allSensorKeys() })
+    root.noteCaseSensorOptions()
+    root.noteRangesSensors()
+    root.noteRangesGroups()
+  }
+
+  function setAllWindowTargets(enabled) {
+    var ids = []
+    for (var i = 0; i < root.windowTargets.length; i++) ids.push(root.windowTargets[i].id)
+    root.persistSettings({ disabledWindowTargets: enabled ? [] : ids })
+  }
+
+  function setAllBarSensors(enabled) {
+    root.setBarSensors(enabled ? root.allSensorKeys() : [])
+  }
+
+  // enabled = the column's ticks all checked: gradual ON everywhere (empty
+  // exclusion list) or off everywhere (every key excluded).
+  function setAllGradual(enabled) {
+    root.persistSettings({ gradualColorOff: enabled ? [] : root.allSensorKeys() })
+  }
+
+  function setAllAutoRanges(enabled) {
+    root.persistSettings({ autoRanges: enabled ? root.allSensorKeys() : [] })
   }
   // ---- Bar sensor selection ----------------------------------------------
   readonly property var barNames: objectFrom(setting("barNames", ({})))
@@ -2902,29 +2939,34 @@ Panel {
   // ---- Bar widgets -------------------------------------------------------
   // Value mode renders one segment per selected sensor at a fixed font size —
   // the digits never rescale, only the width grows. Icon mode keeps the plain
-  // chip. Settings live in the dashboard header (cog), not the bar.
+  // chip; Icon+Value keeps the chip and the segments. Settings live in the
+  // dashboard header (cog), not the bar.
   Row {
     id: barRow
     spacing: 0
 
     BarIconButton {
       id: iconButton
+      // Chip hidden in Value mode (the segments replace it); stays as a
+      // fallback when nothing is selected so the bar never shows nothing.
       visible: root.barMode !== "Value" || root.activeBarSensors.length === 0
       bar: root.bar
       // nf-md-memory (U+F035B), a CPU chip
       text: "󰍛"
-      // Icon mode has no per-sensor segments, so the icon's tooltip carries
-      // the summary: one "name: value" line per active bar sensor, matching
-      // the Value-mode segment tooltips. The bar renders tooltips as plain
-      // text (Bar.qml tooltipLabel), so renames show literally.
-      tooltipText: "Omasysinfo — system monitor"
-        + (root.metrics && root.activeBarSensors.length > 0
-           ? root.activeBarSensors.map(function(k) {
-               return "\n" + root.sensorName(k) + ": " + root.sensorText(k)
-             }).join("")
-           : "")
-        + (root.alertAny && root.alertSummary !== ""
-           ? "\nAlert: " + root.alertSummary : "")
+      // The icon's tooltip carries the summary: one "name: value" line per
+      // active bar sensor — the only tooltip in Icon mode, and alongside the
+      // segments' own tooltips in Icon+Value. The bar renders tooltips as
+      // plain text (Bar.qml tooltipLabel), so renames show literally.
+      tooltipText: root.barTooltips
+        ? "Omasysinfo — system monitor"
+          + (root.metrics && root.activeBarSensors.length > 0
+             ? root.activeBarSensors.map(function(k) {
+                 return "\n" + root.sensorName(k) + ": " + root.sensorText(k)
+               }).join("")
+             : "")
+          + (root.alertAny && root.alertSummary !== ""
+             ? "\nAlert: " + root.alertSummary : "")
+        : ""
       onTooltipHoveredChanged: {
         if (tooltipHovered) root.tipHoverAt = Date.now()
       }
@@ -2942,7 +2984,8 @@ Panel {
     }
 
     Repeater {
-      model: root.barMode === "Value" ? root.activeBarSensors : []
+      model: (root.barMode === "Value" || root.barMode === "Icon+Value")
+        ? root.activeBarSensors : []
       delegate: WidgetButton {
         id: segment
         bar: root.bar
@@ -2961,10 +3004,12 @@ Panel {
                 + root.escXml(root.sensorDisplay(modelData))
               : root.sensorDisplay(modelData))
           : ""
-        tooltipText: root.sensorName(modelData) + (root.metrics
-          ? ": " + root.sensorText(modelData)
-          : "") + (root.alertAny && root.alertSummary !== ""
-          ? "\nAlert: " + root.alertSummary : "")
+        tooltipText: root.barTooltips
+          ? root.sensorName(modelData) + (root.metrics
+              ? ": " + root.sensorText(modelData)
+              : "") + (root.alertAny && root.alertSummary !== ""
+              ? "\nAlert: " + root.alertSummary : "")
+          : ""
         onTooltipHoveredChanged: {
           if (tooltipHovered) {
             root.hoveredBarSegment = segment

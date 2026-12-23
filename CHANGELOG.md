@@ -10,6 +10,16 @@ semantic versioning. Development builds toward the next release carry an
 
 ### Added
 
+- Bar mode "Icon+Value": a third `barMode` option showing the icon chip and
+  the selected sensor values together (icon first). The Bar tab's mode
+  control is now three options: Live values in bar / Icon only / Icon + live
+  values.
+- `barTooltips` setting (default on) with a Bar-tab checkbox: off hides the
+  tooltips on bar items (icon chip and value segments).
+- All/None buttons in the settings tabs: Sensors (all sensors on/off),
+  Window ("Readings:" — all dashboard targets on/off, sections untouched),
+  Bar (all sensors in/out of the bar) and Ranges (the Gradual and Auto tick
+  columns). Instant, no confirm dialogs.
 - The disk card's temperature readout has a sensor of its own
   (`disk:<mount>:temp`): it gets a Ranges-tab row with min/max and a colour
   swatch, a Window-tab binding row and a Sensors-tab checkbox, and the text

@@ -186,6 +186,26 @@ KeyboardPanel {
               font.pixelSize: Style.font.bodySmall
             }
 
+            // C5: All/None — tick every sensor on, or off.
+            Row {
+              width: parent.width
+              spacing: Style.space(10)
+              Repeater {
+                model: ["All", "None"]
+                delegate: Text {
+                  textFormat: Text.PlainText
+                  text: modelData
+                  color: Commons.Color.accent
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.bodySmall
+                  MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: host.setAllSensors(modelData === "All")
+                  }
+                }
+              }
+            }
             Row {
               width: parent.width
               spacing: Style.space(16)
@@ -482,6 +502,34 @@ KeyboardPanel {
                   color: Commons.Color.muted
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.bodySmall
+                }
+              }
+            }
+            // C5: All/None over the readings; sections keep their own ticks.
+            Row {
+              width: parent.width
+              spacing: Style.space(10)
+              Text {
+                textFormat: Text.PlainText
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Readings:"
+                color: Commons.Color.muted
+                font.family: host.bar.fontFamily
+                font.pixelSize: Style.font.bodySmall
+              }
+              Repeater {
+                model: ["All", "None"]
+                delegate: Text {
+                  textFormat: Text.PlainText
+                  text: modelData
+                  color: Commons.Color.accent
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.bodySmall
+                  MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: host.setAllWindowTargets(modelData === "All")
+                  }
                 }
               }
             }
@@ -868,6 +916,39 @@ KeyboardPanel {
             // ~10px gap above its first control as the other tabs.
             Item { width: 1; height: Style.space(10) }
 
+            // Bar display mode (C3): Value / Icon / Icon+Value.
+            Repeater {
+              model: [
+                { mode: "Value", label: "Live values in bar" },
+                { mode: "Icon", label: "Icon only" },
+                { mode: "Icon+Value", label: "Icon + live values" }
+              ]
+              delegate: Row {
+                width: parent.width
+                spacing: Style.space(8)
+                Rectangle {
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: Style.space(14)
+                  height: Style.space(14)
+                  radius: Style.space(3)
+                  color: host.barMode === modelData.mode ? Commons.Color.accent : "transparent"
+                  border.width: 1.5
+                  border.color: host.barMode === modelData.mode ? Commons.Color.accent : Commons.Color.muted
+                  MouseArea {
+                    anchors.fill: parent
+                    onClicked: host.persistSettings({ barMode: modelData.mode })
+                  }
+                }
+                Text {
+                  textFormat: Text.PlainText
+                  anchors.verticalCenter: parent.verticalCenter
+                  text: modelData.label
+                  color: Commons.Color.foreground
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.body
+                }
+              }
+            }
             Row {
               width: parent.width
               spacing: Style.space(8)
@@ -876,18 +957,18 @@ KeyboardPanel {
                 width: Style.space(14)
                 height: Style.space(14)
                 radius: Style.space(3)
-                color: host.barMode === "Value" ? Commons.Color.accent : "transparent"
+                color: host.barTooltips ? Commons.Color.accent : "transparent"
                 border.width: 1.5
-                border.color: host.barMode === "Value" ? Commons.Color.accent : Commons.Color.muted
+                border.color: host.barTooltips ? Commons.Color.accent : Commons.Color.muted
                 MouseArea {
                   anchors.fill: parent
-                  onClicked: host.persistSettings({ barMode: host.barMode === "Value" ? "Icon" : "Value" })
+                  onClicked: host.persistSettings({ barTooltips: !host.barTooltips })
                 }
               }
               Text {
                 textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Live values in bar"
+                text: "Bar tooltips"
                 color: Commons.Color.foreground
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.body
@@ -916,6 +997,26 @@ KeyboardPanel {
                 color: Commons.Color.foreground
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.body
+              }
+            }
+            // C5: All/None — every sensor in the bar, or none.
+            Row {
+              width: parent.width
+              spacing: Style.space(10)
+              Repeater {
+                model: ["All", "None"]
+                delegate: Text {
+                  textFormat: Text.PlainText
+                  text: modelData
+                  color: Commons.Color.accent
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.bodySmall
+                  MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: host.setAllBarSensors(modelData === "All")
+                  }
+                }
               }
             }
             Row {
@@ -1250,6 +1351,58 @@ KeyboardPanel {
                 color: Commons.Color.foreground
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.body
+              }
+            }
+
+            // C5: All/None for the Gradual and Auto tick columns.
+            Row {
+              width: parent.width
+              spacing: Style.space(14)
+              Text {
+                textFormat: Text.PlainText
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Gradual:"
+                color: Commons.Color.muted
+                font.family: host.bar.fontFamily
+                font.pixelSize: Style.font.bodySmall
+              }
+              Repeater {
+                model: ["All", "None"]
+                delegate: Text {
+                  textFormat: Text.PlainText
+                  text: modelData
+                  color: Commons.Color.accent
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.bodySmall
+                  MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: host.setAllGradual(modelData === "All")
+                  }
+                }
+              }
+              Text {
+                textFormat: Text.PlainText
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Auto:"
+                color: Commons.Color.muted
+                font.family: host.bar.fontFamily
+                font.pixelSize: Style.font.bodySmall
+              }
+              Repeater {
+                model: ["All", "None"]
+                delegate: Text {
+                  textFormat: Text.PlainText
+                  text: modelData
+                  color: Commons.Color.accent
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.bodySmall
+                  MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: host.setAllAutoRanges(modelData === "All")
+                  }
+                }
               }
             }
 
