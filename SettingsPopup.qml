@@ -1076,7 +1076,7 @@ KeyboardPanel {
               topPadding: Style.space(10)
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
-              text: "Manual min/max per sensor — graphs plot against this range instead of the default scale, and readouts, graph redline and Case diagram colour against it. Clear both fields to fall back to the sensor kind's default range (shown as placeholders). Click a swatch to set that sensor's graph-line and readout colour."
+              text: "Per-sensor min/max: graph scale, redline and colour-fade basis. Empty = kind default (placeholder). Swatch = line/readout colour."
               color: Commons.Color.muted
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
@@ -1085,12 +1085,12 @@ KeyboardPanel {
               spacing: Style.space(10)
               Button {
                 text: "Reset ranges"
-                tooltipText: "Clear every manual range back to the default scale"
+                tooltipText: "All manual ranges → defaults"
                 onClicked: host.resetSensorRanges()
               }
               Button {
                 text: "Reset colours"
-                tooltipText: "Clear every custom colour back to the defaults"
+                tooltipText: "All custom colours → defaults"
                 onClicked: host.resetSensorColors()
               }
             }
@@ -1213,7 +1213,7 @@ KeyboardPanel {
               width: parent.width
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
-              text: "0 disables an alarm. Temp alarm fires when a main source (CPU/GPU/RAM/Extra Sensors) rises above this percentage of its Ranges-tab max (the saved range, or the sensor's fixed default range when none is saved) — an early warning below the 100% alert. Fan alarm is inverted — it fires when a fan drops below the bound; only fans seen spinning are checked, so dead headers and zero-RPM-idle fans stay silent."
+              text: "0 = off. Temp (CPU/GPU/RAM/Extra): fires above X% of range max (saved, else default) — early warning below the 100% alert. Fan: inverted — below X RPM; spinning fans only."
               color: Commons.Color.muted
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall

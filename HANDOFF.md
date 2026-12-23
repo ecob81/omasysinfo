@@ -3443,3 +3443,25 @@ Notes for next session:
 - MAP.md anchors had drifted since d1bb97b (1.4.0 batch added ~700 lines);
   fixed the Disks (4613–4876), WiFi+AI (4878–5494) and SettingsPopup
   (5495–end) entries. Other MAP.md anchors may still be stale.
+
+## Ranges-tab text trim + safe restart script (2026-12-23)
+
+User: reduce the Ranges-tab info text but keep it clear; engineering speak
+OK. Rewrote four strings in `SettingsPopup.qml` (intro paragraph, threshold
+note, both reset tooltips) — same facts, ~⅓ the characters. No logic or
+key changes; static 8/8.
+
+Shell restart incident + fix: deploying with the usual
+`rm -rf qmlcache && omarchy-restart-shell` left the desktop black for ages —
+the script's single dispatch raced the still-dying shell instance (quickshell
+`-n` refuses neighbours), the new shell never launched, and the script just
+waited 60 s for a ping that could never succeed. Its restart cover also exits
+at once on this machine, so nothing covered the gap. Recovered by dispatching
+`omarchy-launch-shell` via hyprctl directly.
+
+Fix: `scripts/restart-shell` — kill → wait until the instance is really gone
+→ dispatch → wait for the process → wait for ping; retries the dispatch once,
+refuses while the session is locked. Verified live (shell ready, sampler
+running, log clean). Also learned: the qmlcache is content-hash keyed
+(`*.jsc` by hash), so clearing it on every deploy is unnecessary — AGENTS.md
+Deploy section updated with both rules.

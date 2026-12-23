@@ -1,0 +1,66 @@
+#!/bin/bash
+# Restart the Omarchy shell without the black-screen gap of
+# omarchy-restart-shell. That script's single dispatch can race a still-dying
+# instance (a fresh shell refuses to start beside one, quickshell -n), and its
+# restart cover exits at once on this machine, so the desktop stays black for
+# the whole 60 s readiness wait and the script then gives up. This version
+# verifies each stage and retries the dispatch once.
+#
+# Assumes an unlocked session (refuses to run while locked, like the official
+# script). No restart cover: it provides no protection here and costs a process.
+set -u
+
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
+export OMARCHY_SHELL_IPC_TIMEOUT=0.5s
+
+if omarchy-hyprland-session-locked 2>/dev/null; then
+  echo "restart-shell: session is locked — refusing (use omarchy-restart-shell)" >&2
+  exit 1
+fi
+
+# Hyprland instance signature from the newest runtime dir (works from a plain
+# terminal, which lacks the session env).
+if [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+  hypr_dir=$(find "$XDG_RUNTIME_DIR/hypr" -mindepth 1 -maxdepth 1 -type d \
+    -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -n1 | cut -d' ' -f2-)
+  [[ -n $hypr_dir ]] && export HYPRLAND_INSTANCE_SIGNATURE=${hypr_dir##*/}
+fi
+
+# Pids of running shell.qml instances (same detection as the official script).
+shell_pids() {
+  quickshell list -a -j 2>/dev/null |
+    jq -r '.[] | select(.config_path | endswith("/shell/shell.qml")) | .pid' 2>/dev/null
+}
+
+# 1. Stop the old shell, then wait until it is really gone — the new instance
+#    refuses to start beside a dying one, so dispatching early loses the bar.
+quickshell kill -p "$OMARCHY_PATH/shell" --any-display >/dev/null 2>&1
+for _ in $(seq 1 150); do
+  [[ -z $(shell_pids) ]] && break
+  sleep 0.1
+done
+
+# 2. Spawn from Hyprland so the shell inherits the canonical session
+#    environment. Retry once in case the dispatch lands while a stale
+#    instance still refuses it.
+for _ in 1 2; do
+  hyprctl dispatch 'hl.dsp.exec_cmd("omarchy-launch-shell")' >/dev/null 2>&1
+  for _ in $(seq 1 60); do
+    [[ -n $(shell_pids) ]] && break
+    sleep 0.5
+  done
+  [[ -n $(shell_pids) ]] && break
+done
+if [[ -z $(shell_pids) ]]; then
+  echo "restart-shell: no shell process after dispatch — check 'journalctl --user -u hyprland' or launch manually" >&2
+  exit 1
+fi
+
+# 3. Wait for the shell to answer ping (plugins loaded), then report.
+for _ in $(seq 1 120); do
+  omarchy-shell shell ping >/dev/null 2>&1 && { echo "shell ready"; exit 0; }
+  sleep 0.5
+done
+echo "restart-shell: shell process up but ping never answered — bar may still appear" >&2
+exit 1

@@ -48,7 +48,7 @@ it up when the user clicks another window.
 - Re-apply after an Omarchy shell update overwrites the file:
   `sudo patch /usr/share/omarchy/shell/Ui/KeyboardPanel.qml < patches/KeyboardPanel-yield-focus.patch`
   (or re-run the sudo cp of a freshly patched copy), then
-  `rm -rf ~/.cache/quickshell/qmlcache && omarchy-restart-shell`.
+  `scripts/restart-shell` (see Deploy).
 - Verify: `grep -n 'keyboardFocus: open' /usr/share/omarchy/shell/Ui/KeyboardPanel.qml`
   must match (no `&& !yielding`).
 
@@ -56,8 +56,23 @@ it up when the user clicks another window.
 
 Deploy = copy every changed QML file + `manifest.json` into
 `~/.config/omarchy/plugins/omasysinfo/` (the plugin dir also contains `bin/` and
-`qmldir` — don't delete them), verify matching md5s, then:
-`rm -rf ~/.cache/quickshell/qmlcache && omarchy-restart-shell`.
+`qmldir` — don't delete them), verify matching md5s, then
+`scripts/restart-shell`.
 Never kill quickshell by hand. Check the newest
 `/run/user/1000/quickshell/by-id/<instance>/log.qslog` with `grep -a` for
-`qrc:`/errors (zero = clean load).
+`qrc:`/errors (zero = clean load). Note the log embeds full QML sources, so
+matches inside comment text (e.g. "TypeError" in a comment) are false
+positives — check context before chasing one.
+
+Do NOT use `omarchy-restart-shell` from a terminal, and do NOT
+`rm -rf ~/.cache/quickshell/qmlcache`:
+- The official script's single dispatch races a still-dying shell instance
+  (quickshell `-n` refuses neighbours); when it loses the race it waits 60 s
+  for a shell that never launched and the desktop stays black. Its restart
+  cover also exits at once on this machine, so nothing covers the gap.
+  `scripts/restart-shell` verifies each stage (kill → gone → dispatch →
+  process up → ping) and retries the dispatch once; it refuses while the
+  session is locked.
+- The qmlcache is content-hash keyed (`*.jsc` named by hash), so changed
+  files recompile on their own — clearing it forces a full recompile for no
+  reason. Only clear it if an edit genuinely fails to take effect.
