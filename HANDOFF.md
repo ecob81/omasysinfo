@@ -3523,13 +3523,17 @@ fontconfig resolves to JetBrainsMono Nerd Font here (and on default Omarchy
 installs via omarchy-font-set), so PUA glyphs render — caveat: a user-chosen
 non-Nerd monospace font would show tofu.
 
-**Glyph mapping** (`sensorIconMap` + `sensorIcon(key)` in Panel.qml after
-`sensorName`): category -> glyph, with kind overrides for fan (U+F0210)
-and power (U+F0241), fallback U+F061A md-chip:
-CPU U+F035B md-memory (same chip as the plugin icon) · GPU U+F08AE
-md-expansion_card · Memory U+EFC5 fa-memory (RAM stick) · Disks U+F02CA
-md-harddisk · Network U+F05A9 md-wifi · Motherboard U+EABE cod-circuit_board
-· Extra Sensors U+F0430 md-pulse.
+**Glyph mapping** (`sensorIcon(key)` in Panel.qml after `sensorName`):
+small plain set per user feedback ("the ones you used are very strange
+looking" — the first cut mixed fa-memory/cod-circuit_board/md-pulse/md-flash
+and got rejected). Final, all MDI-family except the RAM stick:
+CPU U+F035B md-memory (the plugin's own chip icon) · GPU U+F08AE
+md-expansion_card · Memory U+EFC5 fa-memory · VRAM U+EFC5 (key rule
+`vram.*` — the font has NO dedicated VRAM glyph, only fa-memory and
+md-memory exist; the segment label tells RAM from VRAM) · Disks U+F02CA
+md-harddisk · Network U+F05A9 md-wifi · kind fan U+F0210 · kind temp
+U+F050F md-thermometer · fallback U+F035B. Kind rules (fan/temp) run
+before the category map, so cpu.temp shows a thermometer, not the CPU chip.
 
 **Glyph verification method** (worth reusing): codepoints were NOT guessed —
 `.tmp/glyphmap.py` (run via `uv run --with fonttools python3`, fontTools

@@ -231,23 +231,28 @@ Panel {
   function sensorText(key) { var s = root.sensorByKey(key); return s ? s.text : "—" }
   function sensorName(key) { var s = root.sensorByKey(key); return s ? s.name : "" }
 
-  // Bar sensor icons (barSensorIcons setting): category -> Nerd Font glyph,
-  // with kind overrides — fans and power readouts read better with their own
-  // glyph. The glyphs live in the JetBrainsMono Nerd Font the bar's
-  // "monospace" family resolves to, so segments render them like the icon
-  // chip does (no extra font plumbing — WidgetButton only renders `text`).
-  readonly property var sensorIconMap: ({
-      "CPU": "\uF035B", "GPU": "\uF08AE", "Memory": "\uEFC5",
-      "Disks": "\uF02CA", "Network": "\uF05A9", "Motherboard": "\uEABE",
-      "Extra Sensors": "\uF0430", "Other": "\uF061A"
-  })
+  // Bar sensor icons (barSensorIcons setting). Deliberately a small, plain
+  // set: CPU uses the plugin's own chip glyph, GPU the expansion card, RAM
+  // and VRAM the RAM stick (the font has no dedicated VRAM glyph — the
+  // segment label tells them apart), plus wifi, disk, fan and thermometer.
+  // All material-design glyphs in the JetBrainsMono Nerd Font the bar's
+  // "monospace" family resolves to. Key rules come first (vram.* sensors
+  // live in the GPU category), then sensor type, then device category.
   function sensorIcon(key) {
       if (!root.barSensorIcons) return ""
       var s = root.sensorByKey(key)
       if (!s) return ""
-      if (s.kind === "fan") return "\uF0210"
-      if (s.kind === "power") return "\uF0241"
-      return root.sensorIconMap[s.category] || "\uF061A"
+      if (s.kind === "fan") return "\uF0210"           // md-fan
+      if (s.kind === "temp") return "\uF050F"          // md-thermometer
+      if (key.indexOf("vram.") === 0) return "\uEFC5" // RAM stick (VRAM)
+      var map = {
+          "CPU": "\uF035B",      // md-memory chip — the plugin's own icon
+          "GPU": "\uF08AE",      // md-expansion_card
+          "Memory": "\uEFC5",    // fa-memory RAM stick
+          "Disks": "\uF02CA",    // md-harddisk
+          "Network": "\uF05A9"   // md-wifi
+      }
+      return map[s.category] || "\uF035B"
   }
   function sensorShort(key) { var s = root.sensorByKey(key); return s ? s.short : "" }
   // Fraction 0..1 for a sensor: the sampler's frac when it sets one (memory/
