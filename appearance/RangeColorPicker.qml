@@ -1,13 +1,11 @@
 import QtQuick
-// RangeColorPicker v2 (font fix)
-
 import QtQuick.Controls
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// Full-spectrum colour picker for the Ranges tab (replaces the 12-swatch
-// row). The trigger is a 16x16 swatch showing the current override (or a
+// Full-spectrum colour picker used in the Appearance tab (per-component and
+// per-sensor colours). The trigger is a 16x16 swatch showing the current override (or a
 // muted slashed swatch when unset). The popup offers a hue slider + a
 // saturation/value square (any colour, live preview), the 12-colour
 // palette grid as quick presets, a Default (clear) swatch, and a hex
@@ -139,7 +137,7 @@ Item {
     x: 0
     y: trigger.height + Style.spacing.xxs
     closePolicy: Popup.CloseOnPressOutsideParent | Popup.CloseOnEscape
-    width: spectrumWidth + Style.space(24)
+    width: root.spectrumWidth + 2 * Style.space(8)
     padding: Style.space(8)
     focus: true
 
@@ -153,6 +151,7 @@ Item {
     }
 
     contentItem: Column {
+      width: root.spectrumWidth
       spacing: Style.space(6)
 
       // Live preview swatch + hex readout of the internal state.
@@ -182,7 +181,8 @@ Item {
             font.bold: true
           }
           Text {
-            text: root.currentHex() + "  (drag, then release to apply)"
+            width: parent.width
+            text: root.currentHex()
             color: root.muted
             font.family: root.fontFamily
             font.pixelSize: Style.font.bodySmall
@@ -279,8 +279,9 @@ Item {
         }
       }
 
-      // Quick presets + Default.
-      Row {
+      // Quick presets + Default (wraps inside the popup width).
+      Flow {
+        width: root.spectrumWidth
         spacing: Style.space(4)
 
         Rectangle {
@@ -348,6 +349,7 @@ Item {
         TextField {
           id: hexField
           width: parent.width - applyButton.width - parent.spacing
+          height: Style.space(22)
           anchors.verticalCenter: parent.verticalCenter
           font.family: root.fontFamily
           font.pixelSize: Style.font.bodySmall
@@ -363,6 +365,9 @@ Item {
         // Text-styled apply button (the shell's qs.Ui.Button has no `font`
         // property, and Controls.Button is not used elsewhere in the plugin).
         Text {
+          id: applyButton
+          width: Style.space(34)
+          horizontalAlignment: Text.AlignHCenter
           anchors.verticalCenter: parent.verticalCenter
           text: "Apply"
           textFormat: Text.PlainText

@@ -260,7 +260,7 @@ setting("barTooltips", true)`; the bar buttons' `tooltipText` bindings
 **Verify:** off → hovering bar items shows no tooltip; on → as today;
 persists across restart.
 
-### C7. ⬜ Replace the Ranges-tab swatch row with `RangeColorPicker.qml` (full-spectrum picker, ready to wire)
+### C7. ✅ Full-spectrum colour picker (SHIPPED 2026-12-24, wired into the new Appearance tab; file now at `appearance/RangeColorPicker.qml`)
 **Delivered 2026-12-24 (upgraded from the palette-only draft after user
 feedback):** `RangeColorPicker.qml` in the project root (qmllint 0 errors).
 **Any colour on the spectrum**, not just presets:
@@ -314,7 +314,7 @@ not needed (R9-2's immediate refresh calls apply — call
 **Verify:** each tab's All/None acts instantly on its rows; sampler-side
 state unaffected; no settings keys beyond the existing ones.
 
-### C8. ⬜ Appearance tab: theme presets + per-component colours (components ready, wiring below)
+### C8. ✅ Appearance tab: theme presets + per-component colours (SHIPPED 2026-12-24, commit 70a3a22; files now under `appearance/` — see the status note at the end of this section)
 **Delivered 2026-12-24 (ready to wire, plugin install untouched):**
 - `AppearanceTheme.js` — the appearance system's data: 29 colour roles
   (every `pal*` slot in Panel.qml, with its current hex as the fallback and
@@ -475,3 +475,32 @@ the sample cadence, no blink; tooltip still hides on pointer exit. ✔
 Done so far: B1, B2 (2026-12-21); A5, B4, B7 and the A8 trim (2026-12-22);
 the A8 Icon-mode tooltip summary is next after B7; C6 live bar tooltip
 (2026-12-23). Next: wire in the C7 colour picker (component is ready).
+
+**C7/C8 status note (2026-12-24):** both are shipped and live. The three
+appearance files now live in `appearance/` (AppearanceTab.qml,
+RangeColorPicker.qml, AppearanceTheme.js) — an engine cache quirk kept
+serving stale compilations for the original root-level URLs after
+clearComponentCache, so the files were moved (new URLs) and a shell
+restart picked everything up cleanly. Wiring instructions above were
+followed with one deviation: the per-sensor colour rows live in the
+Appearance tab, the Ranges rows keep only tick/min/max/unit/Auto, and
+the AppearanceTab's "Reset all" is a Text-styled button (qs.Ui.Button
+has no `font` property — Controls.Button with font.* must not be used in
+plugin QML).
+
+**C7/C8 review fixes (2026-12-24, later same day):**
+- Repeater `visible` did nothing (delegates are parented to the Column), so the
+  per-role rows showed in every mode. The redundant "Custom base palette" mode
+  was dropped (overrides always apply on top of the base palette) and the rows
+  are intentionally always visible, with the resolved base shown on the right.
+- Theme dropdown now lists every installed theme (user + system dirs) by
+  title-cased label and pins that theme's colors.toml regardless of the OS
+  theme; the follow option uses a non-empty sentinel so FlatDropdown does not
+  render the current selection in the muted placeholder colour.
+- White / grey is a complete monochrome mode: it takes precedence over stored
+  role overrides and per-sensor colours, and routes chrome/logo/urgent/disk
+  card colours through grey-aware `ui*` properties in Panel.qml (settings
+  popup keeps the shell theme).
+- RangeColorPicker: added the missing `applyButton` id (ReferenceError on
+  open), wrapped the presets in a Flow so they fit the popup, sized the hex
+  field/Apply button properly, and trimmed the overflowing subtitle.

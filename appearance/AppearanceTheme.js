@@ -129,3 +129,35 @@ function derivePalette(colors, overrides) {
   }
   return out
 }
+
+// White / grey: a full monochrome scheme — white titles, light-grey values
+// and graph lines, dark-grey graph backgrounds. Independent of any Omarchy
+// theme; selected by appearanceMode === "grey", which forces these colours
+// over per-role overrides and per-sensor colours.
+var GREYSCALE = {
+  CpuTitle: "#ffffff", CpuPct: "#d0d0d0", CpuPower: "#c8c8c8",
+  RamTitle: "#ffffff", GpuTitle: "#ffffff", GpuPct: "#d0d0d0",
+  GpuPower: "#c8c8c8", VramTitle: "#ffffff", VramBar: "#c0c0c0",
+  TjOrange: "#b0b0b0", LoadGraph: "#c0c0c0", GraphHot: "#808080",
+  ExtraTitle: "#ffffff", Temp: "#c8c8c8", Fan: "#d0d0d0",
+  DiskTitle: "#ffffff", DiskBar: "#c0c0c0", DiskRead: "#d0d0d0",
+  DiskWrite: "#a0a0a0", WifiTitle: "#ffffff", WifiDown: "#d0d0d0",
+  WifiUp: "#c0c0c0", WifiBarLit: "#ffffff", WifiBarOff: "#4a4a4a",
+  AiTitle: "#ffffff", AiValue: "#e0e0e0", Rule: "#555555",
+  GraphBg: "#303030", WifiGraphBg: "#2e2e2e"
+}
+
+function greyPalette() {
+  var out = {}
+  for (var i = 0; i < ROLES.length; i++)
+    out[ROLES[i].id] = GREYSCALE[ROLES[i].id] || ROLES[i].fallback
+  return out
+}
+
+// Human label for a theme folder ("tokyo-night" -> "Tokyo Night"), matching
+// Omarchy's own theme picker.
+function themeLabel(name) {
+  return String(name || "").replace(/-/g, " ").replace(/\b\w/g, function(ch) {
+    return ch.toUpperCase()
+  })
+}

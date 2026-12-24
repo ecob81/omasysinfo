@@ -128,16 +128,27 @@ Panel {
   readonly property int hiddenSampleRate: root.hiddenRateClamped(setting("hiddenSampleRate", 5))
   // Appearance (docs/IMPROVEMENTS.md C8): base-palette mode + per-role
   // colour overrides, edited in the settings Appearance tab.
-  readonly property string appearanceMode: setting("appearanceMode", "plugin")
+  readonly property string appearanceMode: {
+    var m = setting("appearanceMode", "plugin")
+    return (m === "omarchy" || m === "grey") ? m : "plugin"
+  }
   readonly property var appearanceOverrides: copyObj(setting("appearanceOverrides", {}))
+  // "" = follow the current OS theme; a theme name pins that theme's palette
+  // regardless of what the OS is set to (dropdown in the Appearance tab).
+  readonly property string appearanceTheme: setting("appearanceTheme", "")
   function setAppearanceMode(m) { root.persistSettings({ appearanceMode: m }) }
+  function setAppearanceTheme(t) { root.persistSettings({ appearanceTheme: t }) }
   function setAppearanceColor(role, hex) {
     var m = copyObj(root.appearanceOverrides)
     if (hex) m[role] = hex
     else delete m[role]
     root.persistSettings({ appearanceOverrides: m })
   }
-  // Parsed colors.toml of the active Omarchy theme (null until read); the
+  // Installed theme folder names and their paths (built-in first, user themes
+  // override by name); feeds the Appearance-tab dropdown and the FileView.
+  property var omarchyThemes: []
+  property var omarchyThemePaths: ({})
+  // Parsed colors.toml of the selected theme (null until read); the
   // "omarchy" appearance mode derives its base palette from this.
   property var omarchyThemeColors: null
 
@@ -729,7 +740,7 @@ Panel {
   // Extra Sensors rows keep the reference widget's split: sensor name in body white,
   // value in its colour.
   function extraRowText(id, valueColor) {
-    return '<font color="' + Commons.Color.foreground + '">' + root.targetLabel(id)
+    return '<font color="' + root.uiForeground + '">' + root.targetLabel(id)
          + '</font><font color="' + root.statColor(id, valueColor) + '">' + root.targetText(id) + '</font>'
   }
   // Extra Sensors rows only make sense when the slot has a sensor bound;
@@ -770,7 +781,7 @@ Panel {
     var bs = root.sensorByKey(root.boundKey(slotId))
     if (bs && bs.kind === "fan") return root.palFan
     if (bs && bs.kind === "temp") return root.palTemp
-    return Commons.Color.foreground
+    return root.uiForeground
   }
   // The AI section shows local llama-server details when one is running, and
   // falls back to the usage records written by the built-in omarchy.agents
@@ -850,7 +861,7 @@ Panel {
   // Label for the VRAM temp graph: mem temp and/or junction, whichever of the
   // two targets is on. Names in white, values in their line colours.
   function vramTempLabel() {
-    var fg = Commons.Color.foreground
+    var fg = root.uiForeground
     var parts = []
     if (root.windowTargetVisible("vram-temp")) {
       var t = root.targetText("vram-temp")
@@ -1345,6 +1356,7 @@ Panel {
     return root.rangeUnits[s.kind] || ""
   }
   function rangeColor(key) {
+    if (root.monoGrey) return ""
     var c = root.sensorColors[key]
     return (c !== undefined && c !== null && c !== "") ? String(c) : ""
   }
@@ -1581,7 +1593,7 @@ Panel {
     if (/^disk:.*:used$/.test(target)) return root.palLoadGraph
     if (/^disk:.*:read$/.test(target)) return root.palDiskRead
     if (/^disk:.*:write$/.test(target)) return root.palDiskWrite
-    return Commons.Color.foreground
+    return root.uiForeground
   }
 
   // Bar segment colour: match the main window — a bar sensor is coloured
@@ -1601,7 +1613,7 @@ Panel {
         return root.hexColor(root.targetBaseColor(t))
       return root.statColor(t, root.targetBaseColor(t), s && s.frac !== null)
     }
-    var base = Commons.Color.foreground
+    var base = root.uiForeground
     if (s && s.kind === "temp") base = root.palTemp
     else if (s && s.kind === "fan") base = root.palFan
     if (root.gradualOff(key)) return base
@@ -1659,7 +1671,7 @@ Panel {
   // Usage-zone colour shared by the RAM/VRAM/disk bars and their used-space
   // text: green below 75%, orange 75-90%, red from 90%.
   function levelColor(frac) {
-    return frac >= 0.9 ? Commons.Color.urgent
+    return frac >= 0.9 ? root.uiUrgent
       : (frac >= 0.75 ? palDiskBar : palVramBar)
   }
 
@@ -1889,11 +1901,17 @@ Panel {
   property var heldMax: ({})                     // key -> remembered graph peak (range hold)
 
   // Palette: base is the plugin's Tokyo Night set; the Appearance tab
-  // (docs/IMPROVEMENTS.md C8) can override each role or derive the base
-  // from the active Omarchy theme. Resolution order per role:
-  // appearanceOverrides[role] > Omarchy-theme-derived ("omarchy" mode) >
-  // the hardcoded fallback below.
+  // (docs/IMPROVEMENTS.md C8) can override each role, derive the base from
+  // an Omarchy theme, or force a white/grey monochrome palette. Resolution
+  // order per role: white/grey mode > appearanceOverrides[role] >
+  // Omarchy-theme-derived ("omarchy" mode) > the hardcoded fallback below.
   function palColor(role, fallback) {
+    // White / grey is a complete monochrome mode: it also overrides stored
+    // per-role picks (which come back when another base palette is chosen).
+    if (root.monoGrey) {
+      var g = AT.greyPalette()
+      return Qt.color(g[role] || fallback)
+    }
     var o = root.appearanceOverrides[role]
     if (o) return Qt.color(o)
     if (root.appearanceMode === "omarchy" && root.omarchyThemeColors) {
@@ -1902,6 +1920,16 @@ Panel {
     }
     return Qt.color(fallback)
   }
+  readonly property bool monoGrey: root.appearanceMode === "grey"
+  // Chrome colours (labels, icons, alerts, logo) follow the white/grey mode
+  // too; the settings popup itself keeps the shell's theme colours.
+  readonly property color uiForeground: monoGrey ? "#f2f2f2" : Commons.Color.foreground
+  readonly property color uiMuted: monoGrey ? "#a6a6a6" : Commons.Color.muted
+  readonly property color uiAccent: monoGrey ? "#e0e0e0" : Commons.Color.accent
+  readonly property color uiUrgent: monoGrey ? "#ffffff" : Commons.Color.urgent
+  readonly property color uiBrand: monoGrey ? "#e0e0e0" : "#f07746"
+  readonly property color uiChipBorder: monoGrey ? "#6a6a6a" : "#565f89"
+  readonly property color uiChipFill: monoGrey ? "#404040" : "#3b4261"
   readonly property color palCpuTitle:   root.palColor("CpuTitle", "#7aa2f7")
   readonly property color palCpuPct:     root.palColor("CpuPct", "#9ece6a")
   readonly property color palCpuPower:   root.palColor("CpuPower", "#e0af68")
@@ -1923,8 +1951,8 @@ Panel {
   readonly property color palFan:      root.palColor("Fan", "#9ece6a")
   readonly property color palDiskTitle:  root.palColor("DiskTitle", "#a9b1d6")
   readonly property color palDiskBar:    root.palColor("DiskBar", "#e0af68")
-  // Between Commons.Color.muted (#707880, too dark on the tinted card) and foreground.
-  readonly property color secondaryText:   "#8e95ab"
+  // Between muted (#707880, too dark on the tinted card) and foreground.
+  readonly property color secondaryText:   root.monoGrey ? "#b0b0b0" : "#8e95ab"
   readonly property color palDiskRead:   root.palColor("DiskRead", "#7aa2f7")
   readonly property color palDiskWrite:  root.palColor("DiskWrite", "#f7768e")
   readonly property color palWifiTitle:  root.palColor("WifiTitle", "#449dab")
@@ -2625,7 +2653,7 @@ Panel {
       var ovMax = (ovRng && ovRng.max > 0) ? ovRng.max : (canvas.overlayMax || 100)
       var ovLo = (!twoWay && ovRng && ovRng.min !== 0 && ovRng.min != null) ? ovRng.min : 0
       var ovCol = extraKey ? root.rangeColor(extraKey) : ""
-      series(ov, ovMax, ovCol ? Qt.color(ovCol) : (canvas.overlayColor || Commons.Color.urgent), true, posBase, true, false, ovLo)
+      series(ov, ovMax, ovCol ? Qt.color(ovCol) : (canvas.overlayColor || root.uiUrgent), true, posBase, true, false, ovLo)
     }
     // Second overlay (e.g. junction temp on the VRAM graph).
     var ov2 = canvas.overlay2Pts || []
@@ -2634,7 +2662,7 @@ Panel {
       var ov2Max = (ov2Rng && ov2Rng.max > 0) ? ov2Rng.max : (canvas.overlay2Max || 100)
       var ov2Lo = (!twoWay && ov2Rng && ov2Rng.min !== 0 && ov2Rng.min != null) ? ov2Rng.min : 0
       var ov2Col = extraKey2 ? root.rangeColor(extraKey2) : ""
-      series(ov2, ov2Max, ov2Col ? Qt.color(ov2Col) : (canvas.overlay2Color || Commons.Color.urgent), true, posBase, true, false, ov2Lo)
+      series(ov2, ov2Max, ov2Col ? Qt.color(ov2Col) : (canvas.overlay2Color || root.uiUrgent), true, posBase, true, false, ov2Lo)
     }
   }
 
@@ -2861,12 +2889,16 @@ Panel {
     }
   }
 
-  // Active Omarchy theme colours for the "Follow Omarchy theme" appearance
-  // mode (docs/IMPROVEMENTS.md C8). The watcher keeps the dashboard in sync
-  // when the user switches Omarchy themes.
+  // Theme colours for the Appearance tab's "Follow Omarchy theme" mode
+  // (docs/IMPROVEMENTS.md C8). appearanceTheme "" follows the current OS
+  // theme (watched, so switching themes in Omarchy recolours the dashboard);
+  // a theme name pins that theme's colors.toml regardless of the OS setting.
   FileView {
-    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state")
-          + "/omarchy/current/theme/colors.toml"
+    path: root.appearanceTheme === ""
+      ? (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state")
+        + "/omarchy/current/theme/colors.toml"
+      : ((root.omarchyThemePaths[root.appearanceTheme] || "")
+         || ("/usr/share/omarchy/themes/" + root.appearanceTheme)) + "/colors.toml"
     watchChanges: true
     printErrors: false
     onLoaded: {
@@ -2879,6 +2911,39 @@ Panel {
       root.omarchyThemeColors = colors
     }
     onLoadFailed: root.omarchyThemeColors = null
+  }
+
+  // Installed themes for the Appearance tab dropdown: every theme directory
+  // with a colors.toml in the user theme dir and Omarchy's theme dir.
+  Process {
+    id: themeListProc
+    command: ["sh", "-c",
+      'for d in "$HOME/.config/omarchy/themes" /usr/share/omarchy/themes; do ' +
+      '[ -d "$d" ] || continue; ' +
+      'for t in "$d"/*; do ' +
+      '[ -f "$t/colors.toml" ] || continue; ' +
+      'printf "%s\\t%s\\n" "${t##*/}" "$t"; ' +
+      'done; done']
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var lines = String(text || "").split("\n")
+        var map = ({})
+        var names = []
+        for (var i = 0; i < lines.length; i++) {
+          var parts = lines[i].split("\t")
+          if (parts.length < 2) continue
+          var n = parts[0].trim()
+          var p = parts[1].trim()
+          if (!n || !p || map[n] !== undefined) continue
+          map[n] = p
+          names.push(n)
+        }
+        names.sort()
+        root.omarchyThemePaths = map
+        root.omarchyThemes = names
+      }
+    }
   }
 
   property string settingsOp: ""
@@ -3015,6 +3080,7 @@ Panel {
   Component.onCompleted: {
     root.restoreSettingsFromBackup()
     root.migrateSlotIds()
+    themeListProc.running = true
     root.samplerSync()
   }
 
@@ -3125,7 +3191,7 @@ Panel {
               && (!root.barIconsPerCategory || root.isFirstOfIconCategory(modelData))
               ? root.sensorIcon(modelData) + " " : "")
             + (root.barLabels
-              ? '<font color="' + root.hexColor(Commons.Color.foreground)
+              ? '<font color="' + root.hexColor(root.uiForeground)
                 + '">' + root.escXml(root.barName(modelData)) + ' </font>'
                 + root.escXml(root.sensorDisplay(modelData))
               : root.sensorDisplay(modelData))
@@ -3276,20 +3342,20 @@ Panel {
             Text {
               visible: index > 0
               text: "│"
-              color: Commons.Color.accent
+              color: root.uiAccent
               font.pixelSize: Style.font.bodySmall
             }
             Row {
               spacing: Style.space(3)
               Text {
                 text: modelData.k
-                color: Commons.Color.muted
+                color: root.uiMuted
                 font.bold: true
                 font.pixelSize: Style.font.bodySmall
               }
               Text {
                 text: modelData.a
-                color: Commons.Color.foreground
+                color: root.uiForeground
                 font.pixelSize: Style.font.bodySmall
               }
             }
@@ -3344,7 +3410,7 @@ Panel {
                   textFormat: Text.PlainText
                   anchors.verticalCenter: parent.verticalCenter
                   text: ""
-                  color: "#f07746"
+                  color: root.uiBrand
                   font.family: root.bar.fontFamily
                   // Size 18 for the logo, 20 for the title.
                   font.pixelSize: 18
@@ -3353,7 +3419,7 @@ Panel {
                   id: omarchyTitle
                   textFormat: Text.PlainText
                   text: "OMARCHY"
-                  color: "#f07746"
+                  color: root.uiBrand
                   font.family: root.bar.fontFamily
                   // Title at 20px.
                   font.pixelSize: 20
@@ -3365,7 +3431,7 @@ Panel {
                   // Subscript: sits on the title's baseline.
                   anchors.baseline: omarchyTitle.baseline
                   text: ((root.metrics && root.metrics.header) ? root.metrics.header.distro_version : "")
-                  color: "#f07746"
+                  color: root.uiBrand
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.bodySmall
                 }
@@ -3386,7 +3452,7 @@ Panel {
                         : "")
                      + ((root.windowTargetVisible("sys-uptime") && root.metrics && root.metrics.uptime)
                         ? " - up " + root.infoName("uptime", root.metrics.uptime) : "")
-                color: Commons.Color.foreground
+                color: root.uiForeground
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.body
               }
@@ -3404,7 +3470,7 @@ Panel {
               textFormat: Text.PlainText
               anchors.verticalCenter: parent.verticalCenter
               text: "Always show"
-              color: Commons.Color.foreground
+              color: root.uiForeground
               font.family: root.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
             }
@@ -3464,7 +3530,7 @@ Panel {
                     text: modelData.label
                     // Inactive tabs: plain muted is hard to read on the grey
                     // band — blend halfway to foreground (user request).
-                    color: tab.active ? Commons.Color.foreground : blendColor(Commons.Color.muted, Commons.Color.foreground, 0.5)
+                    color: tab.active ? root.uiForeground : blendColor(root.uiMuted, root.uiForeground, 0.5)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                     font.bold: tab.active
@@ -3508,7 +3574,7 @@ Panel {
             width: parent.width
             visible: root.errorText !== "" || (root.metrics === null && root.opened)
             text: root.errorText !== "" ? root.errorText : "Sampling…"
-            color: root.errorText !== "" ? Commons.Color.urgent : Commons.Color.muted
+            color: root.errorText !== "" ? root.uiUrgent : root.uiMuted
             font.family: root.bar.fontFamily
             font.pixelSize: Style.font.body
             // R7-3: long exception messages wrap instead of clipping on
@@ -3527,7 +3593,7 @@ Panel {
             // Sensor renames are user text: render them literally, never as
             // markup (R10-2 — a rename like "<b>x</b>" must not vanish).
             textFormat: Text.PlainText
-            color: Commons.Color.urgent
+            color: root.uiUrgent
             font.family: root.bar.fontFamily
             font.pixelSize: Style.font.body
             wrapMode: Text.WordWrap
@@ -3560,7 +3626,7 @@ Panel {
                   id: cpuIcon
                   textFormat: Text.PlainText
                   text: "󰘚"
-                  color: Commons.Color.accent
+                  color: root.uiAccent
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.subtitle
                 }
@@ -3590,7 +3656,7 @@ Panel {
                 width: parent.width
                 visible: text !== ""
                 text: root.cpuSummaryLine()
-                color: Commons.Color.foreground
+                color: root.uiForeground
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.body
               }
@@ -3609,7 +3675,7 @@ Panel {
                     textFormat: Text.RichText
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.windowTargetVisible("cpu-usage")
-                    text: '<font color="' + Commons.Color.foreground + '">' + root.targetLabel("cpu-usage") + '</font><font color="' + root.statColor("cpu-usage", root.palCpuPct) + '">' + root.padVal(root.targetText("cpu-usage")) + '</font>'
+                    text: '<font color="' + root.uiForeground + '">' + root.targetLabel("cpu-usage") + '</font><font color="' + root.statColor("cpu-usage", root.palCpuPct) + '">' + root.padVal(root.targetText("cpu-usage")) + '</font>'
                     color: root.palCpuPct
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
@@ -3618,7 +3684,7 @@ Panel {
                     textFormat: Text.RichText
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.windowTargetVisible("cpu-power")
-                    text: '<font color="' + Commons.Color.foreground + '">' + root.targetLabel("cpu-power") + '</font><font color="' + root.statColor("cpu-power", root.palCpuPower) + '">' + root.padVal(root.targetText("cpu-power")) + '</font>'
+                    text: '<font color="' + root.uiForeground + '">' + root.targetLabel("cpu-power") + '</font><font color="' + root.statColor("cpu-power", root.palCpuPower) + '">' + root.padVal(root.targetText("cpu-power")) + '</font>'
                     color: root.palCpuPower
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
@@ -3630,8 +3696,8 @@ Panel {
                     textFormat: Text.RichText
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.windowTargetVisible("cpu-temp")
-                    text: '<font color="' + Commons.Color.foreground + '">Temp: </font><font color="' + root.statColor("cpu-temp", root.palTemp) + '">' + root.padVal(root.targetText("cpu-temp")) + '</font>'
-                    color: Commons.Color.foreground
+                    text: '<font color="' + root.uiForeground + '">Temp: </font><font color="' + root.statColor("cpu-temp", root.palTemp) + '">' + root.padVal(root.targetText("cpu-temp")) + '</font>'
+                    color: root.uiForeground
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
@@ -4149,7 +4215,7 @@ Panel {
                     text: (root.metrics && root.metrics.ram)
                       ? root.infoName("ram-spec", root.metrics.ram.spec)
                       : "—"
-                    color: Commons.Color.foreground
+                    color: root.uiForeground
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                     font.bold: true
@@ -4173,9 +4239,9 @@ Panel {
                     // rebound target no longer pairs its percent with the raw
                     // DIMM GiB figures.
                     text: (root.metrics && root.metrics.ram)
-                      ? '<font color="' + Commons.Color.foreground + '">' + root.targetLabel("ram-used") + '</font><font color="' + root.statColor("ram-used", root.palLoadGraph, true) + '">' + root.usedReadout("ram-used") + '</font>'
+                      ? '<font color="' + root.uiForeground + '">' + root.targetLabel("ram-used") + '</font><font color="' + root.statColor("ram-used", root.palLoadGraph, true) + '">' + root.usedReadout("ram-used") + '</font>'
                       : "—"
-                    color: Commons.Color.foreground
+                    color: root.uiForeground
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
@@ -4202,9 +4268,9 @@ Panel {
                     width: parent.width
                     textFormat: Text.RichText
                     text: (root.metrics && root.metrics.ram)
-                      ? '<font color="' + Commons.Color.foreground + '">Temp: </font><font color="' + root.statColor("ram-temp", root.palTemp) + '">' + root.padVal(root.targetText("ram-temp")) + '</font>'
+                      ? '<font color="' + root.uiForeground + '">Temp: </font><font color="' + root.statColor("ram-temp", root.palTemp) + '">' + root.padVal(root.targetText("ram-temp")) + '</font>'
                       : ""
-                    color: Commons.Color.foreground
+                    color: root.uiForeground
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
@@ -4229,9 +4295,9 @@ Panel {
                     width: parent.width
                     textFormat: Text.RichText
                     text: (root.metrics && root.metrics.ram)
-                      ? '<font color="' + Commons.Color.foreground + '">PSI: </font><font color="' + root.statColor("ram-psi", root.palCpuPower) + '">' + root.padVal(root.targetText("ram-psi")) + '</font>'
+                      ? '<font color="' + root.uiForeground + '">PSI: </font><font color="' + root.statColor("ram-psi", root.palCpuPower) + '">' + root.padVal(root.targetText("ram-psi")) + '</font>'
                       : ""
-                    color: Commons.Color.foreground
+                    color: root.uiForeground
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
@@ -4282,8 +4348,8 @@ Panel {
                     value: root.swapFrac()
                     startColor: root.palVramBar
                     midColor: root.palDiskBar
-                    endColor: Commons.Color.urgent
-                    trackColor: Style.hoverFillFor(Commons.Color.foreground, Commons.Color.accent)
+                    endColor: root.uiUrgent
+                    trackColor: Style.hoverFillFor(root.uiForeground, root.uiAccent)
                   }
                   Text {
                     textFormat: Text.PlainText
@@ -4291,7 +4357,7 @@ Panel {
                     width: 52
                     horizontalAlignment: Text.AlignRight
                     text: (root.metrics && root.metrics.ram) ? fmt(root.metrics.ram.swap_total_gib, "GiB", 1) : "—"
-                    color: Commons.Color.foreground
+                    color: root.uiForeground
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
@@ -4360,7 +4426,7 @@ Panel {
                   elide: Text.ElideRight
                   width: parent.width
                   text: root.gpuSummaryLine()
-                  color: Commons.Color.foreground
+                  color: root.uiForeground
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.body
                 }
@@ -4380,7 +4446,7 @@ Panel {
                       textFormat: Text.RichText
                       anchors.verticalCenter: parent.verticalCenter
                       visible: root.windowTargetVisible("gpu-busy")
-                      text: '<font color="' + Commons.Color.foreground + '">' + root.targetLabel("gpu-busy") + '</font><font color="' + root.statColor("gpu-busy", root.palGpuPct) + '">' + root.padVal(root.targetText("gpu-busy")) + '</font>'
+                      text: '<font color="' + root.uiForeground + '">' + root.targetLabel("gpu-busy") + '</font><font color="' + root.statColor("gpu-busy", root.palGpuPct) + '">' + root.padVal(root.targetText("gpu-busy")) + '</font>'
                       color: root.palGpuPct
                       font.family: root.bar.fontFamily
                       font.pixelSize: Style.font.body
@@ -4389,7 +4455,7 @@ Panel {
                       textFormat: Text.RichText
                       anchors.verticalCenter: parent.verticalCenter
                       visible: root.windowTargetVisible("gpu-power")
-                      text: '<font color="' + Commons.Color.foreground + '">' + root.targetLabel("gpu-power") + '</font><font color="' + root.statColor("gpu-power", root.palGpuPower) + '">' + root.padVal(root.targetText("gpu-power")) + '</font>'
+                      text: '<font color="' + root.uiForeground + '">' + root.targetLabel("gpu-power") + '</font><font color="' + root.statColor("gpu-power", root.palGpuPower) + '">' + root.padVal(root.targetText("gpu-power")) + '</font>'
                       color: root.palGpuPower
                       font.family: root.bar.fontFamily
                       font.pixelSize: Style.font.body
@@ -4401,8 +4467,8 @@ Panel {
                       textFormat: Text.RichText
                       anchors.verticalCenter: parent.verticalCenter
                       visible: root.windowTargetVisible("gpu-temp")
-                      text: '<font color="' + Commons.Color.foreground + '">Temp: </font><font color="' + root.statColor("gpu-temp", root.palTemp) + '">' + root.padVal(root.targetText("gpu-temp")) + '</font>'
-                      color: Commons.Color.foreground
+                      text: '<font color="' + root.uiForeground + '">Temp: </font><font color="' + root.statColor("gpu-temp", root.palTemp) + '">' + root.padVal(root.targetText("gpu-temp")) + '</font>'
+                      color: root.uiForeground
                       font.family: root.bar.fontFamily
                       font.pixelSize: Style.font.body
                     }
@@ -4499,7 +4565,7 @@ Panel {
                 width: parent.width
                 visible: root.metrics && root.metrics.vram && text !== ""
                 text: root.vramSummaryLine()
-                color: Commons.Color.foreground
+                color: root.uiForeground
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.body
               }
@@ -4521,9 +4587,9 @@ Panel {
                     // bound sensor — no more raw-field percent disagreeing with
                     // the bound statColor/graph.
                     text: (root.metrics && root.metrics.vram && root.metrics.vram.total_gib)
-                      ? '<font color="' + Commons.Color.foreground + '">' + root.targetLabel("vram-used") + '</font><font color="' + root.statColor("vram-used", root.palVramBar, true) + '">' + root.usedReadout("vram-used") + '</font>'
+                      ? '<font color="' + root.uiForeground + '">' + root.targetLabel("vram-used") + '</font><font color="' + root.statColor("vram-used", root.palVramBar, true) + '">' + root.usedReadout("vram-used") + '</font>'
                       : "—"
-                    color: Commons.Color.foreground
+                    color: root.uiForeground
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
@@ -4555,7 +4621,7 @@ Panel {
                     width: parent.width
                     textFormat: Text.RichText
                     text: root.vramTempLabel()
-                    color: Commons.Color.foreground
+                    color: root.uiForeground
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
@@ -4612,7 +4678,7 @@ Panel {
                   id: caseIcon
                   textFormat: Text.PlainText
                   text: ""
-                  color: Commons.Color.accent
+                  color: root.uiAccent
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.subtitle
                 }
@@ -4620,7 +4686,7 @@ Panel {
                   id: caseTitle
                   textFormat: Text.PlainText
                   text: "CASE"
-                  color: Commons.Color.foreground
+                  color: root.uiForeground
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.subtitle
                   font.bold: true
@@ -4842,7 +4908,7 @@ Panel {
                   radius: Style.space(6)
                   border.width: 1
                   border.color: root.palRule
-                  color: Util.alpha("#24283b", 0.5)
+                  color: Util.alpha(root.monoGrey ? "#2e2e2e" : "#24283b", 0.5)
 
                   // Bar + graph side by side; label and temp sit 4px above the bar.
                   Row {
@@ -4873,8 +4939,8 @@ Panel {
                             height: Style.space(18)
                             radius: Style.space(3)
                             border.width: 1.5
-                            border.color: "#565f89"
-                            color: "#3b4261"
+                            border.color: root.uiChipBorder
+                            color: root.uiChipFill
                             Text {
                               anchors.centerIn: parent
                               textFormat: Text.PlainText
@@ -4925,7 +4991,7 @@ Panel {
                             // this readout, so the Ranges row, colour picker
                             // and range fade work like any other target.
                             color: root.statColor("disk:" + modelData.mount + ":temp",
-                                                  Commons.Color.foreground)
+                                                  root.uiForeground)
                             font.family: root.bar.fontFamily
                             font.pixelSize: Style.font.body
                           }
@@ -4952,15 +5018,15 @@ Panel {
                             value: root.targetFrac(usedTarget)
                             startColor: root.palVramBar
                             midColor: root.palDiskBar
-                            endColor: Commons.Color.urgent
-                            trackColor: Style.hoverFillFor(Commons.Color.foreground, Commons.Color.accent)
+                            endColor: root.uiUrgent
+                            trackColor: Style.hoverFillFor(root.uiForeground, root.uiAccent)
                           }
                           Text {
                             id: diskTotalAmt
                             textFormat: Text.PlainText
                             anchors.verticalCenter: parent.verticalCenter
                             text: root.targetField(usedTarget, "total_amt")
-                            color: Commons.Color.foreground
+                            color: root.uiForeground
                             font.family: root.bar.fontFamily
                             font.pixelSize: Style.font.bodySmall
                           }
@@ -5118,7 +5184,7 @@ Panel {
                 }
                 // Hide when every segment is off; the no-wifi "—" stays.
                 visible: text !== ""
-                color: Commons.Color.foreground
+                color: root.uiForeground
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.body
                 font.bold: true
@@ -5155,7 +5221,7 @@ Panel {
                 textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: (root.metrics && root.metrics.wifi) ? fmt(root.metrics.wifi.link_pct, "%") : "—"
-                color: Commons.Color.foreground
+                color: root.uiForeground
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.body
               }
@@ -5202,7 +5268,7 @@ Panel {
                     visible: root.windowTargetVisible("wifi-down")
                     // Arrow stays the theme foreground; only the moving rate
                     // takes the gradual range colour.
-                    text: '<font color="' + root.hexColor(Commons.Color.foreground)
+                    text: '<font color="' + root.hexColor(root.uiForeground)
                           + '">↓ </font><font color="'
                           + root.statColor("wifi-down", root.palWifiDown) + '">'
                           + root.escXml(root.targetText("wifi-down")) + '</font>'
@@ -5237,7 +5303,7 @@ Panel {
                     visible: root.windowTargetVisible("wifi-up")
                     // Arrow stays the theme foreground; only the moving rate
                     // takes the gradual range colour.
-                    text: '<font color="' + root.hexColor(Commons.Color.foreground)
+                    text: '<font color="' + root.hexColor(root.uiForeground)
                           + '">↑ </font><font color="'
                           + root.statColor("wifi-up", root.palWifiUp) + '">'
                           + root.escXml(root.targetText("wifi-up")) + '</font>'
@@ -5348,7 +5414,7 @@ Panel {
                           - Style.space(8))
                         elide: Text.ElideRight
                         text: modelData.name
-                        color: Commons.Color.foreground
+                        color: root.uiForeground
                         font.family: root.bar.fontFamily
                         font.pixelSize: Style.font.body
                         font.bold: true
@@ -5393,8 +5459,8 @@ Panel {
                           height: Style.space(6)
                           radius: Style.space(3)
                           anchors.verticalCenter: parent.verticalCenter
-                          color: Style.hoverFillFor(Commons.Color.foreground,
-                                                    Commons.Color.accent)
+                          color: Style.hoverFillFor(root.uiForeground,
+                                                    root.uiAccent)
                           Rectangle {
                             width: parent.width * Math.min(modelData.percent, 1)
                             height: parent.height
@@ -5407,7 +5473,7 @@ Panel {
                           width: Style.space(34)
                           horizontalAlignment: Text.AlignRight
                           text: Math.round(modelData.percent * 100) + "%"
-                          color: Commons.Color.foreground
+                          color: root.uiForeground
                           font.family: root.bar.fontFamily
                           font.pixelSize: Style.font.body
                         }
@@ -5463,7 +5529,7 @@ Panel {
                     width: parent.width - aiModelLabel.implicitWidth - Style.space(8)
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.aiInfo ? root.aiInfo.model : "—"
-                    color: Commons.Color.foreground
+                    color: root.uiForeground
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                     font.bold: true
@@ -5570,7 +5636,7 @@ Panel {
                     width: parent.width - aiCtxLabel.implicitWidth - Style.space(8)
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.aiInfo && root.aiInfo.ctx_total > 0 ? Math.round(root.aiInfo.ctx_used / 1024) + "k / " + Math.round(root.aiInfo.ctx_total / 1024) + "k (" + Math.round(100 * root.aiInfo.ctx_used / root.aiInfo.ctx_total) + "%)" : "—"
-                    color: Commons.Color.foreground
+                    color: root.uiForeground
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
@@ -5593,7 +5659,7 @@ Panel {
                     width: parent.width - aiActiveLabel.implicitWidth - Style.space(8)
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.aiInfo ? root.aiInfo.slots_active + " / " + root.aiInfo.slots_total : "—"
-                    color: Commons.Color.foreground
+                    color: root.uiForeground
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
@@ -5623,7 +5689,7 @@ Panel {
                     width: parent.width - aiBuildLabel.implicitWidth - Style.space(8)
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.aiInfo && (root.aiInfo.build || root.aiInfo.quant) ? [root.aiInfo.build, root.aiInfo.quant].filter(s => s).join(" - ") : "—"
-                    color: Commons.Color.foreground
+                    color: root.uiForeground
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
@@ -5646,7 +5712,7 @@ Panel {
                     width: parent.width - aiDriverLabel.implicitWidth - Style.space(8)
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.aiInfo && root.aiInfo.driver ? root.aiInfo.driver + (root.aiInfo.spec ? " - " + root.aiInfo.spec + " spec" : "") : "—"
-                    color: Commons.Color.foreground
+                    color: root.uiForeground
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }

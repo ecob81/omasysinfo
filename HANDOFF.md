@@ -3625,3 +3625,47 @@ dropped in the project root, install untouched:
   colors.toml, SettingsPopup tab registration + Ranges colour-column
   removal, manifest schema/defaults) are in `docs/IMPROVEMENTS.md` C8.
 - qmllint 0 errors on both new files. Files registered in docs/MAP.md.
+
+## Appearance wiring session notes (2026-12-24, commit 70a3a22 → HEAD)
+
+Implemented the C8 appearance system. Deploy incidents worth remembering:
+1. First load failed the WHOLE widget: RangeColorPicker used Controls
+   Button with font.* — the resolved button type has no font property.
+   Error chain: Panel → SettingsPopup unavailable → AppearanceTab
+   unavailable → RangeColorPicker font error. Fix: Text-styled buttons.
+2. The engine kept serving stale in-memory compilations for unchanged
+   URLs even after clearComponentCache — moving the appearance files to
+   appearance/ (new URLs) + a restart cleared it. Lesson: after adding
+   NEW QML files to the plugin, a full shell restart (not just hot
+   reload) is the reliable way to verify.
+3. Manual quickshell launches need the LIVE
+   HYPRLAND_INSTANCE_SIGNATURE (dock/IPC die with a stale one).
+4. Deploy procedure for new files: cp into the plugin dir, then a shell
+   restart — the in-process hot reload is unreliable for brand-new
+   types. Ydotool-driven UI verification: sudo ydotoold +
+   YDOTOOL_SOCKET=/tmp/.ydotool_socket (client needs root).
+
+## Appearance review + theme dropdown / white-grey (2026-12-24)
+- Fixed Repeater `visible` (does nothing for delegates in a Column): per-role
+  rows are now always shown; removed the redundant Custom mode (overrides
+  always apply). Grey mode is authoritative monochrome: palColor checks it
+  first, rangeColor returns "" in grey, and Panel chrome uses `root.ui*`
+  colors (foreground/muted/accent/urgent/brand/chip) mapped to greys.
+- Theme dropdown: themeListProc lists user (`~/.config/omarchy/themes`) and
+  system (`/usr/share/omarchy/themes`) dirs with colors.toml into
+  `omarchyThemePaths`; FileView resolves pinned theme path from that map;
+  labels via AT.themeLabel; follow uses `__follow__` sentinel so the trigger
+  text is not muted.
+- RangeColorPicker runtime bug: hex row used `applyButton.width` without the
+  id → ReferenceError each time a picker opened. Added the id, wrapped presets
+  in Flow (they overflowed the 200px popup), explicit Apply width/field height.
+- Verified live: grey dashboard fully monochrome; theme list 24 entries;
+  selecting Gruvbox pinned its colors; follow returned OS theme; presets set an
+  override (CpuPower) and Default cleared it; reset persisted settings to
+  appearanceMode=plugin, appearanceTheme="". Log clean after 22:01.
+- NOTE: ydotool absolute coordinates on this machine are doubled (cursorpos
+  after -x 1046 -y 32 = 2092,64), so pass screen coords / 2. The settings
+  cog is at screen ~(2093,63), Appearance tab ~(2452,64).
+- Hot reload still served the old compiled RangeColorPicker (line 350 error);
+  the cache clear + `omarchy-restart-shell` was required. Layout of new test
+  coordinates: picker swatch rows etc. from /tmp/opencode shots.
