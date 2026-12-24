@@ -3546,6 +3546,29 @@ every codepoint above is confirmed present in
 scripts referencing the 20+ MB font get blocked by the lifecycle scan guard;
 write the script to a file first.
 
+## barSensorIcons: the escapes were the bug (2026-12-24)
+
+Third user round: "they still look weird the icons don't look like they
+should" — after two glyph-set reworks. Root cause was never the glyph
+choice: **QML `\u` consumes exactly 4 hex digits**, so every `sensorIcon()`
+return was parsed as the WRONG codepoint plus a stray letter —
+`"\uF061A"` → U+F061 + "A", `"\uF0379"` → U+F037 + "9", etc. The bar drew
+garbage PUA glyphs with merged ASCII letters; the section headers looked
+fine because they use literal UTF-8 characters.
+
+Why it survived two reworks: every code-level check passed (font has all
+7 codepoints, cmap names correct, font family resolves to JetBrainsMono
+Nerd Font). Proof came from pixels: a full-cmap template scan (all 12,226
+codepoints at 12/13px) found NO match for the bar bitmaps, and a standalone
+Quickshell test window (`.tmp/qstest`, 4 render-path variants) reproduced
+the SAME wrong glyph under every textFormat/renderType — the string itself
+was wrong, not the rendering. Fix: literal characters (same pattern as the
+section headers and the aiIcon comment that already documented this exact
+trap at ~line 5213 — grep for documented traps elsewhere). Commit 7c47d76;
+verified in `.tmp/bar_fixed.png`: striped chip / monitor / memory grid,
+matching the headers. Lesson: 5-hex codepoints in QML must be literal
+chars or `String.fromCodePoint()`, never `\uXXXX`.
+
 ## Process table: fill on open (2026-12-23)
 
 User report: process info loads with a delay on (first) open. Root cause:
