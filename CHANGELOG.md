@@ -9,6 +9,7 @@ semantic versioning. Development builds toward the next release carry an
 ## [Unreleased]
 
 ### Added
+- **One icon per category** (Bar tab checkbox): with sensor icons on, each category's glyph shows only once — on the FIRST bar segment of that category — instead of in front of every segment. Unmapped hwmon sensors count as their own "Fans"/"Temps" icon categories for this; the split is icon logic only and changes nothing else.
 
 - `barSensorIcons` setting (default off) with a Bar-tab checkbox: puts a
   device icon in front of each bar value — the same glyphs as the matching

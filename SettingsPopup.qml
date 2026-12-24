@@ -1007,6 +1007,37 @@ KeyboardPanel {
                 width: Style.space(14)
                 height: Style.space(14)
                 radius: Style.space(3)
+                color: host.barIconsPerCategory ? Commons.Color.accent : "transparent"
+                border.width: 1.5
+                border.color: host.barIconsPerCategory ? Commons.Color.accent : Commons.Color.muted
+                MouseArea {
+                  anchors.fill: parent
+                  onClicked: {
+                    var on = !host.barIconsPerCategory
+                    if (on && !host.barSensorIcons)
+                      host.persistSettings({ barIconsPerCategory: true, barSensorIcons: true })
+                    else
+                      host.persistSettings({ barIconsPerCategory: on })
+                  }
+                }
+              }
+              Text {
+                textFormat: Text.PlainText
+                anchors.verticalCenter: parent.verticalCenter
+                text: "One icon per category"
+                color: Commons.Color.foreground
+                font.family: host.bar.fontFamily
+                font.pixelSize: Style.font.body
+              }
+            }
+            Row {
+              width: parent.width
+              spacing: Style.space(8)
+              Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Style.space(14)
+                height: Style.space(14)
+                radius: Style.space(3)
                 color: host.barLabels ? Commons.Color.accent : "transparent"
                 border.width: 1.5
                 border.color: host.barLabels ? Commons.Color.accent : Commons.Color.muted

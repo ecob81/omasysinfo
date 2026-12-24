@@ -3569,6 +3569,22 @@ verified in `.tmp/bar_fixed.png`: striped chip / monitor / memory grid,
 matching the headers. Lesson: 5-hex codepoints in QML must be literal
 chars or `String.fromCodePoint()`, never `\uXXXX`.
 
+## One icon per category (2026-12-24)
+
+User request: an option where the icon shows "only in front of each sensor
+category", with the extra hwmon sensors split into fans/temperatures "only
+for the use of these icons". New `barIconsPerCategory` bool (Bar-tab checkbox
+"One icon per category"; checking it also turns sensor icons on so it always
+does something). When on, a bar segment shows its glyph only when it is the
+FIRST segment of its icon category (`isFirstOfIconCategory` over
+`activeBarSensors`, the same list the Repeater uses); later segments of the
+same category stay plain. Icon category (`iconCategory`): the five mapped
+categories (CPU/GPU/Memory/Disks/Network) keep their identity; unmapped
+("extra") hwmon sensors split into "Fans"/"Temps" by kind. The split lives in
+`iconCategory()` alone — settings list, dashboard and sampler categories are
+untouched, per the request. The glyph itself still comes from `sensorIcon()`
+(single glyph source — see the escape-bug postmortem below). Commit follows.
+
 ## Bar mode "Icon+Value" removed (2026-12-24)
 
 User request: "remove the icon + live values option". The third `barMode`

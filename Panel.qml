@@ -29,6 +29,8 @@ import qs.Ui
 //   barLabels   bool — show each value's short description ("CPUTemp 51°")
 //   barTooltips bool — show hover tooltips on bar items (icon chip + segments)
 //   barSensorIcons bool — device icon in front of each bar value segment
+//   barIconsPerCategory bool — with icons on: each category's glyph once,
+//               on its first bar segment only (see iconCategory)
 //   stayOpen    bool — keep the dashboard visible while working elsewhere;
 //               outside clicks pass through (shell's native KeyboardPanel
 //               `yielding` mode, shell >= 4.0.0.alpha); Escape or switching
@@ -65,6 +67,11 @@ Panel {
   // Hover tooltips on bar items (icon chip and value segments).
   readonly property bool barTooltips: setting("barTooltips", true)
   readonly property bool barSensorIcons: setting("barSensorIcons", false)
+  // With sensor icons on: show each icon category's glyph only once, on the
+  // FIRST bar segment of that category; later segments of the same category
+  // stay plain. Unmapped ("extra") hwmon sensors split into Fans / Temps
+  // icon categories by kind — see iconCategory(); the split is icon-only.
+  readonly property bool barIconsPerCategory: setting("barIconsPerCategory", false)
   // Keep the dashboard visible while working elsewhere. In the shell's
   // native KeyboardPanel `yielding` mode, outside clicks pass straight
   // through the panel (only the card takes input). Escape, clicking the bar
@@ -261,6 +268,32 @@ Panel {
           "Network": "󰖩"   // md-wifi, network-section glyph
       }
       return map[s.category] || ""
+  }
+
+  // Icon category of a sensor, for barIconsPerCategory: the five mapped
+  // categories keep their identity; unmapped ("extra") hwmon sensors split
+  // into "Fans" / "Temps" by kind. This split exists ONLY for icon
+  // assignment — the settings list, dashboard and sampler keep their own
+  // categories untouched.
+  function iconCategory(key) {
+      var s = root.sensorByKey(key)
+      if (!s) return ""
+      if (["CPU", "GPU", "Memory", "Disks", "Network"].indexOf(s.category) >= 0)
+          return s.category
+      if (s.kind === "fan") return "Fans"
+      if (s.kind === "temp") return "Temps"
+      return ""
+  }
+
+  // True when `key` is the FIRST bar segment of its icon category — the one
+  // that carries the glyph when barIconsPerCategory is on.
+  function isFirstOfIconCategory(key) {
+      var cat = root.iconCategory(key)
+      if (cat === "") return false
+      var list = root.activeBarSensors
+      for (var i = 0; i < list.length; i++)
+          if (root.iconCategory(list[i]) === cat) return list[i] === key
+      return false
   }
   function sensorShort(key) { var s = root.sensorByKey(key); return s ? s.short : "" }
   // Fraction 0..1 for a sensor: the sampler's frac when it sets one (memory/
@@ -3042,6 +3075,7 @@ Panel {
         // blend included.
         text: root.metrics
           ? (root.sensorIcon(modelData) !== ""
+              && (!root.barIconsPerCategory || root.isFirstOfIconCategory(modelData))
               ? root.sensorIcon(modelData) + " " : "")
             + (root.barLabels
               ? '<font color="' + root.hexColor(Commons.Color.foreground)

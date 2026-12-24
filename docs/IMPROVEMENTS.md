@@ -260,6 +260,42 @@ setting("barTooltips", true)`; the bar buttons' `tooltipText` bindings
 **Verify:** off → hovering bar items shows no tooltip; on → as today;
 persists across restart.
 
+### C7. ⬜ Replace the Ranges-tab swatch row with `RangeColorPicker.qml` (full-spectrum picker, ready to wire)
+**Delivered 2026-12-24 (upgraded from the palette-only draft after user
+feedback):** `RangeColorPicker.qml` in the project root (qmllint 0 errors).
+**Any colour on the spectrum**, not just presets:
+- **Trigger:** 16×16 swatch in the row showing the current override (or a
+  slashed muted swatch when unset).
+- **Popup:** live preview + hex readout, a **saturation/value square**
+  (Canvas two-gradient render at the current hue, white→hue horizontally,
+  transparent→black vertically) with a draggable ring cursor, a **full
+  rainbow hue slider**, the 12-colour palette as quick presets, a "Default"
+  clear swatch, and an exact **hex field + Apply button**.
+- **Commit model:** picking commits on mouse **release** (and Return /
+  Apply / preset click), never per mouse-move — dragging previews live but
+  never spams persistSettings. Emits `changed(hex)` with `""` = back to
+  default; it never assigns its own `value`, so the caller's binding
+  survives (the R8-19 lesson). HSV↔hex math is pure JS inside the component.
+**Wire it in (SettingsPopup.qml, the Ranges row that currently ends with
+the 12-swatch `Row { Repeater … }`):** replace that whole Row with
+```qml
+RangeColorPicker {
+  anchors.verticalCenter: parent.verticalCenter
+  value: host.rangeColor(rangeRow.sensorKey) || ""
+  onChanged: function(hex) { host.setSensorColor(rangeRow.sensorKey, hex) }
+}
+```
+No host changes needed — `setSensorColor(key, "")` already deletes the
+override. Bonus: the row frees ~170px of horizontal space currently used
+by the swatch strip. Popups instantiate lazily, so ~20 rows on the tab cost
+nothing until opened.
+**Verify:** drag in the SV square → preview follows; release → colour
+applies to readout/graph (paintRevision repaint); drag the hue slider →
+spectrum shifts; pick Default → override removed; type `#a1b2c3` + Apply →
+exact colour; a preset click applies and closes; Escape closes; the
+trigger shows the current colour on every row after scrolling; two rows
+bound to the same sensor key stay in sync (both read `rangeColor`).
+
 ### C5. ✅ Select-all / deselect-all buttons in the settings tabs (shipped 2026-12-23)
 **Do:** add an "All / None" pair at the top of the affected tabs:
 - Sensors tab: per-category toggles already exist (`categoryAllEnabled` /
@@ -315,4 +351,4 @@ the sample cadence, no blink; tooltip still hides on pointer exit. ✔
 5. A6/A7 docs & publishing whenever convenient; A4 only on request.
 Done so far: B1, B2 (2026-12-21); A5, B4, B7 and the A8 trim (2026-12-22);
 the A8 Icon-mode tooltip summary is next after B7; C6 live bar tooltip
-(2026-12-23).
+(2026-12-23). Next: wire in the C7 colour picker (component is ready).

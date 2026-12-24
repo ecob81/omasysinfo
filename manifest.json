@@ -25,6 +25,7 @@
       "barLabels": true,
       "barTooltips": true,
       "barSensorIcons": false,
+      "barIconsPerCategory": false,
       "aiAgent": "",
       "ramSidePsi": false,
       "showCaseDiagram": false,
@@ -80,6 +81,13 @@
         "label": "Sensor icons",
         "defaultValue": false,
         "description": "Show a device icon (CPU, GPU, RAM, disk...) in front of each bar value. Edit via the Bar tab."
+      },
+      {
+        "key": "barIconsPerCategory",
+        "type": "bool",
+        "label": "One icon per category",
+        "defaultValue": false,
+        "description": "With sensor icons on: show each category's glyph only once, on the FIRST bar segment of that category. Unmapped hwmon sensors count as their own Fans/Temps icon categories (icon logic only). Edit via the Bar tab."
       },
       {
         "key": "disabledSensors",
