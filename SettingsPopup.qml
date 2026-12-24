@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
+import "appearance"
 import qs.Ui
 
 // Settings popup (cog) — extracted from Panel.qml (improvement #9).

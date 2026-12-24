@@ -1,4 +1,6 @@
 import QtQuick
+// AppearanceTab v2 (font fix)
+
 import QtQuick.Controls
 import qs.Commons
 import qs.Commons as Commons
@@ -193,9 +195,18 @@ Column {
     }
   }
 
-  Button {
+  // Text-styled button (qs.Ui.Button has no `font` property here).
+  Text {
     text: "Reset all per-sensor colours"
+    textFormat: Text.PlainText
+    color: Commons.Color.accent
+    font.family: host.bar.fontFamily
     font.pixelSize: Style.font.bodySmall
-    onClicked: host.resetSensorColors()
+
+    MouseArea {
+      anchors.fill: parent
+      cursorShape: Qt.PointingHandCursor
+      onClicked: host.resetSensorColors()
+    }
   }
 }

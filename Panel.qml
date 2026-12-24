@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import Quickshell
-import "AppearanceTheme.js" as AT
+import "appearance/AppearanceTheme.js" as AT
 import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons

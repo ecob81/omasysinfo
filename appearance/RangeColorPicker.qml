@@ -1,4 +1,6 @@
 import QtQuick
+// RangeColorPicker v2 (font fix)
+
 import QtQuick.Controls
 import qs.Commons
 import qs.Commons as Commons
@@ -358,13 +360,23 @@ Item {
           Keys.onEscapePressed: popup.close()
         }
 
-        Button {
-          id: applyButton
+        // Text-styled apply button (the shell's qs.Ui.Button has no `font`
+        // property, and Controls.Button is not used elsewhere in the plugin).
+        Text {
           anchors.verticalCenter: parent.verticalCenter
           text: "Apply"
+          textFormat: Text.PlainText
+          color: root.validHex(hexField.text) ? root.foreground : root.muted
+          font.family: root.fontFamily
           font.pixelSize: Style.font.bodySmall
-          enabled: root.validHex(hexField.text)
-          onClicked: { root.commitHex(hexField.text); popup.close() }
+          font.bold: root.validHex(hexField.text)
+
+          MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            enabled: root.validHex(hexField.text)
+            onClicked: { root.commitHex(hexField.text); popup.close() }
+          }
         }
       }
     }
