@@ -244,6 +244,10 @@ Panel {
   function sensorText(key) { var s = root.sensorByKey(key); return s ? s.text : "—" }
   function sensorName(key) { var s = root.sensorByKey(key); return s ? s.name : "" }
 
+  // NOTE: this font's glyph names are inverted vs the artwork: md-chip
+  // (U+F061A) is drawn like a RAM stick, md-memory (U+F035B) like a CPU
+  // chip. So CPU uses U+F035B, Memory/VRAM use U+F061A (swapped
+  // 2026-12-24 — do not "fix" this back by font name).
   // Bar sensor icons (barSensorIcons setting): the SAME glyphs as the
   // dashboard section headers (cpuSec/gpuSec/ramSec/vramIcon and the disk/
   // network/fan sections below), so bar and window read as one family.
@@ -259,11 +263,11 @@ Panel {
       if (!s) return ""
       if (s.kind === "fan") return "󰈐"           // md-fan, fan-section glyph
       if (s.kind === "temp") return "󰔏"          // md-thermometer
-      if (key.indexOf("vram.") === 0) return "󰍛" // vram-section glyph
+      if (key.indexOf("vram.") === 0) return "󰘚" // vram-section glyph
       var map = {
-          "CPU": "󰘚",      // md-chip, cpu-section glyph
+          "CPU": "󰍛",      // U+F035B: chip-look artwork (font names it md-memory)
           "GPU": "󰍹",      // md-monitor, gpu-section glyph
-          "Memory": "󰍛",   // md-memory, ram-section glyph
+          "Memory": "󰘚",   // U+F061A: RAM-stick-look artwork (font names it md-chip)
           "Disks": "󰋊",    // md-harddisk, disk-section glyph
           "Network": "󰖩"   // md-wifi, network-section glyph
       }
@@ -3512,7 +3516,7 @@ Panel {
                 Text {
                   id: cpuIcon
                   textFormat: Text.PlainText
-                  text: "󰘚"
+                  text: "󰍛"
                   color: Commons.Color.accent
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.subtitle
@@ -4059,7 +4063,7 @@ Panel {
                 Text {
                   id: ramIcon
                   textFormat: Text.PlainText
-                  text: "󰍛"
+                  text: "󰘚"
                   color: root.palRamTitle
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.subtitle
@@ -4419,7 +4423,7 @@ Panel {
                 Text {
                   textFormat: Text.PlainText
                   id: vramIcon
-                  text: "󰍛"
+                  text: "󰘚"
                   color: root.palVramTitle
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.body
