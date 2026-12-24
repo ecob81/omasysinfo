@@ -24,6 +24,8 @@ files. Line numbers below are approximate anchors as of 2026-12-21 — verify wi
 | `docs/CODE-REVIEW.md` | 2026-12-20 read-only code review findings, ordered S1 (critical) → S4 (docs); use as the fix worklist. |
 | `docs/IMPROVEMENTS.md` | Improvement & streamlining plan (product ideas + same-behaviour code reductions), with per-task instructions and status. |
 | `RangeColorPicker.qml` | Full-spectrum colour picker for the Ranges tab (hue slider + SV square + presets + Default + hex field); ready, wiring instructions in `docs/IMPROVEMENTS.md` C7. |
+| `AppearanceTheme.js` | Appearance-system data: 29 colour roles, UI groups, and the Omarchy-theme → palette derivation; used by `AppearanceTab.qml`. |
+| `AppearanceTab.qml` | New settings "Appearance" tab content (mode radios + per-role and per-sensor colour pickers); ready, wiring in `docs/IMPROVEMENTS.md` C8. |
 | `scripts/outline.sh` | Lists headings, QML sections/properties/functions, Python defs/classes and Markdown headings with line numbers. |
 | `README.md` / `CHANGELOG.md` | User-facing overview / release notes. |
 | `HANDOFF.md` | Long historical session log; do not read whole. Read the top ~60 lines and `rg -n '^## ' HANDOFF.md` for current state. |

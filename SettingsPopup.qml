@@ -29,6 +29,7 @@ KeyboardPanel {
       { id: "window", label: "Window" },
       { id: "bar", label: "Bar" },
       { id: "ranges", label: "Ranges" },
+      { id: "appearance", label: "Appearance" },
       { id: "case", label: "Case" }
     ]
     property int settingsTabIndex: 0
@@ -1656,38 +1657,34 @@ KeyboardPanel {
                         }
                       }
                     }
-                    Row {
-                      anchors.verticalCenter: parent.verticalCenter
-                      spacing: Style.space(3)
-                      Repeater {
-                        model: ["#7aa2f7", "#9ece6a", "#e0af68", "#bb9af7", "#7dcfff", "#f7768e", "#ff9e64", "#2ac3de", "#c0caf5", "#9aa5ce", "#565f89", "#e5c07b"]
-                        delegate: Rectangle {
-                          property string hex: modelData
-                          width: Style.space(13)
-                          height: Style.space(13)
-                          radius: Style.space(3)
-                          color: hex
-                          border.width: host.rangeColor(rangeRow.sensorKey) === hex ? 2 : 0
-                          border.color: Commons.Color.foreground
-                          MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: host.setSensorColor(rangeRow.sensorKey, hex)
-                          }
-                        }
-                      }
-                    }
+                    // Colour pickers moved to the Appearance tab
+                    // (docs/IMPROVEMENTS.md C8) — this row keeps only
+                    // the gradual tick, min/max, unit and Auto.
                   }
                 }
               }
             }
           }
 
-          // ---------- Tab 5: case diagram layout ----------
+          // ---------- Tab 5: Appearance ----------
+          // Base palette mode + per-role and per-sensor colour overrides
+          // (moved here from the Ranges tab; docs/IMPROVEMENTS.md C8).
           Column {
             width: parent.width
             spacing: Style.space(6)
             visible: settingsPanel.settingsTabIndex === 4
+
+            AppearanceTab {
+              width: parent.width
+              host: settingsPanel.host
+            }
+          }
+
+          // ---------- Tab 6: case diagram layout ----------
+          Column {
+            width: parent.width
+            spacing: Style.space(6)
+            visible: settingsPanel.settingsTabIndex === 5
 
             Text {
               width: parent.width

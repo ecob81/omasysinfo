@@ -35,7 +35,8 @@
       "alertRamPct": 95,
       "alertTempPct": 80,
       "alertFanRpm": 0,
-      "hiddenSampleRate": 5
+      "hiddenSampleRate": 5,
+      "appearanceMode": "plugin"
     },
     "schema": [
       {
@@ -196,7 +197,10 @@
         "key": "caseDiagramLayout",
         "type": "enum",
         "label": "Case diagram layout",
-        "options": ["king95", "ridge"],
+        "options": [
+          "king95",
+          "ridge"
+        ],
         "defaultValue": "king95",
         "description": "Which build the CASE tab draws: the water-cooled Montech KING 95 PRO or the air-cooled Fractal Ridge (GPU on a top riser, two separately controlled GPU fans). Edit via the Case tab in the settings popup."
       },
@@ -225,6 +229,24 @@
         "label": "Red fade at graph top",
         "defaultValue": true,
         "description": "Fade graph lines toward red in the top third so a trace climbing toward its range max reads hot. Off uses the plain line colour. Edit via the Window tab."
+      },
+      {
+        "key": "appearanceMode",
+        "type": "enum",
+        "label": "Base palette",
+        "options": [
+          "plugin",
+          "omarchy",
+          "custom"
+        ],
+        "defaultValue": "plugin",
+        "description": "Plugin default = the built-in Tokyo Night palette. Follow Omarchy theme = derive the palette from the active Omarchy theme's colors.toml. Custom = set every component colour yourself in the Appearance tab."
+      },
+      {
+        "key": "appearanceOverrides",
+        "type": "object",
+        "label": "Colour overrides",
+        "description": "Per-component colour overrides on top of the base palette (role id -> #hex), edited in the Appearance tab."
       },
       {
         "key": "sensorRanges",
@@ -264,7 +286,7 @@
         "type": "int",
         "label": "Temp alarm (% of range)",
         "defaultValue": 80,
-        "description": "Notify when a main temperature source (CPU/GPU/RAM/Extra Sensors) rises above this percentage of its Ranges-tab max — an early warning below the 100% alert; 0 disables. Edit via the Ranges tab."
+        "description": "Notify when a main temperature source (CPU/GPU/RAM/Extra Sensors) rises above this percentage of its Ranges-tab max \u2014 an early warning below the 100% alert; 0 disables. Edit via the Ranges tab."
       },
       {
         "key": "alertFanRpm",
@@ -278,7 +300,7 @@
         "type": "int",
         "label": "Hidden sample rate (seconds)",
         "defaultValue": 5,
-        "description": "Sampling cadence while the dashboard is hidden. 0 pauses sampling entirely. 0-600. Guardrail (R4-G): this controls recording while hidden — keep the default at 5, never 0. Edit via the settings popup."
+        "description": "Sampling cadence while the dashboard is hidden. 0 pauses sampling entirely. 0-600. Guardrail (R4-G): this controls recording while hidden \u2014 keep the default at 5, never 0. Edit via the settings popup."
       },
       {
         "key": "infoNames",

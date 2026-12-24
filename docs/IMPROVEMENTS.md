@@ -314,6 +314,129 @@ not needed (R9-2's immediate refresh calls apply — call
 **Verify:** each tab's All/None acts instantly on its rows; sampler-side
 state unaffected; no settings keys beyond the existing ones.
 
+### C8. ⬜ Appearance tab: theme presets + per-component colours (components ready, wiring below)
+**Delivered 2026-12-24 (ready to wire, plugin install untouched):**
+- `AppearanceTheme.js` — the appearance system's data: 29 colour roles
+  (every `pal*` slot in Panel.qml, with its current hex as the fallback and
+  a human label), UI grouping, and `derivePalette(colors, overrides)` which
+  maps an Omarchy theme's `colors.toml` named colours onto all roles
+  (precedence: user override > theme-derived > plugin default).
+- `AppearanceTab.qml` — the new settings-tab content: mode radios
+  ("Plugin default (Tokyo Night)" / "Follow Omarchy theme" / "Custom base
+  palette"), the per-role custom-colour rows using `RangeColorPicker`, and
+  the **per-sensor colour pickers moved here from the Ranges tab**
+  (reuses the existing `sensorColors`/`setSensorColor`/
+  `resetSensorColors` — existing user picks survive untouched).
+- `RangeColorPicker.qml` (C7) is the per-role/per-sensor picker used by the
+  tab.
+- The installed plugin is untouched; everything below is wiring.
+
+**Design in one paragraph:** a colour role is one `pal*` slot. The visible
+colour of every role resolves as: user override (`appearance.overrides`
+object) → base palette → role fallback constant. The base palette is either
+the plugin's hardcoded Tokyo-Night values ("plugin" mode) or derived from
+the active Omarchy theme's `colors.toml` ("omarchy" mode — follows whatever
+theme Omarchy switches to, no per-theme work needed) or a fully custom set
+("custom" mode). Per-sensor overrides (`sensorColors`) sit on top for
+specific sensors, exactly as today.
+
+**Wiring — Panel.qml (5 changes):**
+1. New setting accessors near the other `setting()` reads:
+```qml
+readonly property string appearanceMode: setting("appearanceMode", "plugin")
+readonly property var appearanceOverrides: copyObj(setting("appearanceOverrides", {}))
+// Parsed theme colors.toml, refreshed by the FileView below (null until read).
+property var omarchyThemeColors: null
+function setAppearanceMode(m) { root.persistSettings({ appearanceMode: m }) }
+function setAppearanceColor(role, hex) {
+  var m = copyObj(root.appearanceOverrides)
+  if (hex) m[role] = hex; else delete m[role]
+  root.persistSettings({ appearanceOverrides: m })
+}
+```
+2. A `FileView` (next to the other file views) watching the theme colours:
+```qml
+FileView {
+  path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state")
+        + "/omarchy/current/theme/colors.toml"
+  watchChanges: true
+  printErrors: false
+  onLoaded: {
+    var colors = ({})
+    var lines = String(text() || "").split("\n")
+    for (var i = 0; i < lines.length; i++) {
+      var m = lines[i].match(/^\s*([A-Za-z0-9_-]+)\s*=\s*"?(#[0-9A-Fa-f]{3,8})"?\s*(?:#.*)?$/)
+      if (m) colors[m[1]] = m[2]
+    }
+    root.omarchyThemeColors = colors
+  }
+  onLoadFailed: root.omarchyThemeColors = null
+}
+```
+3. The resolver + rewire all 29 `pal*` properties (block ~l.1878):
+```qml
+function palColor(role, fallback) {
+  var o = root.appearanceOverrides[role]
+  if (o) return Qt.color(o)
+  if (root.appearanceMode === "omarchy" && root.omarchyThemeColors) {
+    var p = AT.derivePalette(root.omarchyThemeColors, {})
+    if (p[role]) return Qt.color(p[role])
+  }
+  return Qt.color(fallback)
+}
+```
+with `import "AppearanceTheme.js" as AT` at the top, then each property
+becomes e.g.
+`readonly property color palCpuTitle: root.palColor("CpuTitle", "#7aa2f7")`
+(one line per role; the fallback hex is the current value, copied
+verbatim). Everything downstream (graphs, fades, diagrams via `DH`) keeps
+working because the properties keep their names.
+4. Mount the tab under the SettingsPopup instance: nothing in Panel — the
+   tab lives in SettingsPopup (step 5).
+5. `graphRedline` interacts with `palGraphHot` — no change needed; the
+   banner/`alertSummary` colours likewise.
+
+**Wiring — SettingsPopup.qml (4 changes):**
+1. `settingsTabs` (l.~16): insert `{ id: "appearance", label: "Appearance" }`
+   between "ranges" and "case".
+2. New tab block after the Ranges tab column (copy its Column scaffolding):
+```qml
+Column {
+  width: parent.width
+  spacing: Style.space(6)
+  visible: settingsPanel.settingsTabIndex === <appearance index>
+  AppearanceTab { width: parent.width; host: settingsPanel.host }
+}
+```
+3. **Ranges tab loses colours:** in the Ranges row, delete the colour
+   swatch/`RangeColorPicker` column (the trailing swatch Row or the C7
+   picker) and the "GRADUAL COLOURING" tick column *moves* to the
+   Appearance tab only if the user wants per-sensor gradual ticks there —
+   default: keep the gradual tick on the Ranges row (it is per-sensor and
+   pairs with min/max); the Appearance tab's per-sensor section only
+   carries colours. Ranges keeps: tick, label, min/max, unit, Auto.
+4. Because `settingsTabIndex` values shift, grep all
+   `settingsTabIndex === N` comparisons and renumber (case moves from 4 to
+   5). The `mainTab`-style persisted index (`settingsTabIndex` is
+   transient, so no migration needed).
+
+**Wiring — manifest.json (2 changes):**
+1. Schema entries: `appearanceMode` (enum `plugin|omarchy|custom`, default
+   `plugin`) and `appearanceOverrides` (object). No `sensorColors` change.
+2. Defaults: `appearanceMode: "plugin"`.
+
+**Verify (full pass):**
+- Plugin default mode → dashboard pixel-identical to today.
+- Follow Omarchy → switch Omarchy themes (e.g. `omarchy-theme set gruvbox`)
+  → dashboard recolours from that theme's colors.toml without a restart
+  (the FileView watch re-derives); switch back → returns.
+- Custom → override "Load graphs" → every load graph + CPU/RAM/VRAM load
+  values recolour; clear the override → back to base.
+- Per-sensor colours: pre-existing picks still apply (same `sensorColors`
+  keys); new picks work; reset-all clears.
+- Ranges tab: min/max/Auto still work; the colour column is gone.
+- `omarchy plugin validate .` clean; tests 8/8 + 7/7; qmllint 0 errors.
+
 ### C6. ✅ Live bar tooltip updates (shipped 2026-12-23, user-verified)
 **Report:** the bar tooltip froze at the values from the moment the
 pointer landed; the user wanted it to refresh at the sample cadence

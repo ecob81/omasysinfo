@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import Quickshell
+import "AppearanceTheme.js" as AT
 import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
@@ -125,6 +126,20 @@ Panel {
   // The sampler spawns subprocesses (nvidia-smi & co) per run, so this is
   // usually slower than refreshRate to save CPU while nobody is looking.
   readonly property int hiddenSampleRate: root.hiddenRateClamped(setting("hiddenSampleRate", 5))
+  // Appearance (docs/IMPROVEMENTS.md C8): base-palette mode + per-role
+  // colour overrides, edited in the settings Appearance tab.
+  readonly property string appearanceMode: setting("appearanceMode", "plugin")
+  readonly property var appearanceOverrides: copyObj(setting("appearanceOverrides", {}))
+  function setAppearanceMode(m) { root.persistSettings({ appearanceMode: m }) }
+  function setAppearanceColor(role, hex) {
+    var m = copyObj(root.appearanceOverrides)
+    if (hex) m[role] = hex
+    else delete m[role]
+    root.persistSettings({ appearanceOverrides: m })
+  }
+  // Parsed colors.toml of the active Omarchy theme (null until read); the
+  // "omarchy" appearance mode derives its base palette from this.
+  property var omarchyThemeColors: null
 
   // Measured against the reference widget layout: each graph's top edge sits 4px
   // below the baseline of the text line above it (voffsets + Xft point-size
@@ -1873,43 +1888,55 @@ Panel {
   property var hist: ({})                        // key -> number[] ring buffer
   property var heldMax: ({})                     // key -> remembered graph peak (range hold)
 
-  // Palette is hardcoded so the plugin renders identically on any machine
-  // (portability requirement — no external config parsing).
-  readonly property color palCpuTitle:   "#7aa2f7"
-  readonly property color palCpuPct:     "#9ece6a"
-  readonly property color palCpuPower:   "#e0af68"
-  readonly property color palRamTitle:   "#bb9af7"
-  readonly property color palGpuTitle:   "#9ece6a"
-  readonly property color palGpuPct:     "#9ece6a"
-  readonly property color palGpuPower:   "#e0af68"
-  readonly property color palVramTitle:  "#9ece6a"
-  readonly property color palVramBar:    "#9ece6a"
-  // Junction-temp overlay line on the VRAM graph (Tokyo Night orange).
-  readonly property color palTjOrange:   "#ff9e64"
+  // Palette: base is the plugin's Tokyo Night set; the Appearance tab
+  // (docs/IMPROVEMENTS.md C8) can override each role or derive the base
+  // from the active Omarchy theme. Resolution order per role:
+  // appearanceOverrides[role] > Omarchy-theme-derived ("omarchy" mode) >
+  // the hardcoded fallback below.
+  function palColor(role, fallback) {
+    var o = root.appearanceOverrides[role]
+    if (o) return Qt.color(o)
+    if (root.appearanceMode === "omarchy" && root.omarchyThemeColors) {
+      var p = AT.derivePalette(root.omarchyThemeColors, {})
+      if (p[role]) return Qt.color(p[role])
+    }
+    return Qt.color(fallback)
+  }
+  readonly property color palCpuTitle:   root.palColor("CpuTitle", "#7aa2f7")
+  readonly property color palCpuPct:     root.palColor("CpuPct", "#9ece6a")
+  readonly property color palCpuPower:   root.palColor("CpuPower", "#e0af68")
+  readonly property color palRamTitle:   root.palColor("RamTitle", "#bb9af7")
+  readonly property color palGpuTitle:   root.palColor("GpuTitle", "#9ece6a")
+  readonly property color palGpuPct:     root.palColor("GpuPct", "#9ece6a")
+  readonly property color palGpuPower:   root.palColor("GpuPower", "#e0af68")
+  readonly property color palVramTitle:  root.palColor("VramTitle", "#9ece6a")
+  readonly property color palVramBar:    root.palColor("VramBar", "#9ece6a")
+  // Junction-temp overlay line on the VRAM graph.
+  readonly property color palTjOrange:   root.palColor("TjOrange", "#ff9e64")
   // Line colour for load graphs (CPU, per-core, RAM); GPU/VRAM use their green tokens.
-  readonly property color palLoadGraph:  "#9ece6a"
+  readonly property color palLoadGraph:  root.palColor("LoadGraph", "#9ece6a")
   // Hot endpoint of the graph redline gradient: the top third of every main
-  // series fades to this so a trace climbing toward max reads red (Tokyo Night red).
-  readonly property color palGraphHot:   "#f7768e"
-  readonly property color palExtraTitle:    "#bb9af7"
-  readonly property color palTemp:     "#7dcfff"
-  readonly property color palFan:      "#9ece6a"
-  readonly property color palDiskTitle:  "#a9b1d6"
-  readonly property color palDiskBar:    "#e0af68"
+  // series fades to this so a trace climbing toward max reads red.
+  readonly property color palGraphHot:   root.palColor("GraphHot", "#f7768e")
+  readonly property color palExtraTitle:    root.palColor("ExtraTitle", "#bb9af7")
+  readonly property color palTemp:     root.palColor("Temp", "#7dcfff")
+  readonly property color palFan:      root.palColor("Fan", "#9ece6a")
+  readonly property color palDiskTitle:  root.palColor("DiskTitle", "#a9b1d6")
+  readonly property color palDiskBar:    root.palColor("DiskBar", "#e0af68")
   // Between Commons.Color.muted (#707880, too dark on the tinted card) and foreground.
   readonly property color secondaryText:   "#8e95ab"
-  readonly property color palDiskRead:   "#7aa2f7"
-  readonly property color palDiskWrite:  "#f7768e"
-  readonly property color palWifiTitle:  "#449dab"
-  readonly property color palWifiDown:   "#bb9af7"  // same purple as RAM text
-  readonly property color palWifiUp:     "#449dab"
-  readonly property color palWifiBarLit: "#449dab"
-  readonly property color palWifiBarOff: "#414868"
-  readonly property color palAiTitle:    "#e5c07b"
-  readonly property color palAiValue:    "#e5c07b"
-  readonly property color palRule:       "#2f3549"
-  readonly property color palGraphBg:    "#24283b"
-  readonly property color palWifiGraphBg: "#1f2f33"
+  readonly property color palDiskRead:   root.palColor("DiskRead", "#7aa2f7")
+  readonly property color palDiskWrite:  root.palColor("DiskWrite", "#f7768e")
+  readonly property color palWifiTitle:  root.palColor("WifiTitle", "#449dab")
+  readonly property color palWifiDown:   root.palColor("WifiDown", "#bb9af7")  // same purple as RAM text
+  readonly property color palWifiUp:     root.palColor("WifiUp", "#449dab")
+  readonly property color palWifiBarLit: root.palColor("WifiBarLit", "#449dab")
+  readonly property color palWifiBarOff: root.palColor("WifiBarOff", "#414868")
+  readonly property color palAiTitle:    root.palColor("AiTitle", "#e5c07b")
+  readonly property color palAiValue:    root.palColor("AiValue", "#e5c07b")
+  readonly property color palRule:       root.palColor("Rule", "#2f3549")
+  readonly property color palGraphBg:    root.palColor("GraphBg", "#24283b")
+  readonly property color palWifiGraphBg: root.palColor("WifiGraphBg", "#1f2f33")
   property string errorText: ""
   // Samples and graph points run on independent timers: every completed
   // sample bumps sampleSeq, the graph timer pushes to hist only when a new
@@ -2832,6 +2859,26 @@ Panel {
         root.flushAlerts()
       }
     }
+  }
+
+  // Active Omarchy theme colours for the "Follow Omarchy theme" appearance
+  // mode (docs/IMPROVEMENTS.md C8). The watcher keeps the dashboard in sync
+  // when the user switches Omarchy themes.
+  FileView {
+    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state")
+          + "/omarchy/current/theme/colors.toml"
+    watchChanges: true
+    printErrors: false
+    onLoaded: {
+      var colors = ({})
+      var lines = String(text() || "").split("\n")
+      for (var i = 0; i < lines.length; i++) {
+        var m = lines[i].match(/^\s*([A-Za-z0-9_-]+)\s*=\s*"?(#[0-9A-Fa-f]{3,8})"?\s*(?:#.*)?$/)
+        if (m) colors[m[1]] = m[2]
+      }
+      root.omarchyThemeColors = colors
+    }
+    onLoadFailed: root.omarchyThemeColors = null
   }
 
   property string settingsOp: ""

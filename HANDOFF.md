@@ -3607,3 +3607,21 @@ open" — the handler never did. Fix: `onOpenedChanged` calls
 `refreshProcRows()` when opening (metrics.procs is already there; rows are
 built once, instantly). Subsequent opens were already instant (stale rows
 persisted) and now also get the latest data at open time.
+
+## Appearance system — designed, components ready (2026-12-24, NOT wired)
+
+User asked for an Appearance settings tab (theme presets + per-component
+colour control) to replace the colour column on the Ranges tab. Built and
+dropped in the project root, install untouched:
+
+- `AppearanceTheme.js` — 29 colour roles (one per `pal*` slot, plugin hex
+  as fallback), UI groups, and `derivePalette(colors, overrides)`
+  (precedence: override > Omarchy-theme-derived > plugin default).
+- `AppearanceTab.qml` — new tab content: mode radios (plugin default /
+  follow Omarchy theme / custom), per-role custom colours with
+  RangeColorPicker, and the per-sensor colour pickers moved from Ranges
+  (existing `sensorColors` keys — user picks survive).
+- Full wiring steps (Panel.qml resolver + 29 pal* rewire, FileView for
+  colors.toml, SettingsPopup tab registration + Ranges colour-column
+  removal, manifest schema/defaults) are in `docs/IMPROVEMENTS.md` C8.
+- qmllint 0 errors on both new files. Files registered in docs/MAP.md.
