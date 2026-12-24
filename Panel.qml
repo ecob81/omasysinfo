@@ -21,7 +21,8 @@ import qs.Ui
 //   omarchy-shell omasysinfo open|close|toggle
 //
 // Settings (inline in shell.json, see manifest barWidget.schema):
-//   barMode     "Value" | "Icon" | "Icon+Value" — live values, plain icon, or both in the bar
+//   barMode     "Value" | "Icon" — live values (optionally with per-sensor
+  //                 icons) or a plain icon in the bar
 //   barSensors  ordered list of sensorOptions — which metrics the bar shows
 //               (Value mode); edited via the cog settings popup in the
 //               dashboard header
@@ -53,7 +54,12 @@ Panel {
   readonly property string cliPath: decodeURIComponent(Qt.resolvedUrl("bin/omasysinfo").toString().replace(/^file:\/\//, ""))
 
   // ---- Settings (inline in shell.json, see manifest barWidget.schema) ----
-  readonly property string barMode: setting("barMode", "Icon")
+  readonly property string barMode: {
+      var m = setting("barMode", "Icon")
+      // "Icon+Value" was removed as redundant (Value + barSensorIcons covers
+      // it); a saved value migrates to Value so the live segments survive.
+      return m === "Icon+Value" ? "Value" : m
+  }
   // Show the short description in front of each bar value ("CPUTemp 51°").
   readonly property bool barLabels: setting("barLabels", true)
   // Hover tooltips on bar items (icon chip and value segments).
@@ -2975,8 +2981,7 @@ Panel {
   // ---- Bar widgets -------------------------------------------------------
   // Value mode renders one segment per selected sensor at a fixed font size —
   // the digits never rescale, only the width grows. Icon mode keeps the plain
-  // chip; Icon+Value keeps the chip and the segments. Settings live in the
-  // dashboard header (cog), not the bar.
+  // chip. Settings live in the dashboard header (cog), not the bar.
   Row {
     id: barRow
     spacing: 0
@@ -2990,9 +2995,9 @@ Panel {
       // nf-md-memory (U+F035B), a CPU chip
       text: "󰍛"
       // The icon's tooltip carries the summary: one "name: value" line per
-      // active bar sensor — the only tooltip in Icon mode, and alongside the
-      // segments' own tooltips in Icon+Value. The bar renders tooltips as
-      // plain text (Bar.qml tooltipLabel), so renames show literally.
+      // active bar sensor — the only tooltip in Icon mode. The bar renders
+      // tooltips as plain text (Bar.qml tooltipLabel), so renames show
+      // literally.
       tooltipText: root.barTooltips
         ? "Omasysinfo — system monitor"
           + (root.metrics && root.activeBarSensors.length > 0
@@ -3020,8 +3025,7 @@ Panel {
     }
 
     Repeater {
-      model: (root.barMode === "Value" || root.barMode === "Icon+Value")
-        ? root.activeBarSensors : []
+      model: root.barMode === "Value" ? root.activeBarSensors : []
       delegate: WidgetButton {
         id: segment
         bar: root.bar

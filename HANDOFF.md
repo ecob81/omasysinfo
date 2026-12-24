@@ -3569,6 +3569,16 @@ verified in `.tmp/bar_fixed.png`: striped chip / monitor / memory grid,
 matching the headers. Lesson: 5-hex codepoints in QML must be literal
 chars or `String.fromCodePoint()`, never `\uXXXX`.
 
+## Bar mode "Icon+Value" removed (2026-12-24)
+
+User request: "remove the icon + live values option". The third `barMode`
+was redundant once `barSensorIcons` shipped — Value mode already shows
+per-sensor icons with the values. Removed from the manifest enum, the Bar-tab
+picker (now two options), and the Repeater model (`barMode === "Value"`).
+A saved `barMode: "Icon+Value"` migrates to `"Value"` on load (the barMode
+property normalises it), so existing users keep their live segments and only
+lose the summary chip; nothing else changed. Commit follows this entry.
+
 ## Process table: fill on open (2026-12-23)
 
 User report: process info loads with a delay on (first) open. Root cause:

@@ -43,11 +43,10 @@
         "label": "Bar display",
         "options": [
           "Value",
-          "Icon",
-          "Icon+Value"
+          "Icon"
         ],
         "defaultValue": "Icon",
-        "description": "How bar items read: \"Value\" shows live sensor values, \"Icon\" a plain icon, \"Icon+Value\" both (icon first, then values)."
+        "description": "How bar items read: \"Value\" shows live sensor values (optionally with per-sensor device icons), \"Icon\" a plain icon."
       },
       {
         "key": "barSensors",

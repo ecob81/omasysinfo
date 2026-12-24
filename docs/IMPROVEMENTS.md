@@ -234,7 +234,8 @@ its own" comment at the disk temp Text in Panel.qml).
 **Verify:** disk temp rows appear in Ranges with swatches; a picked colour
 changes the card's temp text; min/max affects the fade.
 
-### C3. ✅ Bar "icon + sensors" display mode (shipped 2026-12-23)
+### C3. ❌ Bar "icon + sensors" display mode (added 2026-12-23, removed 2026-12-24)
+Removed as redundant: Value mode + `barSensorIcons` already shows per-sensor icons with the values. A saved `barMode` of "Icon+Value" migrates to "Value" on load.
 **Do:** extend `barMode` from `"Value" | "Icon"` with a third option
 `"Icon+Value"`:
 - `manifest.json`: add the option to the enum + description; default

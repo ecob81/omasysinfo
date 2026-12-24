@@ -14,12 +14,8 @@ semantic versioning. Development builds toward the next release carry an
   device icon in front of each bar value — the same glyphs as the matching
   dashboard section header (CPU chip, GPU monitor, RAM/VRAM memory chip,
   disk, WiFi), plus fan and thermometer for those sensor types. Works in
-  the Value and Icon+Value bar modes; glyphs come from the JetBrainsMono
-  Nerd Font the bar's monospace family resolves to.
-- Bar mode "Icon+Value": a third `barMode` option showing the icon chip and
-  the selected sensor values together (icon first). The Bar tab's mode
-  control is now three options: Live values in bar / Icon only / Icon + live
-  values.
+  the Value bar mode; glyphs come from the JetBrainsMono Nerd Font the
+  bar's monospace family resolves to.
 - `barTooltips` setting (default on) with a Bar-tab checkbox: off hides the
   tooltips on bar items (icon chip and value segments).
 - All/None buttons in the settings tabs: Sensors (all sensors on/off),

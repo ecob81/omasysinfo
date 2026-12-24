@@ -916,12 +916,12 @@ KeyboardPanel {
             // ~10px gap above its first control as the other tabs.
             Item { width: 1; height: Style.space(10) }
 
-            // Bar display mode (C3): Value / Icon / Icon+Value.
+            // Bar display mode (C3): Value / Icon. ("Icon+Value" was removed
+            // as redundant — Value + per-sensor icons covers it.)
             Repeater {
               model: [
                 { mode: "Value", label: "Live values in bar" },
-                { mode: "Icon", label: "Icon only" },
-                { mode: "Icon+Value", label: "Icon + live values" }
+                { mode: "Icon", label: "Icon only" }
               ]
               delegate: Row {
                 width: parent.width
