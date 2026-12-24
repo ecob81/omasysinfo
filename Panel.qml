@@ -237,19 +237,22 @@ Panel {
   // Only the requested devices get icons — CPU, GPU, memory, VRAM, wifi,
   // disk, plus fan and thermometer sensor kinds; everything else is
   // text-only. All material-design glyphs in the JetBrainsMono Nerd Font.
+  // Written as literal characters, NOT "\uF061A"-style escapes: QML \u
+  // consumes exactly 4 hex digits, so a 5-digit code point silently became
+  // the wrong glyph plus a stray letter (same trap as aiIcon below).
   function sensorIcon(key) {
       if (!root.barSensorIcons) return ""
       var s = root.sensorByKey(key)
       if (!s) return ""
-      if (s.kind === "fan") return "\uF0210"           // md-fan, fan-section glyph
-      if (s.kind === "temp") return "\uF050F"          // md-thermometer
-      if (key.indexOf("vram.") === 0) return "\uF035B" // vram-section glyph
+      if (s.kind === "fan") return "󰈐"           // md-fan, fan-section glyph
+      if (s.kind === "temp") return "󰔏"          // md-thermometer
+      if (key.indexOf("vram.") === 0) return "󰍛" // vram-section glyph
       var map = {
-          "CPU": "\uF061A",      // md-chip, cpu-section glyph
-          "GPU": "\uF0379",      // md-monitor, gpu-section glyph
-          "Memory": "\uF035B",   // md-memory, ram-section glyph
-          "Disks": "\uF02CA",    // md-harddisk, disk-section glyph
-          "Network": "\uF05A9"   // md-wifi, network-section glyph
+          "CPU": "󰘚",      // md-chip, cpu-section glyph
+          "GPU": "󰍹",      // md-monitor, gpu-section glyph
+          "Memory": "󰍛",   // md-memory, ram-section glyph
+          "Disks": "󰋊",    // md-harddisk, disk-section glyph
+          "Network": "󰖩"   // md-wifi, network-section glyph
       }
       return map[s.category] || ""
   }
