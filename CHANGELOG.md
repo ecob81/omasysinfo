@@ -37,11 +37,6 @@ semantic versioning. Development builds toward the next release carry an
   length, no jargon.
 
 ### Fixed
-- **CPU/Memory bar+dashboard glyphs swapped**: the JetBrainsMono Nerd Font's
-  "md-chip" glyph (U+F061A) is drawn like a RAM stick and "md-memory"
-  (U+F035B) like a CPU chip — the font's names are inverted vs its artwork.
-  CPU now uses the chip-look glyph, Memory/VRAM the RAM-stick-look one,
-  in both the bar sensor icons and the dashboard section headers.
 
 - The process table fills immediately on open: rows are rebuilt from the
   latest sample in `onOpenedChanged`, so the first open no longer shows an
