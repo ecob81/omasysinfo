@@ -86,12 +86,12 @@ Column {
   }
 
   // ---- Omarchy theme picker ------------------------------------------------
-  // Any installed Omarchy theme, regardless of what the OS is set to.
-  // The follow option uses a non-empty sentinel so FlatDropdown treats it as
-  // a real selection (value "" renders the placeholder colour).
+  // Always visible: picks any installed Omarchy theme regardless of what the
+  // OS is set to (selecting one also switches the base palette to Omarchy
+  // theme mode). The follow option uses a non-empty sentinel so FlatDropdown
+  // treats it as a real selection (value "" renders the placeholder colour).
   Row {
     width: parent.width
-    visible: host.appearanceMode === "omarchy"
     spacing: Style.space(8)
 
     Text {

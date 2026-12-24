@@ -137,7 +137,12 @@ Panel {
   // regardless of what the OS is set to (dropdown in the Appearance tab).
   readonly property string appearanceTheme: setting("appearanceTheme", "")
   function setAppearanceMode(m) { root.persistSettings({ appearanceMode: m }) }
-  function setAppearanceTheme(t) { root.persistSettings({ appearanceTheme: t }) }
+  // Picking a theme (or Follow current OS theme) from the dropdown always
+  // switches the base palette to Omarchy mode, so the dropdown works from
+  // any mode.
+  function setAppearanceTheme(t) {
+    root.persistSettings({ appearanceTheme: t, appearanceMode: "omarchy" })
+  }
   function setAppearanceColor(role, hex) {
     var m = copyObj(root.appearanceOverrides)
     if (hex) m[role] = hex

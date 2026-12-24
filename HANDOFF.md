@@ -3669,3 +3669,10 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
 - Hot reload still served the old compiled RangeColorPicker (line 350 error);
   the cache clear + `omarchy-restart-shell` was required. Layout of new test
   coordinates: picker swatch rows etc. from /tmp/opencode shots.
+- Follow-up (user: "Where is the dropdown"): the theme Row was hidden
+  behind `visible: host.appearanceMode === "omarchy"`, so the picker only
+  appeared after clicking that radio. Made it always visible in the
+  Appearance tab, and selecting a theme/Follow now also switches
+  appearanceMode to "omarchy" (setAppearanceTheme persists both). Verified
+  dropdown opens with the theme list from plugin mode and selecting Gruvbox
+  pins it; restored plugin/"" afterwards.
