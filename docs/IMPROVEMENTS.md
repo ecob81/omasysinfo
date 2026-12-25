@@ -506,12 +506,16 @@ plugin QML).
   field/Apply button properly, and trimmed the overflowing subtitle.
 
 **Appearance tab redesign (2026-12-25):** reworked to match the other settings
-tabs: one intro line, ALL-CAPS accent section headings (BASE PALETTE, CUSTOM
-COLOURS, SENSOR COLOURS), muted bold group headers, tight rules between
-groups and two-column lists. The theme dropdown is nested under the Omarchy
-theme option (always visible) with a follow/pinned status line. Part colours
-are grouped via AT.ROLE_GROUPS (Section titles, Values, Graphs, WiFi, Other)
-with the effective hex shown beside each swatch; sensor colours use the same
-section groups as the Ranges tab (bar-only sensors under OTHER). Added
-per-section Reset links (new Panel.resetAppearanceOverrides) and dimmed rows
-with grey values in White / grey mode.
+tabs: one intro line, ALL-CAPS accent section headings (BASE PALETTE,
+COLOURS), muted bold group headers, tight rules between groups and
+two-column lists. The theme dropdown is nested under the Omarchy theme
+option (always visible) with a follow/pinned status line. The separate part
+and sensor lists are combined into one COLOURS list grouped by dashboard area
+(CPU, MEMORY, GPU, VRAM, AQUAERO/Extra Sensors, WIFI, DISKS, AI, SHARED,
+OTHER): each group lists its part colours first (effective hex shown) and
+then its per-sensor overrides, with a note that a sensor swatch wins over the
+part colour. `AT.ROLES` carries the `section` per role (no more ROLE_GROUPS);
+one "Reset all colours" link clears both (new Panel.resetAllAppearanceColors).
+RangeColorPicker gained `defaultValue` so an empty swatch previews the base
+colour (Panel.sensorBaseColor for sensors). Rows dim and show grey values in
+White / grey mode.

@@ -3679,16 +3679,26 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
 
 ## Appearance tab redesign (2026-12-25)
 - Reworked appearance/AppearanceTab.qml to the settings-tab design language:
-  intro line; accent subtitle headings BASE PALETTE / CUSTOM COLOURS / SENSOR
-  COLOURS; muted bold group headers with separator rules; two-column Grids.
+  intro line; accent subtitle headings BASE PALETTE / COLOURS; muted bold
+  group headers with separator rules; two-column Grids.
 - Theme dropdown is indented under the "Omarchy theme" radio (always visible)
   with a status line: following / pinned to "X" (active OS theme ignored).
-- Part roles grouped using AT.ROLE_GROUPS (+ new AT.rolesInGroup); effective
-  hex shown next to each swatch; sensor colours grouped by host.rangesGroups
-  (same sections as Ranges) with leftover bound sensors under OTHER. Added
-  Panel.resetAppearanceOverrides() and section reset links; rows are dimmed
-  and show grey palette hexes in White / grey mode.
+- Combined the old part and sensor lists into one COLOURS list grouped by
+  dashboard area (CPU, MEMORY, GPU, VRAM, AQUAERO, WIFI, DISKS, LOCAL AI,
+  SHARED, OTHER). Each group shows its part roles (AT.ROLES[].section) first
+  with effective hex, then "Per-sensor overrides" from host.rangesGroups
+  (bar-only sensors under OTHER); sensor rows show their override hex when
+  set and share the 52px hex slot so swatches line up. ROLE_GROUPS and
+  rolesInGroup are gone; single "Reset all colours" link calls
+  Panel.resetAllAppearanceColors(). RangeColorPicker.defaultValue previews
+  the base colour (Panel.sensorBaseColor(key) for sensors).
+- Rows dim and show grey palette hexes in White / grey mode.
 - Gotcha: Repeater delegates with `required property var modelData` also
   need `required property int index` to use `index` (runtime ReferenceError).
-- Verified live: sections render, dropdown works/nested, grey mode dims rows,
-  part override + reset link work; state restored to plugin/"".
+- Gotcha: ydotool wheel scrolling: `mousemove --wheel -- 0 -5` scrolls down,
+  `+5` scrolls up (previously misread as 0x40/0x80 clicks). Hot reload served
+  stale QML again; `rm -rf ~/.cache/quickshell/qmlcache && omarchy-restart-shell`
+  fixed it. Settings popup is at screen x~2130..2760.
+- Verified live: combined groups render, part + sensor overrides set, reset
+  link clears both, grey mode dims rows, state restored to plugin/"" with
+  empty overrides/sensorColors.

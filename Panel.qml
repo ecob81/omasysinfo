@@ -149,7 +149,11 @@ Panel {
     else delete m[role]
     root.persistSettings({ appearanceOverrides: m })
   }
-  function resetAppearanceOverrides() { root.persistSettings({ appearanceOverrides: {} }) }
+  // Reset link in the combined COLOURS section: clears both per-part and
+  // per-sensor picks.
+  function resetAllAppearanceColors() {
+    root.persistSettings({ appearanceOverrides: {}, sensorColors: {} })
+  }
   // Installed theme folder names and their paths (built-in first, user themes
   // override by name); feeds the Appearance-tab dropdown and the FileView.
   property var omarchyThemes: []
@@ -1600,6 +1604,22 @@ Panel {
     if (/^disk:.*:read$/.test(target)) return root.palDiskRead
     if (/^disk:.*:write$/.test(target)) return root.palDiskWrite
     return root.uiForeground
+  }
+
+  // Flat base colour for a sensor (ignores the gradual hot fade), used as
+  // the colour-picker preview when no per-sensor override is set.
+  function sensorBaseColor(key) {
+    var targets = root.windowTargets
+    for (var i = 0; i < targets.length; i++) {
+      if (!root.windowTargetVisible(targets[i].id)) continue
+      if (root.boundKey(targets[i].id) !== key) continue
+      return root.hexColor(root.targetBaseColor(targets[i].id))
+    }
+    var s = root.sensorByKey(key)
+    var base = root.uiForeground
+    if (s && s.kind === "temp") base = root.palTemp
+    else if (s && s.kind === "fan") base = root.palFan
+    return root.hexColor(base)
   }
 
   // Bar segment colour: match the main window — a bar sensor is coloured

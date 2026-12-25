@@ -27,6 +27,10 @@ Item {
 
   // Current override colour as "#rrggbb", or "" for the default colour.
   property string value: ""
+  // Colour the popup preview starts from when `value` is empty (the base
+  // palette colour for this row), so opening an empty swatch shows the
+  // colour currently in use rather than an arbitrary hue.
+  property string defaultValue: ""
   // Quick presets shown above the spectrum.
   property var palette: ["#7aa2f7", "#9ece6a", "#e0af68", "#bb9af7", "#7dcfff",
                          "#f7768e", "#ff9e64", "#2ac3de", "#c0caf5", "#9aa5ce",
@@ -100,7 +104,7 @@ Item {
   function currentHex() { return hsvToHex(hue, sat, val) }
 
   function seedFromValue() {
-    var hsv = hexToHsv(value)
+    var hsv = hexToHsv(value !== "" ? value : defaultValue)
     if (hsv) { hue = hsv.h; sat = hsv.s; val = hsv.v }
   }
 

@@ -10,50 +10,38 @@
 //
 // Pure JS: no QML imports (QuickShell rejects them in script imports).
 
-// Every role, with its plugin-default hex and a human label. The order is
-// the display order in the Appearance tab's "Custom colours" section.
+// Every role, with its plugin-default hex, a human label and the dashboard
+// section it belongs to ("Shared" = used across sections).
 var ROLES = [
-  { id: "CpuTitle",    fallback: "#7aa2f7", label: "CPU section title" },
-  { id: "CpuPct",      fallback: "#9ece6a", label: "CPU load value" },
-  { id: "CpuPower",    fallback: "#e0af68", label: "CPU power value" },
-  { id: "RamTitle",    fallback: "#bb9af7", label: "RAM section title" },
-  { id: "GpuTitle",    fallback: "#9ece6a", label: "GPU section title" },
-  { id: "GpuPct",      fallback: "#9ece6a", label: "GPU load value" },
-  { id: "GpuPower",    fallback: "#e0af68", label: "GPU power value" },
-  { id: "VramTitle",   fallback: "#9ece6a", label: "VRAM section title" },
-  { id: "VramBar",     fallback: "#9ece6a", label: "VRAM usage bar" },
-  { id: "TjOrange",    fallback: "#ff9e64", label: "VRAM junction value" },
-  { id: "LoadGraph",   fallback: "#9ece6a", label: "Load graphs (CPU/RAM/VRAM)" },
-  { id: "GraphHot",    fallback: "#f7768e", label: "Graph redline (hot end)" },
-  { id: "ExtraTitle",  fallback: "#bb9af7", label: "Extra Sensors title" },
-  { id: "Temp",        fallback: "#7dcfff", label: "Temperature values" },
-  { id: "Fan",         fallback: "#9ece6a", label: "Fan values" },
-  { id: "DiskTitle",   fallback: "#a9b1d6", label: "Disk section title" },
-  { id: "DiskBar",     fallback: "#e0af68", label: "Disk usage bar" },
-  { id: "DiskRead",    fallback: "#7aa2f7", label: "Disk read graph" },
-  { id: "DiskWrite",   fallback: "#f7768e", label: "Disk write graph" },
-  { id: "WifiTitle",   fallback: "#449dab", label: "WiFi section title" },
-  { id: "WifiDown",    fallback: "#bb9af7", label: "WiFi download value" },
-  { id: "WifiUp",      fallback: "#449dab", label: "WiFi upload value" },
-  { id: "WifiBarLit",  fallback: "#449dab", label: "WiFi link bars (lit)" },
-  { id: "WifiBarOff",  fallback: "#414868", label: "WiFi link bars (off)" },
-  { id: "AiTitle",     fallback: "#e5c07b", label: "AI section title" },
-  { id: "AiValue",     fallback: "#e5c07b", label: "AI values" },
-  { id: "Rule",        fallback: "#2f3549", label: "Section divider rules" },
-  { id: "GraphBg",     fallback: "#24283b", label: "Graph background" },
-  { id: "WifiGraphBg", fallback: "#1f2f33", label: "WiFi graph background" }
-]
-
-// UI grouping for the custom-colours section.
-var ROLE_GROUPS = [
-  { name: "Section titles", ids: ["CpuTitle", "RamTitle", "GpuTitle",
-      "VramTitle", "ExtraTitle", "DiskTitle", "WifiTitle", "AiTitle"] },
-  { name: "Values", ids: ["CpuPct", "CpuPower", "GpuPct", "GpuPower",
-      "Temp", "Fan", "TjOrange", "AiValue"] },
-  { name: "Graphs", ids: ["LoadGraph", "GraphHot", "GraphBg", "WifiGraphBg",
-      "DiskRead", "DiskWrite", "VramBar", "DiskBar"] },
-  { name: "WiFi", ids: ["WifiDown", "WifiUp", "WifiBarLit", "WifiBarOff"] },
-  { name: "Other", ids: ["Rule"] }
+  { id: "CpuTitle",    fallback: "#7aa2f7", label: "CPU section title", section: "CPU" },
+  { id: "CpuPct",      fallback: "#9ece6a", label: "CPU load value", section: "CPU" },
+  { id: "CpuPower",    fallback: "#e0af68", label: "CPU power value", section: "CPU" },
+  { id: "RamTitle",    fallback: "#bb9af7", label: "RAM section title", section: "RAM" },
+  { id: "GpuTitle",    fallback: "#9ece6a", label: "GPU section title", section: "GPU" },
+  { id: "GpuPct",      fallback: "#9ece6a", label: "GPU load value", section: "GPU" },
+  { id: "GpuPower",    fallback: "#e0af68", label: "GPU power value", section: "GPU" },
+  { id: "VramTitle",   fallback: "#9ece6a", label: "VRAM section title", section: "VRAM" },
+  { id: "VramBar",     fallback: "#9ece6a", label: "VRAM usage bar", section: "VRAM" },
+  { id: "TjOrange",    fallback: "#ff9e64", label: "VRAM junction value", section: "VRAM" },
+  { id: "LoadGraph",   fallback: "#9ece6a", label: "Load graphs (CPU/RAM/VRAM)", section: "Shared" },
+  { id: "GraphHot",    fallback: "#f7768e", label: "Graph redline (hot end)", section: "Shared" },
+  { id: "ExtraTitle",  fallback: "#bb9af7", label: "Extra Sensors title", section: "Extra Sensors" },
+  { id: "Temp",        fallback: "#7dcfff", label: "Temperature values", section: "Shared" },
+  { id: "Fan",         fallback: "#9ece6a", label: "Fan values", section: "Shared" },
+  { id: "DiskTitle",   fallback: "#a9b1d6", label: "Disk section title", section: "Disks" },
+  { id: "DiskBar",     fallback: "#e0af68", label: "Disk usage bar", section: "Disks" },
+  { id: "DiskRead",    fallback: "#7aa2f7", label: "Disk read graph", section: "Disks" },
+  { id: "DiskWrite",   fallback: "#f7768e", label: "Disk write graph", section: "Disks" },
+  { id: "WifiTitle",   fallback: "#449dab", label: "WiFi section title", section: "WiFi" },
+  { id: "WifiDown",    fallback: "#bb9af7", label: "WiFi download value", section: "WiFi" },
+  { id: "WifiUp",      fallback: "#449dab", label: "WiFi upload value", section: "WiFi" },
+  { id: "WifiBarLit",  fallback: "#449dab", label: "WiFi link bars (lit)", section: "WiFi" },
+  { id: "WifiBarOff",  fallback: "#414868", label: "WiFi link bars (off)", section: "WiFi" },
+  { id: "AiTitle",     fallback: "#e5c07b", label: "AI section title", section: "AI" },
+  { id: "AiValue",     fallback: "#e5c07b", label: "AI values", section: "AI" },
+  { id: "Rule",        fallback: "#2f3549", label: "Section divider rules", section: "Shared" },
+  { id: "GraphBg",     fallback: "#24283b", label: "Graph background", section: "Shared" },
+  { id: "WifiGraphBg", fallback: "#1f2f33", label: "WiFi graph background", section: "WiFi" }
 ]
 
 function roleById(id) {
@@ -70,16 +58,6 @@ function roleLabel(id) {
 function roleFallback(id) {
   var r = roleById(id)
   return r ? r.fallback : "#000000"
-}
-
-// Role entries belonging to one ROLE_GROUPS group, in display order.
-function rolesInGroup(group) {
-  var out = []
-  for (var i = 0; i < group.ids.length; i++) {
-    var r = roleById(group.ids[i])
-    if (r) out.push(r)
-  }
-  return out
 }
 
 // Derive a full role → hex palette from an Omarchy theme's colors.toml
