@@ -53,7 +53,7 @@ var ROLE_GROUPS = [
   { name: "Graphs", ids: ["LoadGraph", "GraphHot", "GraphBg", "WifiGraphBg",
       "DiskRead", "DiskWrite", "VramBar", "DiskBar"] },
   { name: "WiFi", ids: ["WifiDown", "WifiUp", "WifiBarLit", "WifiBarOff"] },
-  { name: "Chrome", ids: ["Rule"] }
+  { name: "Other", ids: ["Rule"] }
 ]
 
 function roleById(id) {
@@ -70,6 +70,16 @@ function roleLabel(id) {
 function roleFallback(id) {
   var r = roleById(id)
   return r ? r.fallback : "#000000"
+}
+
+// Role entries belonging to one ROLE_GROUPS group, in display order.
+function rolesInGroup(group) {
+  var out = []
+  for (var i = 0; i < group.ids.length; i++) {
+    var r = roleById(group.ids[i])
+    if (r) out.push(r)
+  }
+  return out
 }
 
 // Derive a full role → hex palette from an Omarchy theme's colors.toml

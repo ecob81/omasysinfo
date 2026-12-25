@@ -504,3 +504,14 @@ plugin QML).
 - RangeColorPicker: added the missing `applyButton` id (ReferenceError on
   open), wrapped the presets in a Flow so they fit the popup, sized the hex
   field/Apply button properly, and trimmed the overflowing subtitle.
+
+**Appearance tab redesign (2026-12-25):** reworked to match the other settings
+tabs: one intro line, ALL-CAPS accent section headings (BASE PALETTE, CUSTOM
+COLOURS, SENSOR COLOURS), muted bold group headers, tight rules between
+groups and two-column lists. The theme dropdown is nested under the Omarchy
+theme option (always visible) with a follow/pinned status line. Part colours
+are grouped via AT.ROLE_GROUPS (Section titles, Values, Graphs, WiFi, Other)
+with the effective hex shown beside each swatch; sensor colours use the same
+section groups as the Ranges tab (bar-only sensors under OTHER). Added
+per-section Reset links (new Panel.resetAppearanceOverrides) and dimmed rows
+with grey values in White / grey mode.

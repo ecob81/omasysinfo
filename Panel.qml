@@ -149,6 +149,7 @@ Panel {
     else delete m[role]
     root.persistSettings({ appearanceOverrides: m })
   }
+  function resetAppearanceOverrides() { root.persistSettings({ appearanceOverrides: {} }) }
   // Installed theme folder names and their paths (built-in first, user themes
   // override by name); feeds the Appearance-tab dropdown and the FileView.
   property var omarchyThemes: []

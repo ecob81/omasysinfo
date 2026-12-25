@@ -3676,3 +3676,19 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
   appearanceMode to "omarchy" (setAppearanceTheme persists both). Verified
   dropdown opens with the theme list from plugin mode and selecting Gruvbox
   pins it; restored plugin/"" afterwards.
+
+## Appearance tab redesign (2026-12-25)
+- Reworked appearance/AppearanceTab.qml to the settings-tab design language:
+  intro line; accent subtitle headings BASE PALETTE / CUSTOM COLOURS / SENSOR
+  COLOURS; muted bold group headers with separator rules; two-column Grids.
+- Theme dropdown is indented under the "Omarchy theme" radio (always visible)
+  with a status line: following / pinned to "X" (active OS theme ignored).
+- Part roles grouped using AT.ROLE_GROUPS (+ new AT.rolesInGroup); effective
+  hex shown next to each swatch; sensor colours grouped by host.rangesGroups
+  (same sections as Ranges) with leftover bound sensors under OTHER. Added
+  Panel.resetAppearanceOverrides() and section reset links; rows are dimmed
+  and show grey palette hexes in White / grey mode.
+- Gotcha: Repeater delegates with `required property var modelData` also
+  need `required property int index` to use `index` (runtime ReferenceError).
+- Verified live: sections render, dropdown works/nested, grey mode dims rows,
+  part override + reset link work; state restored to plugin/"".
