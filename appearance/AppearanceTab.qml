@@ -9,9 +9,9 @@ import "AppearanceTheme.js" as AT
 // Same layout language as the other settings tabs: one description line,
 // ALL-CAPS accent section headings, muted bold group headers, tight rules
 // between groups and two-column lists. Two sections: BASE PALETTE, then a
-// single COLOURS section grouped by dashboard area where each group lists
-// its part colours first and its per-sensor overrides after (sensor swatches
-// win over part colours). Wiring: docs/IMPROVEMENTS.md C8.
+// single COLOURS list grouped by dashboard area (every role in AT.ROLES
+// appears once, in the group named by its `section`).
+// Wiring: docs/IMPROVEMENTS.md C8.
 //
 // Panel-side API this tab expects:
 //   host.appearanceMode          string  "plugin" | "omarchy" | "grey"
@@ -19,14 +19,12 @@ import "AppearanceTheme.js" as AT
 //   host.appearanceOverrides     object  role -> "#hex" (copyObj of the
 //                                setting, so reactive)
 //   host.setAppearanceColor(role, hex)   persists the override ("" clears)
+//   host.resetAppearanceOverrides()      clears every override
 //   host.appearanceTheme         string  "": follow OS; name: pinned theme
 //   host.setAppearanceTheme(t)   persists { appearanceTheme: t, appearanceMode: "omarchy" }
 //   host.omarchyThemes           installed theme folder names (dropdown)
 //   host.omarchyThemeColors      object|null  parsed theme colors.toml
-//   host.rangesGroups            Ranges-tab sensor groups (same sections)
-//   host.rangesSensors           every bound sensor row (fallback group)
 //   host.sectionTitle(name)      dashboard section title (renames applied)
-//   host.sensorColors / setSensorColor / resetAllAppearanceColors (existing)
 Column {
   id: root
 
@@ -38,7 +36,7 @@ Column {
   readonly property string followValue: "__follow__"
   readonly property real cellWidth: (width - Style.space(16)) / 2
 
-  // Resolved base colour per role for the selected palette (before part
+  // Resolved base colour per role for the selected palette (before
   // overrides): grey in White / grey mode, theme-derived in Omarchy mode,
   // plugin fallback otherwise.
   readonly property var basePalette: root.computeBasePalette()
@@ -60,54 +58,24 @@ Column {
   }
 
   // One COLOURS list grouped by dashboard area: roles assigned to the
-  // section (AT.ROLES[].section) plus the bound sensors from the same
-  // Ranges-tab section; bar-only sensors get a final OTHER group.
+  // section via AT.ROLES[].section, in a stable display order.
   readonly property var colourGroups: root.buildColourGroups()
   function buildColourGroups() {
     var order = ["CPU", "RAM", "GPU", "VRAM", "Extra Sensors", "WiFi",
                  "Disks", "AI", "Shared"]
-    var rg = host.rangesGroups || []
-    var groupSensors = ({})
-    var seen = ({})
-    for (var i = 0; i < rg.length; i++) {
-      var list = rg[i].sensors || []
-      groupSensors[rg[i].name] = list
-      for (var j = 0; j < list.length; j++) seen[list[j].key] = true
-    }
-    var extra = []
-    var rs = host.rangesSensors || []
-    for (var k = 0; k < rs.length; k++) {
-      if (seen[rs[k].key]) continue
-      seen[rs[k].key] = true
-      extra.push(rs[k])
-    }
     var out = []
-    var used = ({})
     for (var oi = 0; oi < order.length; oi++) {
       var name = order[oi]
-      used[name] = true
       var roles = []
       for (var r = 0; r < AT.ROLES.length; r++)
         if (AT.ROLES[r].section === name) roles.push(AT.ROLES[r])
-      var sensors = groupSensors[name] || []
-      if (!roles.length && !sensors.length) continue
+      if (!roles.length) continue
       out.push({
         name: name,
         title: name === "Shared" ? "SHARED" : host.sectionTitle(name),
-        roles: roles,
-        sensors: sensors
+        roles: roles
       })
     }
-    // Any sensor section not in the dashboard order above.
-    for (var gi = 0; gi < rg.length; gi++) {
-      if (used[rg[gi].name]) continue
-      used[rg[gi].name] = true
-      var s2 = groupSensors[rg[gi].name] || []
-      if (!s2.length) continue
-      out.push({ name: rg[gi].name, title: host.sectionTitle(rg[gi].name), roles: [], sensors: s2 })
-    }
-    if (extra.length)
-      out.push({ name: "Other", title: "OTHER", roles: [], sensors: extra })
     return out
   }
 
@@ -248,7 +216,7 @@ Column {
       : "Built-in Tokyo Night palette; custom colours below apply on top of it."
   }
 
-  // ---- combined colours list ----------------------------------------------
+  // ---- colours list --------------------------------------------------------
   Item {
     width: parent.width
     height: Style.space(18)
@@ -267,9 +235,8 @@ Column {
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
       visible: root.countKeys(host.appearanceOverrides) > 0
-        || root.countKeys(host.sensorColors) > 0
       textFormat: Text.PlainText
-      text: "Reset all colours"
+      text: "Reset colours"
       color: Commons.Color.accent
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.bodySmall
@@ -277,7 +244,7 @@ Column {
       MouseArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
-        onClicked: host.resetAllAppearanceColors()
+        onClicked: host.resetAppearanceOverrides()
       }
     }
   }
@@ -291,7 +258,7 @@ Column {
     font.pixelSize: Style.font.bodySmall
     text: host.appearanceMode === "grey"
       ? "Ignored while White / grey is selected — saved picks return with another palette."
-      : "Click a swatch to pick a custom colour; an empty swatch follows the base palette. Each group lists part colours first, then per-sensor overrides — a sensor swatch wins over the part colour when both are set."
+      : "Click a swatch to pick a custom colour; an empty swatch follows the base palette. The hex shows the colour in use."
   }
 
   Repeater {
@@ -331,9 +298,7 @@ Column {
         }
       }
 
-      // Part colours (global roles).
       Grid {
-        visible: modelData.roles.length > 0
         width: parent.width
         columns: 2
         columnSpacing: Style.space(16)
@@ -372,66 +337,6 @@ Column {
               width: Style.space(52)
               textFormat: Text.PlainText
               text: root.effectiveHex(modelData.id)
-              color: Commons.Color.muted
-              font.family: host.bar.fontFamily
-              font.pixelSize: Style.font.bodySmall
-            }
-          }
-        }
-      }
-
-      // Per-sensor overrides from the same dashboard section.
-      Text {
-        visible: modelData.roles.length > 0 && modelData.sensors.length > 0
-        topPadding: Style.space(2)
-        textFormat: Text.PlainText
-        text: "Per-sensor overrides"
-        color: Commons.Color.muted
-        font.family: host.bar.fontFamily
-        font.pixelSize: Style.font.bodySmall
-      }
-      Grid {
-        visible: modelData.sensors.length > 0
-        width: parent.width
-        columns: 2
-        columnSpacing: Style.space(16)
-        rowSpacing: Style.space(2)
-
-        Repeater {
-          model: modelData.sensors
-
-          delegate: Row {
-            required property var modelData
-            width: root.cellWidth
-            height: Style.space(20)
-            spacing: Style.space(6)
-            opacity: host.appearanceMode === "grey" ? 0.5 : 1.0
-
-            Text {
-              anchors.verticalCenter: parent.verticalCenter
-              width: parent.width - sensorSwatch.width - sensorHex.width - Style.space(12)
-              textFormat: Text.PlainText
-              elide: Text.ElideRight
-              text: modelData.name || modelData.short
-              color: Commons.Color.foreground
-              font.family: host.bar.fontFamily
-              font.pixelSize: Style.font.bodySmall
-            }
-            RangeColorPicker {
-              id: sensorSwatch
-              anchors.verticalCenter: parent.verticalCenter
-              value: host.sensorColors[modelData.key] || ""
-              defaultValue: host.sensorBaseColor(modelData.key)
-              onChanged: function(hex) { host.setSensorColor(modelData.key, hex) }
-            }
-            // Same 52px hex slot as part rows so swatches in a group line up;
-            // shows the chosen hex only when the sensor is overridden.
-            Text {
-              id: sensorHex
-              anchors.verticalCenter: parent.verticalCenter
-              width: Style.space(52)
-              textFormat: Text.PlainText
-              text: host.sensorColors[modelData.key] || ""
               color: Commons.Color.muted
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall

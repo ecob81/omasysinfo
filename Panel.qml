@@ -149,10 +149,8 @@ Panel {
     else delete m[role]
     root.persistSettings({ appearanceOverrides: m })
   }
-  // Reset link in the combined COLOURS section: clears both per-part and
-  // per-sensor picks.
-  function resetAllAppearanceColors() {
-    root.persistSettings({ appearanceOverrides: {}, sensorColors: {} })
+  function resetAppearanceOverrides() {
+    root.persistSettings({ appearanceOverrides: {} })
   }
   // Installed theme folder names and their paths (built-in first, user themes
   // override by name); feeds the Appearance-tab dropdown and the FileView.
@@ -785,8 +783,7 @@ Panel {
     return (rowWidth - Style.space(8) * (n - 1)) / n
   }
   // Colour a generic slot takes: the bound sensor's kind colour (fan green,
-  // temp blue), neutral foreground for other kinds. The Ranges-tab per-sensor
-  // colour still overrides on top via statColor/rangeColor.
+  // temp blue), neutral foreground for other kinds.
   function extraSlotColor(slotId) {
     var bs = root.sensorByKey(root.boundKey(slotId))
     if (bs && bs.kind === "fan") return root.palFan
@@ -1309,12 +1306,11 @@ Panel {
       if (v[k] !== undefined && v[k] !== null) out[k] = v[k]
     return out
   }
-  // ---- Per-sensor manual ranges & colours ------------------------------
+  // ---- Per-sensor manual ranges -----------------------------------------
   // Full-manual scaling: a sensor's graph/readout uses its user-set {min, max}
   // range instead of auto-scaling to the observed peak. With no range set the
   // canvas keeps its own fixed maxValue (so nothing moves until configured).
   readonly property var sensorRanges: copyObj(setting("sensorRanges", ({})))
-  readonly property var sensorColors: copyObj(setting("sensorColors", ({})))
   // Sensor keys whose gradual stat-colouring is ticked off (flat colour).
   // arrayFrom: container-backed settings arrays break indexOf/slice (R2-15).
   readonly property var gradualColorOff: arrayFrom(setting("gradualColorOff", []))
@@ -1364,11 +1360,6 @@ Panel {
     // fade all use used/total %), even though the raw sensor value is GiB.
     if (s.kind === "memory" && s.frac !== null && s.frac !== undefined) return "%"
     return root.rangeUnits[s.kind] || ""
-  }
-  function rangeColor(key) {
-    if (root.monoGrey) return ""
-    var c = root.sensorColors[key]
-    return (c !== undefined && c !== null && c !== "") ? String(c) : ""
   }
   function gradualOff(key) {
     if (!key) return false
@@ -1492,17 +1483,9 @@ Panel {
     }
     root.persistSettings(vals)
   }
-  function setSensorColor(key, color) {
-    var m = copyObj(root.sensorColors)
-    var c = String(color || "")
-    if (c) m[key] = c
-    else delete m[key]
-    root.persistSettings({ sensorColors: m })
-  }
   // Reset clears the saved ranges AND the Auto-tracking list (R2-4): leaving
   // autoRanges behind kept the ticks on and the tracker ratcheting maxima.
   function resetSensorRanges() { root.persistSettings({ sensorRanges: {}, autoRanges: [] }) }
-  function resetSensorColors() { root.persistSettings({ sensorColors: {} }) }
 
   // ---- Gradual stat colouring -------------------------------------------
   // Mirror the graph's redline on the numeric readouts: hold the base colour
@@ -1517,21 +1500,18 @@ Panel {
                 + hex2(255 * (c1.g + (c2.g - c1.g) * t))
                 + hex2(255 * (c1.b + (c2.b - c1.b) * t))
   }
-  // Colour for a target's readout value, matching its graph line: the picked
-  // rangeColor when set (same override paintGraph uses), else the canvas
-  // default (baseColor). Gradual base→red by the value's position within the
+  // Colour for a target's readout value, matching its graph line: baseColor
+  // by default, then gradual base→red by the value's position within the
   // effective range — base held through the lower 62%, full red at 100%. The
   // effective range is the manual one when set, else the sensor's default
   // scale (defaultRangeOf), so the fade works out of the box; gradualOff
   // keeps the flat base colour.
   function statColor(target, baseColor, pct) {
     var key = root.boundKey(target)
-    var rc = root.rangeColor(key)
-    var base = rc ? Qt.color(rc) : baseColor
-    if (root.gradualOff(key)) return root.hexColor(base)
+    if (root.gradualOff(key)) return root.hexColor(baseColor)
     var rng = root.rangeOf(key) || root.defaultRangeOf(key)
     var s = root.sensorByKey(key)
-    if (!s) return root.hexColor(base)
+    if (!s) return root.hexColor(baseColor)
     // Memory sensors report their raw value in GiB, but the readout and the
     // user-set range are a percentage — compare the displayed used/total
     // percent (frac*100), not the GiB figure, or the fade never triggers.
@@ -1540,7 +1520,7 @@ Panel {
     // position in the effective range instead of a flat 0%.
     var f = root.fracOf(s)
     var val = (pct && f !== null) ? f * 100 : s.value
-    return root.fadeColor(base, val, rng)
+    return root.fadeColor(baseColor, val, rng)
   }
 
   // Shared base→red fade used by statColor and coreStatColor: holds the base
@@ -1565,10 +1545,8 @@ Panel {
     var cp = root.metrics && root.metrics.cpu ? root.metrics.cpu.core_pct : null
     if (!cp || i >= cp.length || cp[i] === null) return root.hexColor(baseColor)
     if (root.gradualOff(key)) return root.levelColor(cp[i] / 100)
-    var rc = root.rangeColor(key)
-    var base = rc ? Qt.color(rc) : baseColor
     var rng = root.rangeOf(key) || root.defaultRangeOf(key)
-    return root.fadeColor(base, cp[i], rng)
+    return root.fadeColor(baseColor, cp[i], rng)
   }
 
   // Disk used %: gradual fade over the effective range (manual or default);
@@ -1604,22 +1582,6 @@ Panel {
     if (/^disk:.*:read$/.test(target)) return root.palDiskRead
     if (/^disk:.*:write$/.test(target)) return root.palDiskWrite
     return root.uiForeground
-  }
-
-  // Flat base colour for a sensor (ignores the gradual hot fade), used as
-  // the colour-picker preview when no per-sensor override is set.
-  function sensorBaseColor(key) {
-    var targets = root.windowTargets
-    for (var i = 0; i < targets.length; i++) {
-      if (!root.windowTargetVisible(targets[i].id)) continue
-      if (root.boundKey(targets[i].id) !== key) continue
-      return root.hexColor(root.targetBaseColor(targets[i].id))
-    }
-    var s = root.sensorByKey(key)
-    var base = root.uiForeground
-    if (s && s.kind === "temp") base = root.palTemp
-    else if (s && s.kind === "fan") base = root.palFan
-    return root.hexColor(base)
   }
 
   // Bar segment colour: match the main window — a bar sensor is coloured
@@ -2657,14 +2619,8 @@ Panel {
     // lines touch but each stays visible when its side reads zero.
     var posBase = twoWay ? axisY - 0.75 : h - 1
     var negBase = twoWay ? axisY + 0.75 : h - 1
-    var rc = root.rangeColor(key)
-    var lineCol = rc ? Qt.color(rc) : canvas.lineColor
-    // Two-way graphs: the negative series takes the extra key's picker colour
-    // when there is one (the extra key IS the negative sensor), falling back
-    // to the canvas's fixed negative colour — otherwise the upload/write line
-    // ignored its swatch (C1).
-    var nrc = (extraKey && extraKey !== key) ? root.rangeColor(extraKey) : null
-    var negCol = nrc ? Qt.color(nrc) : (canvas.negLineColor || lineCol)
+    var lineCol = canvas.lineColor
+    var negCol = canvas.negLineColor || lineCol
     series(pts, posMax, lineCol, true, posBase, false, true, posLo)
     if (twoWay) series(negPts, negMax, negCol, false, negBase, false, true)
     // Optional overlay (e.g. power on a load graph): scaled to the overlay
@@ -2672,14 +2628,13 @@ Panel {
     // back to canvas.overlayMax (default 0-100 °C). Drawn on top, no fill.
     var ov = canvas.overlayPts || []
     if (ov.length > 1) {
-      // Manual range/colour for the overlay too (e.g. CPU/GPU power on a load
-      // graph): the overlay's own key drives its scale + line, falling back to
-      // the canvas's fixed overlayMax/overlayColor when unset.
+      // Manual range for the overlay too (e.g. CPU/GPU power on a load
+      // graph): the overlay's own key drives its scale, falling back to the
+      // canvas's fixed overlayMax/overlayColor when unset.
       var ovRng = extraKey ? (root.rangeOf(extraKey) || root.defaultRangeOf(extraKey)) : null
       var ovMax = (ovRng && ovRng.max > 0) ? ovRng.max : (canvas.overlayMax || 100)
       var ovLo = (!twoWay && ovRng && ovRng.min !== 0 && ovRng.min != null) ? ovRng.min : 0
-      var ovCol = extraKey ? root.rangeColor(extraKey) : ""
-      series(ov, ovMax, ovCol ? Qt.color(ovCol) : (canvas.overlayColor || root.uiUrgent), true, posBase, true, false, ovLo)
+      series(ov, ovMax, canvas.overlayColor || root.uiUrgent, true, posBase, true, false, ovLo)
     }
     // Second overlay (e.g. junction temp on the VRAM graph).
     var ov2 = canvas.overlay2Pts || []
@@ -2687,8 +2642,7 @@ Panel {
       var ov2Rng = extraKey2 ? (root.rangeOf(extraKey2) || root.defaultRangeOf(extraKey2)) : null
       var ov2Max = (ov2Rng && ov2Rng.max > 0) ? ov2Rng.max : (canvas.overlay2Max || 100)
       var ov2Lo = (!twoWay && ov2Rng && ov2Rng.min !== 0 && ov2Rng.min != null) ? ov2Rng.min : 0
-      var ov2Col = extraKey2 ? root.rangeColor(extraKey2) : ""
-      series(ov2, ov2Max, ov2Col ? Qt.color(ov2Col) : (canvas.overlay2Color || root.uiUrgent), true, posBase, true, false, ov2Lo)
+      series(ov2, ov2Max, canvas.overlay2Color || root.uiUrgent, true, posBase, true, false, ov2Lo)
     }
   }
 

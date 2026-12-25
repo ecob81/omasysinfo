@@ -3702,3 +3702,20 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
 - Verified live: combined groups render, part + sensor overrides set, reset
   link clears both, grey mode dims rows, state restored to plugin/"" with
   empty overrides/sensorColors.
+
+## Appearance tab: unified colours, per-sensor overrides removed (2026-12-25)
+- User asked to drop the per-sensor override layer: "make them all one and
+  the same so the colours of each element can be set and be done with it".
+- Removed the per-sensor colour feature: Panel.qml lost `sensorColors`,
+  `rangeColor`, `setSensorColor`, `resetSensorColors`, `sensorBaseColor`;
+  DiagramHelpers.rangeStyle and Panel graph/stat code no longer consult
+  rangeColor (overlay lines use canvas.overlayColor/overlay2Color roles).
+- manifest.json: dropped the `sensorColors` schema entry; appearanceMode text
+  no longer mentions per-sensor colours. SettingsPopup Ranges tab dropped the
+  leftover "Reset colours" button and swatch wording.
+- AppearanceTab COLOURS now lists only AT.ROLES roles grouped by section
+  (CPU, MEMORY, GPU, VRAM, AQUAERO, WIFI, DISKS, LOCAL AI, SHARED); no
+  "Per-sensor overrides" subgroup. Reset link text "Reset colours" calls
+  Panel.resetAppearanceOverrides().
+- Verified live: list fits without scrolling, swatch override + reset work,
+  grey dims rows, state restored to plugin/"" empty overrides, log clean.

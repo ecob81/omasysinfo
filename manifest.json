@@ -241,7 +241,7 @@
           "grey"
         ],
         "defaultValue": "plugin",
-        "description": "Plugin default = the built-in Tokyo Night palette. Omarchy theme = derive the palette from an Omarchy theme's colors.toml (the current OS theme or any installed theme pinned in the Appearance tab). White / grey = force a monochrome white/grey palette (overrides and per-sensor colours are ignored while active)."
+        "description": "Plugin default = the built-in Tokyo Night palette. Omarchy theme = derive the palette from an Omarchy theme's colors.toml (the current OS theme or any installed theme pinned in the Appearance tab). White / grey = force a monochrome white/grey palette (colour overrides are ignored while active)."
       },
       {
         "key": "appearanceOverrides",
@@ -254,12 +254,6 @@
         "type": "object",
         "label": "Sensor ranges",
         "description": "Per-sensor manual {min, max} scaling for graphs and readouts. Edit via the cog settings Ranges tab."
-      },
-      {
-        "key": "sensorColors",
-        "type": "object",
-        "label": "Sensor colours",
-        "description": "Per-sensor line/readout colour overrides. Edit via the cog settings Appearance tab. Ignored in White / grey mode."
       },
       {
         "key": "preferCloudAI",

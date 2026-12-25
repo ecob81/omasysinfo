@@ -1224,7 +1224,7 @@ KeyboardPanel {
             }
             }
           }
-          // ---------- Tab 4: sensor ranges & colours ----------
+          // ---------- Tab 4: sensor ranges ----------
           Column {
             width: parent.width
             spacing: Style.space(6)
@@ -1235,7 +1235,7 @@ KeyboardPanel {
               topPadding: Style.space(10)
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
-              text: "Choose a min and max per sensor — graphs and colours follow this range. Empty fields use the sensor's default range (shown as placeholders). Click a swatch to set the sensor's colour."
+              text: "Choose a min and max per sensor — graphs and colours follow this range. Empty fields use the sensor's default range (shown as placeholders)."
               color: Commons.Color.muted
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
@@ -1246,11 +1246,6 @@ KeyboardPanel {
                 text: "Reset ranges"
                 tooltipText: "Reset all ranges to defaults"
                 onClicked: host.resetSensorRanges()
-              }
-              Button {
-                text: "Reset colours"
-                tooltipText: "Reset all colours to defaults"
-                onClicked: host.resetSensorColors()
               }
             }
 

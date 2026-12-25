@@ -519,3 +519,12 @@ one "Reset all colours" link clears both (new Panel.resetAllAppearanceColors).
 RangeColorPicker gained `defaultValue` so an empty swatch previews the base
 colour (Panel.sensorBaseColor for sensors). Rows dim and show grey values in
 White / grey mode.
+
+**Appearance tab: drop per-sensor overrides (2026-12-25, later):** the
+per-sensor colour exceptions were removed altogether. `sensorColors`,
+`rangeColor`, `setSensorColor`, `resetSensorColors`, `sensorBaseColor` and the
+extra Ranges-tab "Reset colours" button are gone (manifest schema entry
+removed too). The COLOURS list now contains only the 29 roles from
+`AT.ROLES`, grouped by dashboard area; each element's colour is set once and
+applies wherever that role is used (graphs, readouts, overlays and bar). The
+list fits on screen without scrolling.

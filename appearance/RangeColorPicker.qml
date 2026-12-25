@@ -4,18 +4,18 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// Full-spectrum colour picker used in the Appearance tab (per-component and
-// per-sensor colours). The trigger is a 16x16 swatch showing the current override (or a
-// muted slashed swatch when unset). The popup offers a hue slider + a
-// saturation/value square (any colour, live preview), the 12-colour
-// palette grid as quick presets, a Default (clear) swatch, and a hex
-// field for exact values. Emits changed(hex) — "" means "back to
-// default"; the host's setSensorColor(key, "") already deletes the
-// override. Wiring:
+// Full-spectrum colour picker used in the Appearance tab. The trigger is a
+// 16x16 swatch showing the current override (or a muted slashed swatch when
+// unset). The popup offers a hue slider + a saturation/value square (any
+// colour, live preview), the 12-colour palette grid as quick presets, a
+// Default (clear) swatch, and a hex field for exact values. Emits
+// changed(hex) — "" means "back to default"; the host's
+// setAppearanceColor(role, "") already deletes the override. Wiring:
 //
 //   RangeColorPicker {
-//     value: host.rangeColor(rangeRow.sensorKey) || ""
-//     onChanged: function(hex) { host.setSensorColor(rangeRow.sensorKey, hex) }
+//     value: host.appearanceOverrides[role.id] || ""
+//     defaultValue: basePalette[role.id] || ""
+//     onChanged: function(hex) { host.setAppearanceColor(role.id, hex) }
 //   }
 //
 // The component never assigns its own `value` (no binding destruction —

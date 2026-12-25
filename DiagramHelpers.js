@@ -196,11 +196,10 @@ function rangeSpin(host, target, value, defLo, defHi, minSpin, maxSpin) {
 // through. When the sensor bound to `target` has a manual range in the
 // Ranges tab, the element takes that range; otherwise it uses the fixed
 // per-kind default range (defaultRangeOf) — fills scale to [min, max] and
-// the colour fades base→red across it, matching the panel's statColor. A
-// picked swatch or gradual-off still applies; only when no range exists at
-// all does the element fall back to its own defLo/defHi window, or its
-// identity colour. Returns { color, lo, hi }; `baseColor` is the element's
-// identity colour used as the fade base when no swatch is picked.
+// the colour fades base→red across it, matching the panel's statColor.
+// Gradual-off still applies; only when no range exists at all does the
+// element fall back to its own defLo/defHi window, or its identity colour.
+// Returns { color, lo, hi }; `baseColor` is the element's role colour.
 function rangeStyle(host, target, value, baseColor, fallbackColor, defLo, defHi) {
   var out = { color: fallbackColor,
               lo: defLo !== undefined ? defLo : 0,
@@ -215,8 +214,7 @@ function rangeStyle(host, target, value, baseColor, fallbackColor, defLo, defHi)
     out.lo = rng.min
     out.hi = rng.max
   }
-  var rc = host.rangeColor(key)
-  var base = rc ? parseColor(rc) : baseColor
+  var base = baseColor
   if (host.gradualOff(key)) {
     out.color = host.hexColor(base)
     return out
