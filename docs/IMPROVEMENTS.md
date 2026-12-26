@@ -607,3 +607,21 @@ tick) but compacted to half width — fields 54px, unit 26px, fixed-width Auto
 label with the name eliding. The intro line now explains both ticks since the
 Auto tick's meaning is no longer spelled out per row ("Auto" text stays as the
 tick's label). Deployed and shell restarted clean; static+sampler tests pass.
+
+**Appearance: merged load role, per-icon roles, process text, one-colour mode
+(2026-12-26):** user asked for value/graph colour options to always match, a
+colour option per icon, a process-text colour, and a one-swatch "everything
+the same colour" option. Changes:
+- `LoadGraph` removed; CPU load value and graphs share `CpuPct` (GPU already
+  shared `GpuPct`). Saved `LoadGraph` overrides migrate to `CpuPct`.
+- New icon roles `CpuIcon/RamIcon/GpuIcon/VramIcon/ExtraIcon/WifiIcon/
+  DiskIcon/AiIcon/ProcIcon/CaseIcon` (defaults = their section title colour,
+  so nothing changes until edited); every dashboard section icon now follows
+  its own role.
+- New `ProcText` role colours the process table rows (headers stay
+  `ProcHeader`, chrome stays UI-coloured).
+- New `appearanceSingle` setting + Appearance-tab "One colour for everything"
+  swatch: when set it paints every element (`palColor` returns it first),
+  `effectiveHex` shows it, the colours list notes it is ignored, and Reset
+  colours clears it too. Manifest schema entry added.
+- Tests extended (12 static); deployed, restart clean.

@@ -15,32 +15,37 @@
 var ROLES = [
   // CPU
   { id: "CpuTitle",    fallback: "#7aa2f7", label: "CPU section title", section: "CPU" },
-  { id: "CpuPct",      fallback: "#9ece6a", label: "CPU load value", section: "CPU" },
+  { id: "CpuIcon",     fallback: "#7aa2f7", label: "CPU section icon", section: "CPU" },
+  { id: "CpuPct",      fallback: "#9ece6a", label: "CPU load value & graphs", section: "CPU" },
   { id: "CpuPower",    fallback: "#e0af68", label: "CPU power value & line", section: "CPU" },
-  { id: "LoadGraph",   fallback: "#9ece6a", label: "CPU load graphs", section: "CPU" },
   { id: "CpuTemp",     fallback: "#7dcfff", label: "CPU temperature", section: "CPU" },
   // RAM
   { id: "RamTitle",    fallback: "#bb9af7", label: "RAM section title", section: "RAM" },
+  { id: "RamIcon",   fallback: "#bb9af7", label: "RAM section icon", section: "RAM" },
   { id: "RamUsed",     fallback: "#9ece6a", label: "RAM usage", section: "RAM" },
   { id: "RamTemp",     fallback: "#7dcfff", label: "RAM temperature", section: "RAM" },
   { id: "RamPsi",      fallback: "#e0af68", label: "RAM pressure (PSI)", section: "RAM" },
   { id: "SwapUsed",    fallback: "#9ece6a", label: "Swap usage", section: "RAM" },
   // GPU
   { id: "GpuTitle",    fallback: "#9ece6a", label: "GPU section title", section: "GPU" },
+  { id: "GpuIcon",   fallback: "#9ece6a", label: "GPU section icon", section: "GPU" },
   { id: "GpuPct",      fallback: "#9ece6a", label: "GPU load value & graph", section: "GPU" },
   { id: "GpuPower",    fallback: "#e0af68", label: "GPU power value & line", section: "GPU" },
   { id: "GpuTemp",     fallback: "#7dcfff", label: "GPU temperature", section: "GPU" },
   // VRAM
   { id: "VramTitle",   fallback: "#9ece6a", label: "VRAM section title", section: "VRAM" },
+  { id: "VramIcon",   fallback: "#9ece6a", label: "VRAM section icon", section: "VRAM" },
   { id: "VramBar",     fallback: "#9ece6a", label: "VRAM usage", section: "VRAM" },
   { id: "VramTemp",    fallback: "#7dcfff", label: "VRAM memory temp", section: "VRAM" },
   { id: "TjOrange",    fallback: "#ff9e64", label: "VRAM junction temp", section: "VRAM" },
   // Extra Sensors
   { id: "ExtraTitle",  fallback: "#bb9af7", label: "Extra Sensors title", section: "Extra Sensors" },
+  { id: "ExtraIcon",   fallback: "#bb9af7", label: "Extra Sensors icon", section: "Extra Sensors" },
   { id: "ExtraTemp",   fallback: "#7dcfff", label: "Extra temperature sensors", section: "Extra Sensors" },
   { id: "Fan",         fallback: "#9ece6a", label: "Fan sensors", section: "Extra Sensors" },
   // WiFi
   { id: "WifiTitle",   fallback: "#449dab", label: "WiFi section title", section: "WiFi" },
+  { id: "WifiIcon",   fallback: "#449dab", label: "WiFi section icon", section: "WiFi" },
   { id: "WifiDown",    fallback: "#bb9af7", label: "WiFi download value & graph", section: "WiFi" },
   { id: "WifiUp",      fallback: "#449dab", label: "WiFi upload value & graph", section: "WiFi" },
   { id: "WifiTemp",    fallback: "#7dcfff", label: "WiFi temperature", section: "WiFi" },
@@ -49,18 +54,23 @@ var ROLES = [
   { id: "WifiGraphBg", fallback: "#1f2f33", label: "WiFi graph background", section: "WiFi" },
   // Disks
   { id: "DiskTitle",   fallback: "#a9b1d6", label: "Disk section title & names", section: "Disks" },
+  { id: "DiskIcon",   fallback: "#a9b1d6", label: "Disk section icon", section: "Disks" },
   { id: "DiskBar",     fallback: "#9ece6a", label: "Disk used space", section: "Disks" },
   { id: "DiskTemp",    fallback: "#7dcfff", label: "Disk temperature", section: "Disks" },
   { id: "DiskRead",    fallback: "#7aa2f7", label: "Disk read value & graph", section: "Disks" },
   { id: "DiskWrite",   fallback: "#f7768e", label: "Disk write value & graph", section: "Disks" },
   // AI
   { id: "AiTitle",     fallback: "#e5c07b", label: "AI section title", section: "AI" },
+  { id: "AiIcon",   fallback: "#e5c07b", label: "AI section icon", section: "AI" },
   { id: "AiValue",     fallback: "#e5c07b", label: "AI token speeds", section: "AI" },
   { id: "AiVram",      fallback: "#9ece6a", label: "AI VRAM value", section: "AI" },
   { id: "AiBar",       fallback: "#9ece6a", label: "AI usage bars", section: "AI" },
   // Processes
   { id: "ProcTitle",   fallback: "#bb9af7", label: "Processes section title", section: "Processes" },
+  { id: "ProcIcon",   fallback: "#bb9af7", label: "Processes section icon", section: "Processes" },
   { id: "ProcHeader",  fallback: "#7dcfff", label: "Process list headers", section: "Processes" },
+  { id: "ProcText",    fallback: "#a9b1d6", label: "Process list text", section: "Processes" },
+  { id: "CaseIcon",    fallback: "#7aa2f7", label: "Case section icon", section: "Processes" },
   // Shared
   { id: "Rule",        fallback: "#2f3549", label: "Section divider rules", section: "Shared" },
   { id: "GraphBg",     fallback: "#24283b", label: "Graph background", section: "Shared" },
@@ -106,27 +116,32 @@ function derivePalette(colors, overrides) {
     var derived = null
     switch (role.id) {
       case "CpuTitle":    derived = blue; break
+      case "CpuIcon":     derived = blue; break
       case "CpuPct":      derived = green; break
       case "CpuPower":    derived = yellow; break
-      case "LoadGraph":   derived = green; break
       case "CpuTemp":     derived = cyan; break
       case "RamTitle":    derived = purple || blue; break
+      case "RamIcon":   derived = purple || blue; break
       case "RamUsed":     derived = green; break
       case "RamTemp":     derived = cyan; break
       case "RamPsi":      derived = yellow; break
       case "SwapUsed":    derived = green; break
       case "GpuTitle":    derived = green; break
+      case "GpuIcon":   derived = green; break
       case "GpuPct":      derived = green; break
       case "GpuPower":    derived = yellow; break
       case "GpuTemp":     derived = cyan; break
       case "VramTitle":   derived = green; break
+      case "VramIcon":   derived = green; break
       case "VramBar":     derived = green; break
       case "VramTemp":    derived = cyan; break
       case "TjOrange":    derived = orange; break
       case "ExtraTitle":  derived = purple || blue; break
+      case "ExtraIcon":   derived = purple || blue; break
       case "ExtraTemp":   derived = cyan; break
       case "Fan":         derived = green; break
       case "WifiTitle":   derived = cyan; break
+      case "WifiIcon":   derived = cyan; break
       case "WifiDown":    derived = purple || blue; break
       case "WifiUp":      derived = cyan; break
       case "WifiTemp":    derived = cyan; break
@@ -134,16 +149,21 @@ function derivePalette(colors, overrides) {
       case "WifiBarOff":  derived = mutedFg; break
       case "WifiGraphBg": derived = selection || bgLight; break
       case "DiskTitle":   derived = fg; break
+      case "DiskIcon":   derived = fg; break
       case "DiskBar":     derived = green; break
       case "DiskTemp":    derived = cyan; break
       case "DiskRead":    derived = blue; break
       case "DiskWrite":   derived = red; break
       case "AiTitle":     derived = yellow; break
+      case "AiIcon":   derived = yellow; break
       case "AiValue":     derived = yellow; break
       case "AiVram":      derived = green; break
       case "AiBar":       derived = green; break
       case "ProcTitle":   derived = purple || blue; break
+      case "ProcIcon":   derived = purple || blue; break
       case "ProcHeader":  derived = cyan; break
+      case "ProcText":    derived = fg; break
+      case "CaseIcon":    derived = blue; break
       case "Rule":        derived = mutedFg; break
       case "GraphBg":     derived = selection || bgLight; break
       case "GraphHot":    derived = red; break
@@ -162,22 +182,31 @@ function derivePalette(colors, overrides) {
 // tab's Theme dropdown). Per-role overrides still apply on top.
 var GREYSCALE = {
   CpuTitle: "#ffffff", CpuPct: "#d0d0d0", CpuPower: "#c8c8c8",
-  LoadGraph: "#c0c0c0", CpuTemp: "#c8c8c8",
+  CpuIcon: "#ffffff", CpuTemp: "#c8c8c8",
   RamTitle: "#ffffff", RamUsed: "#c0c0c0", RamTemp: "#c8c8c8",
+  RamIcon: "#ffffff",
   RamPsi: "#c8c8c8", SwapUsed: "#c0c0c0",
   GpuTitle: "#ffffff", GpuPct: "#d0d0d0", GpuPower: "#c8c8c8",
+  GpuIcon: "#ffffff",
   GpuTemp: "#c8c8c8",
   VramTitle: "#ffffff", VramBar: "#c0c0c0", VramTemp: "#c8c8c8",
+  VramIcon: "#ffffff",
   TjOrange: "#b0b0b0",
   ExtraTitle: "#ffffff", ExtraTemp: "#c8c8c8", Fan: "#d0d0d0",
+  ExtraIcon: "#ffffff",
   WifiTitle: "#ffffff", WifiDown: "#d0d0d0", WifiUp: "#c0c0c0",
+  WifiIcon: "#ffffff",
   WifiTemp: "#c8c8c8", WifiBarLit: "#ffffff", WifiBarOff: "#4a4a4a",
   WifiGraphBg: "#2e2e2e",
   DiskTitle: "#ffffff", DiskBar: "#c0c0c0", DiskTemp: "#c8c8c8",
+  DiskIcon: "#ffffff",
   DiskRead: "#d0d0d0", DiskWrite: "#a0a0a0",
   AiTitle: "#ffffff", AiValue: "#e0e0e0", AiVram: "#c0c0c0",
+  AiIcon: "#ffffff",
   AiBar: "#c0c0c0",
   ProcTitle: "#ffffff", ProcHeader: "#c8c8c8",
+  ProcText: "#d0d0d0", CaseIcon: "#ffffff",
+  ProcIcon: "#ffffff",
   Rule: "#555555", GraphBg: "#303030", GraphHot: "#808080",
   UsageWarn: "#a0a0a0"
 }

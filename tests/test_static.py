@@ -315,6 +315,30 @@ def test_show_case_diagram_checkbox_lives_in_case_tab():
     manifest = json.loads((ROOT / "manifest.json").read_text())
     schema = {s["key"]: s for s in manifest["barWidget"]["schema"]}
     assert "Case settings tab" in schema["showCaseDiagram"]["description"]
+def test_appearance_single_colour_and_icons():
+    # One-colour mode: a single swatch paints every element; per-element
+    # icons and the process list text have their own roles; CPU value and
+    # graph share one role (LoadGraph is gone).
+    panel = (ROOT / "Panel.qml").read_text()
+    tab = (ROOT / "appearance/AppearanceTab.qml").read_text()
+    theme = (ROOT / "appearance/AppearanceTheme.js").read_text()
+    assert "LoadGraph" not in theme and "palLoadGraph" not in panel
+    assert 'label: "CPU load value & graphs"' in theme
+    assert 'lineColor: root.palCpuPct' in panel
+    for icon in ("CpuIcon", "RamIcon", "GpuIcon", "VramIcon", "ExtraIcon",
+                 "WifiIcon", "DiskIcon", "AiIcon", "ProcIcon", "CaseIcon"):
+        assert 'id: "%s"' % icon in theme
+        assert re.search(r'root\.pal%s\b' % icon, panel) or             re.search(r'host\.pal%s\b' % icon, (ROOT / "ProcTable.qml").read_text()), icon
+    proc = (ROOT / "ProcTable.qml").read_text()
+    assert proc.count("host.palProcText") >= 9, "process rows not on ProcText"
+    assert 'palColor("ProcText"' in panel
+    # Single colour is authoritative in the panel and shown in the tab.
+    assert 'if (root.appearanceSingle !== "") return Qt.color(root.appearanceSingle)' in panel
+    assert "appearanceSingle" in tab and "setAppearanceSingle" in tab
+    assert "if (host.appearanceSingle !== \"\") return host.appearanceSingle" in tab
+    manifest = json.loads((ROOT / "manifest.json").read_text())
+    schema = {s["key"]: s for s in manifest["barWidget"]["schema"]}
+    assert schema["appearanceSingle"]["type"] == "string"
 
 def find_qmllint():
     for cand in (shutil.which("qmllint"), "/usr/lib/qt6/bin/qmllint"):

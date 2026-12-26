@@ -53,7 +53,7 @@ Rectangle {
       textFormat: Text.PlainText
       anchors.verticalCenter: parent.verticalCenter
       text: ""
-      color: host.palProcTitle
+      color: host.palProcIcon
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.subtitle
     }
@@ -342,7 +342,7 @@ Rectangle {
             width: parent.width
             height: Style.space(16)
             text: modelData.pid
-            color: host.uiForeground
+            color: host.palProcText
             font.family: host.bar.fontFamily
             font.pixelSize: Style.font.bodySmall
           }
@@ -382,7 +382,7 @@ Rectangle {
                 textFormat: Text.PlainText
                 height: Style.space(16)
                 text: modelData.name
-                color: host.uiForeground
+                color: host.palProcText
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
               }
@@ -507,7 +507,7 @@ Rectangle {
                 textFormat: Text.PlainText
                 height: Style.space(16)
                 text: modelData.command
-                color: host.uiForeground
+                color: host.palProcText
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
               }
@@ -614,7 +614,7 @@ Rectangle {
                 textFormat: Text.PlainText
                 height: Style.space(16)
                 text: modelData.user
-                color: host.uiForeground
+                color: host.palProcText
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
               }
@@ -712,7 +712,7 @@ Rectangle {
             width: parent.width
             height: Style.space(16)
             text: modelData.cpu_pct.toFixed(1) + "%"
-            color: host.uiForeground
+            color: host.palProcText
             font.family: host.bar.fontFamily
             font.pixelSize: Style.font.bodySmall
           }
@@ -741,7 +741,7 @@ Rectangle {
             height: Style.space(16)
             horizontalAlignment: Text.AlignRight
             text: modelData.mem_mib.toFixed(1)
-            color: host.uiForeground
+            color: host.palProcText
             font.family: host.bar.fontFamily
             font.pixelSize: Style.font.bodySmall
           }
@@ -772,7 +772,7 @@ Rectangle {
             horizontalAlignment: Text.AlignRight
             text: modelData.gpu_pct === null ? "—"
               : modelData.gpu_pct.toFixed(1) + "%"
-            color: host.uiForeground
+            color: host.palProcText
             font.family: host.bar.fontFamily
             font.pixelSize: Style.font.bodySmall
           }
@@ -802,7 +802,7 @@ Rectangle {
             height: Style.space(16)
             horizontalAlignment: Text.AlignRight
             text: modelData.vram_mib.toFixed(0)
-            color: host.uiForeground
+            color: host.palProcText
             font.family: host.bar.fontFamily
             font.pixelSize: Style.font.bodySmall
           }
@@ -835,7 +835,7 @@ Rectangle {
                   ? "—"
                   : "↓" + host.fmtRate(modelData.read_bps || 0)
                     + " ↑" + host.fmtRate(modelData.write_bps || 0)
-            color: host.uiForeground
+            color: host.palProcText
             font.family: host.bar.fontFamily
             font.pixelSize: Style.font.bodySmall
           }

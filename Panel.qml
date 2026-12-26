@@ -150,7 +150,7 @@ Panel {
     root.persistSettings({ appearanceOverrides: m })
   }
   function resetAppearanceOverrides() {
-    root.persistSettings({ appearanceOverrides: {} })
+    root.persistSettings({ appearanceOverrides: {}, appearanceSingle: "" })
   }
   // Installed theme folder names and their paths (built-in first, user themes
   // override by name); feeds the Appearance-tab dropdown and the FileView.
@@ -1898,6 +1898,8 @@ Panel {
   // palette ("grey" mode) > Omarchy-theme-derived ("omarchy" mode) > the
   // hardcoded fallback below. Overrides apply on top of every base palette.
   function palColor(role, fallback) {
+    // One-colour mode: a single swatch paints every element the same.
+    if (root.appearanceSingle !== "") return Qt.color(root.appearanceSingle)
     var o = root.appearanceOverrides[role]
     if (o) return Qt.color(o)
     if (root.appearanceMode === "grey") {
@@ -1926,11 +1928,13 @@ Panel {
   // Slightly lifted band behind the header and tab row, readable on both
   // dark and light theme backgrounds.
   readonly property color uiBand: Util.alpha(root.uiForeground, 0.07)
+  readonly property string appearanceSingle: String(setting("appearanceSingle", ""))
+  function setAppearanceSingle(hex) { root.persistSettings({ appearanceSingle: hex || "" }) }
+
   readonly property color palCpuTitle:   root.palColor("CpuTitle", "#7aa2f7")
   readonly property color palCpuPct:     root.palColor("CpuPct", "#9ece6a")
   readonly property color palCpuPower:   root.palColor("CpuPower", "#e0af68")
   // Line colour for CPU load graphs (main plus per-core).
-  readonly property color palLoadGraph:  root.palColor("LoadGraph", "#9ece6a")
   readonly property color palCpuTemp:    root.palColor("CpuTemp", "#7dcfff")
   readonly property color palRamTitle:   root.palColor("RamTitle", "#bb9af7")
   readonly property color palRamUsed:    root.palColor("RamUsed", "#9ece6a")
@@ -1969,6 +1973,17 @@ Panel {
   readonly property color palAiBar:      root.palColor("AiBar", "#9ece6a")
   readonly property color palProcTitle:  root.palColor("ProcTitle", "#bb9af7")
   readonly property color palProcHeader: root.palColor("ProcHeader", "#7dcfff")
+  readonly property color palProcText:   root.palColor("ProcText", "#a9b1d6")
+  readonly property color palCpuIcon:    root.palColor("CpuIcon", "#7aa2f7")
+  readonly property color palRamIcon:    root.palColor("RamIcon", "#bb9af7")
+  readonly property color palGpuIcon:    root.palColor("GpuIcon", "#9ece6a")
+  readonly property color palVramIcon:   root.palColor("VramIcon", "#9ece6a")
+  readonly property color palExtraIcon:  root.palColor("ExtraIcon", "#bb9af7")
+  readonly property color palWifiIcon:   root.palColor("WifiIcon", "#449dab")
+  readonly property color palDiskIcon:   root.palColor("DiskIcon", "#a9b1d6")
+  readonly property color palAiIcon:     root.palColor("AiIcon", "#e5c07b")
+  readonly property color palProcIcon:   root.palColor("ProcIcon", "#bb9af7")
+  readonly property color palCaseIcon:   root.palColor("CaseIcon", "#7aa2f7")
   readonly property color palRule:       root.palColor("Rule", "#2f3549")
   readonly property color palGraphBg:    root.palColor("GraphBg", "#24283b")
   // Hot endpoint of the graph redline gradient: the top third of every main
@@ -3064,13 +3079,19 @@ Panel {
   function migrateAppearanceOverrides() {
     var s = root.settings || {}
     var ov = s.appearanceOverrides
-    if (!ov || typeof ov !== "object" || !("Temp" in ov)) return
+    if (!ov || typeof ov !== "object") return
+    var hadTemp = "Temp" in ov
+    var hadLoad = "LoadGraph" in ov
+    if (!hadTemp && !hadLoad) return
     var out = {}
-    for (var k in ov) if (k !== "Temp") out[k] = String(ov[k])
-    var v = ov.Temp
-    var roles = ["CpuTemp", "RamTemp", "GpuTemp", "VramTemp", "ExtraTemp", "WifiTemp"]
-    if (v) for (var i = 0; i < roles.length; i++)
-      if (!(roles[i] in out)) out[roles[i]] = String(v)
+    for (var k in ov) if (k !== "Temp" && k !== "LoadGraph") out[k] = String(ov[k])
+    if (hadLoad && !("CpuPct" in out)) out.CpuPct = String(ov.LoadGraph)
+    if (hadTemp) {
+      var v = ov.Temp
+      var roles = ["CpuTemp", "RamTemp", "GpuTemp", "VramTemp", "ExtraTemp", "WifiTemp"]
+      if (v) for (var i = 0; i < roles.length; i++)
+        if (!(roles[i] in out)) out[roles[i]] = String(v)
+    }
     root.persistSettings({ appearanceOverrides: out })
   }
   // Generic Extra Sensors slot id for an old kind-coded key; anything else
@@ -3678,7 +3699,7 @@ Panel {
                   id: cpuIcon
                   textFormat: Text.PlainText
                   text: "󰘚"
-                  color: root.uiAccent
+                  color: root.palCpuIcon
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.subtitle
                 }
@@ -3766,7 +3787,7 @@ Panel {
                   renderStrategy: Canvas.Cooperative
                   property var pts: root.hist[root.boundKey("cpu-usage")] || []
                   property real maxValue: root.targetMax("cpu-usage")
-                  property color lineColor: root.palLoadGraph
+                  property color lineColor: root.palCpuPct
                   // Power overlay: amber line on its own held-max scale.
                   property var overlayPts: root.windowTargetVisible("cpu-power")
                     ? (root.hist[root.boundKey("cpu-power")] || []) : []
@@ -3820,7 +3841,7 @@ Panel {
                     renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core0"] || []
                     property real maxValue: 100
-                    property color lineColor: root.palLoadGraph
+                    property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gCore0, "cpu.core0")
                   }
@@ -3845,7 +3866,7 @@ Panel {
                     renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core1"] || []
                     property real maxValue: 100
-                    property color lineColor: root.palLoadGraph
+                    property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gCore1, "cpu.core1")
                   }
@@ -3870,7 +3891,7 @@ Panel {
                     renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core2"] || []
                     property real maxValue: 100
-                    property color lineColor: root.palLoadGraph
+                    property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gCore2, "cpu.core2")
                   }
@@ -3895,7 +3916,7 @@ Panel {
                     renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core3"] || []
                     property real maxValue: 100
-                    property color lineColor: root.palLoadGraph
+                    property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gCore3, "cpu.core3")
                   }
@@ -3920,7 +3941,7 @@ Panel {
                     renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core4"] || []
                     property real maxValue: 100
-                    property color lineColor: root.palLoadGraph
+                    property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gCore4, "cpu.core4")
                   }
@@ -3945,7 +3966,7 @@ Panel {
                     renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core5"] || []
                     property real maxValue: 100
-                    property color lineColor: root.palLoadGraph
+                    property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gCore5, "cpu.core5")
                   }
@@ -3970,7 +3991,7 @@ Panel {
                     renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core6"] || []
                     property real maxValue: 100
-                    property color lineColor: root.palLoadGraph
+                    property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gCore6, "cpu.core6")
                   }
@@ -3995,7 +4016,7 @@ Panel {
                     renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core7"] || []
                     property real maxValue: 100
-                    property color lineColor: root.palLoadGraph
+                    property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gCore7, "cpu.core7")
                   }
@@ -4020,7 +4041,7 @@ Panel {
                     renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core8"] || []
                     property real maxValue: 100
-                    property color lineColor: root.palLoadGraph
+                    property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gCore8, "cpu.core8")
                   }
@@ -4045,7 +4066,7 @@ Panel {
                     renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core9"] || []
                     property real maxValue: 100
-                    property color lineColor: root.palLoadGraph
+                    property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gCore9, "cpu.core9")
                   }
@@ -4070,7 +4091,7 @@ Panel {
                     renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core10"] || []
                     property real maxValue: 100
-                    property color lineColor: root.palLoadGraph
+                    property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gCore10, "cpu.core10")
                   }
@@ -4095,7 +4116,7 @@ Panel {
                     renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core11"] || []
                     property real maxValue: 100
-                    property color lineColor: root.palLoadGraph
+                    property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gCore11, "cpu.core11")
                   }
@@ -4120,7 +4141,7 @@ Panel {
                     renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core12"] || []
                     property real maxValue: 100
-                    property color lineColor: root.palLoadGraph
+                    property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gCore12, "cpu.core12")
                   }
@@ -4145,7 +4166,7 @@ Panel {
                     renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core13"] || []
                     property real maxValue: 100
-                    property color lineColor: root.palLoadGraph
+                    property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gCore13, "cpu.core13")
                   }
@@ -4170,7 +4191,7 @@ Panel {
                     renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core14"] || []
                     property real maxValue: 100
-                    property color lineColor: root.palLoadGraph
+                    property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gCore14, "cpu.core14")
                   }
@@ -4195,7 +4216,7 @@ Panel {
                     renderStrategy: Canvas.Cooperative
                     property var pts: root.hist["cpu.core15"] || []
                     property real maxValue: 100
-                    property color lineColor: root.palLoadGraph
+                    property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gCore15, "cpu.core15")
                   }
@@ -4225,7 +4246,7 @@ Panel {
                   id: ramIcon
                   textFormat: Text.PlainText
                   text: "󰍛"
-                  color: root.palRamTitle
+                  color: root.palRamIcon
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.subtitle
                 }
@@ -4447,7 +4468,7 @@ Panel {
                     textFormat: Text.PlainText
                     id: gpuIcon
                     text: "󰍹"
-                    color: root.palGpuTitle
+                    color: root.palGpuIcon
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
@@ -4585,7 +4606,7 @@ Panel {
                   textFormat: Text.PlainText
                   id: vramIcon
                   text: "󰍛"
-                  color: root.palVramTitle
+                  color: root.palVramIcon
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.body
                 }
@@ -4730,7 +4751,7 @@ Panel {
                   id: caseIcon
                   textFormat: Text.PlainText
                   text: ""
-                  color: root.uiAccent
+                  color: root.palCaseIcon
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.subtitle
                 }
@@ -4799,7 +4820,7 @@ Panel {
                 id: extraIcon
                 textFormat: Text.PlainText
                 text: "󰈐"
-                color: root.palExtraTitle
+                color: root.palExtraIcon
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.subtitle
               }
@@ -4917,7 +4938,7 @@ Panel {
                 id: disksIcon
                 textFormat: Text.PlainText
                 text: "󰋊"
-                color: root.palDiskTitle
+                color: root.palDiskIcon
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.subtitle
               }
@@ -5188,7 +5209,7 @@ Panel {
                 id: wifiIcon
                 textFormat: Text.PlainText
                 text: "󰖩"
-                color: root.palWifiTitle
+                color: root.palWifiIcon
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.subtitle
               }
@@ -5424,7 +5445,7 @@ Panel {
                   fontFamily: root.bar.fontFamily
                   fontSize: Style.bar.iconFont
                   paintedSize: Style.bar.iconSize
-                  color: root.palAiTitle
+                  color: root.palAiIcon
                 }
                 Text {
                   id: aiTitle

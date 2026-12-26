@@ -244,6 +244,13 @@
         "description": "All base palettes are selected from the Appearance tab's Theme dropdown: Plugin default = the built-in Tokyo Night palette; Omarchy theme = derive the palette from an Omarchy theme's colors.toml (the current OS theme or any installed theme pinned there); White / grey = monochrome base palette. Per-role overrides apply on top of every base palette."
       },
       {
+        "key": "appearanceSingle",
+        "type": "string",
+        "label": "One colour for everything",
+        "defaultValue": "",
+        "description": "Optional single colour painted on every element, overriding both the base palette and per-element picks. Empty restores the per-element colours. Set via the Appearance tab's one-colour swatch."
+      },
+      {
         "key": "appearanceOverrides",
         "type": "object",
         "label": "Colour overrides",

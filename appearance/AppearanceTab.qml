@@ -54,6 +54,7 @@ Column {
     return out
   }
   function effectiveHex(id) {
+    if (host.appearanceSingle !== "") return host.appearanceSingle
     return host.appearanceOverrides[id] || root.basePalette[id]
   }
   function countKeys(obj) {
@@ -152,6 +153,48 @@ Column {
                ? "Following the active OS theme's colors.toml."
                : "Pinned to \"" + AT.themeLabel(host.appearanceTheme) + "\" — the active OS theme is ignored.")
             : "Theme colours not loaded yet — they appear after the next sample."))
+  }
+
+  // One-colour mode: a single swatch paints every element the same colour;
+  // clear the swatch to return to the per-role colours below.
+  Row {
+    width: parent.width
+    spacing: Style.space(8)
+    RangeColorPicker {
+      id: singleSwatch
+      anchors.verticalCenter: parent.verticalCenter
+      value: host.appearanceSingle || ""
+      defaultValue: ""
+      foreground: host.uiForeground
+      muted: host.uiMuted
+      background: host.uiBackground
+      popupBorder: host.uiBorder
+      accent: host.uiAccent
+      onChanged: function(hex) { host.setAppearanceSingle(hex) }
+    }
+    Column {
+      anchors.verticalCenter: parent.verticalCenter
+      spacing: Style.space(1)
+      Text {
+        textFormat: Text.PlainText
+        text: "One colour for everything"
+        color: host.uiForeground
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        font.bold: true
+      }
+      Text {
+        width: parent.width - singleSwatch.width - Style.space(8)
+        wrapMode: Text.WordWrap
+        textFormat: Text.PlainText
+        text: host.appearanceSingle !== ""
+          ? "Every element is painted with this colour; the list below is ignored until the swatch is cleared."
+          : "Pick a colour to paint every element with it; clear the swatch to use the per-element colours."
+        color: host.uiMuted
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+      }
+    }
   }
 
   // ---- colours list --------------------------------------------------------

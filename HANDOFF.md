@@ -3800,3 +3800,11 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
   group; row widths compacted (min/max 54, unit 26, Auto label 30, name
   elides at cellW-226). Intro line documents the gradual + Auto ticks.
 - Deployed, restarted clean; tests 11/11 + 9/9.
+
+## Appearance merge/icons/one-colour (2026-12-26)
+- LoadGraph role removed (CPU value+graphs = CpuPct; migration LoadGraph->CpuPct).
+- Icon roles per section (CpuIcon..CaseIcon) wired to each section icon;
+  ProcText role for process table rows (scrollbar/filter stay chrome).
+- appearanceSingle: one-colour swatch in Appearance tab; authoritative in
+  palColor/effectiveHex; Reset colours clears it; manifest schema entry.
+- tests/test_static.py 12/12, sampler 9/9; deployed + restart clean.
