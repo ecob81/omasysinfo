@@ -1248,7 +1248,7 @@ KeyboardPanel {
               topPadding: Style.space(10)
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
-              text: "Choose a min and max per sensor — graphs and colours follow this range. Empty fields use the sensor's default range (shown as placeholders)."
+              text: "Choose a min and max per sensor — graphs and colours follow this range. Empty fields use the sensor's default range (shown as placeholders). The tick before each name keeps gradual hot-fade colouring on; the tick after the unit is Auto max, which chases the highest value seen."
               color: host.uiMuted
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
@@ -1488,6 +1488,8 @@ KeyboardPanel {
             Repeater {
               model: host.rangesGroups || []
               delegate: Column {
+                id: rangeGroup
+                readonly property real cellW: (width - Style.space(16)) / 2
                 width: parent.width
                 spacing: Style.space(1)
                 // Section header, compact: a tight rule above every section
@@ -1521,12 +1523,20 @@ KeyboardPanel {
                     font.bold: true
                   }
                 }
+                // Two-column grid, like the other settings tabs: each row
+                // keeps gradual tick, name, min/max, unit and the Auto-max
+                // tick, at half the card width.
+                GridLayout {
+                  width: parent.width
+                  columns: 2
+                  columnSpacing: Style.space(16)
+                  rowSpacing: Style.space(2)
                 Repeater {
                   model: modelData.sensors
                   delegate: Row {
                     id: rangeRow
                     property string sensorKey: modelData.key
-                    width: parent.width
+                    width: rangeGroup.cellW
                     spacing: Style.space(6)
                     // Typing destroys the fields' one-way text bindings, so a
                     // Reset (or any settings persist) must refresh them
@@ -1559,9 +1569,12 @@ KeyboardPanel {
                       }
                     }
                     Text {
-                      width: Style.space(104)
+                      // Row fixed parts: gradual tick, min/max, unit, the
+                      // Auto label + tick and the row spacings (see below).
+                      width: parent.width - Style.space(226)
                       anchors.verticalCenter: parent.verticalCenter
                       textFormat: Text.PlainText
+                      elide: Text.ElideRight
                       text: modelData.name || modelData.short
                       elide: Text.ElideRight
                       color: host.uiForeground
@@ -1575,7 +1588,7 @@ KeyboardPanel {
                       // Wide enough for five-digit values (fan RPM etc.) plus the
                       // control's 10px side paddings without clipping; tight
                       // vertical padding keeps the grouped list scroll-free.
-                      width: Style.space(64)
+                      width: Style.space(54)
                       verticalPadding: Style.space(1)
                       anchors.verticalCenter: parent.verticalCenter
                       text: { var r = host.rangeOf(modelData.key); return r ? String(r.min) : "" }
@@ -1615,7 +1628,7 @@ KeyboardPanel {
                       foreground: host.uiForeground
                       accent: host.uiAccent
                       id: rangeMaxF
-                      width: Style.space(64)
+                      width: Style.space(54)
                       verticalPadding: Style.space(1)
                       anchors.verticalCenter: parent.verticalCenter
                       text: { var r = host.rangeOf(modelData.key); return r ? String(r.max) : "" }
@@ -1649,7 +1662,8 @@ KeyboardPanel {
                     // width keeps the Auto ticks and swatches aligned.
                     Text {
                       anchors.verticalCenter: parent.verticalCenter
-                      width: Style.space(34)
+                      width: Style.space(26)
+                      horizontalAlignment: Text.AlignLeft
                       text: host.rangeUnitOf(modelData.key)
                       color: host.uiForeground
                       font.family: host.bar.fontFamily
@@ -1663,6 +1677,7 @@ KeyboardPanel {
                       Text {
                         anchors.verticalCenter: parent.verticalCenter
                         textFormat: Text.PlainText
+                        width: Style.space(30)
                         text: "Auto"
                         color: host.autoOn(rangeRow.sensorKey) ? host.uiAccent : host.uiMuted
                         font.family: host.bar.fontFamily
@@ -1687,6 +1702,7 @@ KeyboardPanel {
                     // (docs/IMPROVEMENTS.md C8) — this row keeps only
                     // the gradual tick, min/max, unit and Auto.
                   }
+                }
                 }
               }
             }

@@ -598,3 +598,12 @@ tab, below the layout intro and above the "tab is hidden" note (reworded to
 point above). Turning it off still drops the window back to SYSTEM if CASE was
 active. Manifest description and README updated; new static test checks the
 checkbox appears only in the Case tab section.
+
+**Ranges tab two-column restyle (2026-12-26):** the per-sensor range list now
+uses the other tabs' two-column layout: each group keeps its rule + muted
+bold header, and the rows sit in a GridLayout (2 columns, 16px column gap).
+Row content is unchanged (gradual tick, name, min/max fields, unit, Auto-max
+tick) but compacted to half width — fields 54px, unit 26px, fixed-width Auto
+label with the name eliding. The intro line now explains both ticks since the
+Auto tick's meaning is no longer spelled out per row ("Auto" text stays as the
+tick's label). Deployed and shell restarted clean; static+sampler tests pass.

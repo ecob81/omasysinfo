@@ -3794,3 +3794,9 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
   below the layout intro, above the hidden-note (now says tick above).
 - manifest showCaseDiagram description + README updated.
 - tests: new static test checks checkbox only in the Case tab section.
+
+## Ranges tab two-column restyle (2026-12-26)
+- SettingsPopup Tab 4: sensor rows moved into a 2-column GridLayout per
+  group; row widths compacted (min/max 54, unit 26, Auto label 30, name
+  elides at cellW-226). Intro line documents the gradual + Auto ticks.
+- Deployed, restarted clean; tests 11/11 + 9/9.
