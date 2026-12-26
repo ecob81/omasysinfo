@@ -53,7 +53,7 @@ Rectangle {
       textFormat: Text.PlainText
       anchors.verticalCenter: parent.verticalCenter
       text: ""
-      color: host.palExtraTitle
+      color: host.palProcTitle
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.subtitle
     }
@@ -62,7 +62,7 @@ Rectangle {
       textFormat: Text.PlainText
       anchors.verticalCenter: parent.verticalCenter
       text: "PROCESSES"
-      color: host.palExtraTitle
+      color: host.palProcTitle
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.subtitle
       font.bold: true
@@ -136,7 +136,7 @@ Rectangle {
       textFormat: Text.PlainText
       text: "PID" + (host.procSortKey === "pid"
             ? (host.procSortDesc ? " ▾" : " ▴") : "")
-      color: host.palTemp
+      color: host.palProcHeader
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
       font.bold: true
@@ -151,7 +151,7 @@ Rectangle {
       textFormat: Text.PlainText
       text: "Program" + (host.procSortKey === "name"
             ? (host.procSortDesc ? " ▾" : " ▴") : "")
-      color: host.palTemp
+      color: host.palProcHeader
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
       font.bold: true
@@ -166,7 +166,7 @@ Rectangle {
       textFormat: Text.PlainText
       text: "Command" + (host.procSortKey === "command"
             ? (host.procSortDesc ? " ▾" : " ▴") : "")
-      color: host.palTemp
+      color: host.palProcHeader
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
       font.bold: true
@@ -181,7 +181,7 @@ Rectangle {
       textFormat: Text.PlainText
       text: "User" + (host.procSortKey === "user"
             ? (host.procSortDesc ? " ▾" : " ▴") : "")
-      color: host.palTemp
+      color: host.palProcHeader
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
       font.bold: true
@@ -196,7 +196,7 @@ Rectangle {
       textFormat: Text.PlainText
       text: "CPU" + (host.procSortKey === "cpu_pct"
             ? (host.procSortDesc ? " ▾" : " ▴") : "")
-      color: host.palTemp
+      color: host.palProcHeader
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
       font.bold: true
@@ -212,7 +212,7 @@ Rectangle {
       textFormat: Text.PlainText
       text: "Mem" + (host.procSortKey === "mem_mib"
             ? (host.procSortDesc ? " ▾" : " ▴") : "")
-      color: host.palTemp
+      color: host.palProcHeader
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
       font.bold: true
@@ -228,7 +228,7 @@ Rectangle {
       textFormat: Text.PlainText
       text: "GPU" + (host.procSortKey === "gpu_pct"
             ? (host.procSortDesc ? " ▾" : " ▴") : "")
-      color: host.palTemp
+      color: host.palProcHeader
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
       font.bold: true
@@ -244,7 +244,7 @@ Rectangle {
       textFormat: Text.PlainText
       text: "VRAM" + (host.procSortKey === "vram_mib"
             ? (host.procSortDesc ? " ▾" : " ▴") : "")
-      color: host.palTemp
+      color: host.palProcHeader
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
       font.bold: true
@@ -260,7 +260,7 @@ Rectangle {
       textFormat: Text.PlainText
       text: "I/O" + (host.procSortKey === "io_bps"
             ? (host.procSortDesc ? " ▾" : " ▴") : "")
-      color: host.palTemp
+      color: host.palProcHeader
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
       font.bold: true

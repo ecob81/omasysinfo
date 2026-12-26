@@ -787,7 +787,7 @@ Panel {
   function extraSlotColor(slotId) {
     var bs = root.sensorByKey(root.boundKey(slotId))
     if (bs && bs.kind === "fan") return root.palFan
-    if (bs && bs.kind === "temp") return root.palTemp
+    if (bs && bs.kind === "temp") return root.palExtraTemp
     return root.uiForeground
   }
   // The AI section shows local llama-server details when one is running, and
@@ -873,7 +873,7 @@ Panel {
     if (root.windowTargetVisible("vram-temp")) {
       var t = root.targetText("vram-temp")
       if (t !== "" && t !== "—")
-        parts.push('<font color="' + fg + '">Temp: </font><font color="' + root.statColor("vram-temp", root.palTemp) + '">' + root.padVal(t) + '</font>')
+        parts.push('<font color="' + fg + '">Temp: </font><font color="' + root.statColor("vram-temp", root.palVramTemp) + '">' + root.padVal(t) + '</font>')
     }
     if (root.windowTargetVisible("vram-tj")) {
       var tj = root.targetText("vram-tj")
@@ -928,7 +928,7 @@ Panel {
   // section that is never renamed keeps its built-in title.
   readonly property var sectionNames: objectFrom(setting("windowSectionNames", ({})))
   // Built-in display titles; most are just the section name itself.
-  readonly property var defaultSectionTitles: ({ "Disks": "DISKS", "Extra Sensors": "EXTRA SENSORS", "RAM": "SYSTEM MEMORY", "WiFi": "WIFI" })
+  readonly property var defaultSectionTitles: ({ "Disks": "DISKS", "Extra Sensors": "EXTRA SENSORS", "Processes": "PROCESSES", "RAM": "SYSTEM MEMORY", "WiFi": "WIFI" })
   // Built-in default title with no override applied — AI tracks the agent
   // mode. setSectionName compares against this, not sectionTitle(): the
   // latter returns the stored override, so blurring an unchanged renamed
@@ -1539,12 +1539,13 @@ Panel {
 
   // Per-core % has no sensor of its own — it follows the main CPU (cpu-usage)
   // effective range (manual or default), fading each core's own value against
-  // it. Ticked off keeps the old levelColor thresholds.
+  // it. Its base is the CPU load value role (CpuPct); ticked off keeps the old
+  // levelColor thresholds.
   function coreStatColor(i, baseColor) {
     var key = root.boundKey("cpu-usage")
     var cp = root.metrics && root.metrics.cpu ? root.metrics.cpu.core_pct : null
     if (!cp || i >= cp.length || cp[i] === null) return root.hexColor(baseColor)
-    if (root.gradualOff(key)) return root.levelColor(cp[i] / 100)
+    if (root.gradualOff(key)) return root.levelColor(baseColor, cp[i] / 100)
     var rng = root.rangeOf(key) || root.defaultRangeOf(key)
     return root.fadeColor(baseColor, cp[i], rng)
   }
@@ -1553,8 +1554,8 @@ Panel {
   // ticked off reverts to the old levelColor thresholds.
   function diskStatColor(target) {
     var key = root.boundKey(target)
-    if (root.gradualOff(key)) return root.levelColor(root.targetFrac(target))
-    return root.statColor(target, root.palLoadGraph, true)
+    if (root.gradualOff(key)) return root.levelColor(root.palDiskBar, root.targetFrac(target))
+    return root.statColor(target, root.palDiskBar, true)
   }
 
   // The base colour each dashboard readout uses, so the bar can match the
@@ -1562,23 +1563,24 @@ Panel {
   function targetBaseColor(target) {
     switch (target) {
       case "cpu-usage": return root.palCpuPct
-      case "cpu-temp": return root.palTemp
+      case "cpu-temp": return root.palCpuTemp
       case "cpu-power": return root.palCpuPower
-      case "ram-used": return root.palLoadGraph
-      case "ram-temp": return root.palTemp
-      case "ram-psi": return root.palCpuPower
+      case "ram-used": return root.palRamUsed
+      case "ram-temp": return root.palRamTemp
+      case "ram-psi": return root.palRamPsi
       case "gpu-busy": return root.palGpuPct
-      case "gpu-temp": return root.palTemp
+      case "gpu-temp": return root.palGpuTemp
       case "gpu-power": return root.palGpuPower
       case "vram-used": return root.palVramBar
-      case "vram-temp": return root.palTemp
+      case "vram-temp": return root.palVramTemp
       case "vram-tj": return root.palTjOrange
-      case "wifi-temp": return root.palTemp
+      case "wifi-temp": return root.palWifiTemp
       case "wifi-down": return root.palWifiDown
       case "wifi-up": return root.palWifiUp
     }
     if (target.indexOf("extra-sensor-") === 0) return root.extraSlotColor(target)
-    if (/^disk:.*:used$/.test(target)) return root.palLoadGraph
+    if (/^disk:.*:used$/.test(target)) return root.palDiskBar
+    if (/^disk:.*:temp$/.test(target)) return root.palDiskTemp
     if (/^disk:.*:read$/.test(target)) return root.palDiskRead
     if (/^disk:.*:write$/.test(target)) return root.palDiskWrite
     return root.uiForeground
@@ -1602,7 +1604,7 @@ Panel {
       return root.statColor(t, root.targetBaseColor(t), s && s.frac !== null)
     }
     var base = root.uiForeground
-    if (s && s.kind === "temp") base = root.palTemp
+    if (s && s.kind === "temp") base = root.palExtraTemp
     else if (s && s.kind === "fan") base = root.palFan
     if (root.gradualOff(key)) return base
     var rng = root.rangeOf(key) || root.defaultRangeOf(key)
@@ -1656,11 +1658,12 @@ Panel {
     return Math.max(1, Math.ceil(root.fullSamples / root.graphPoints(key)))
   }
 
-  // Usage-zone colour shared by the RAM/VRAM/disk bars and their used-space
-  // text: green below 75%, orange 75-90%, red from 90%.
-  function levelColor(frac) {
+  // Usage-zone tint for a sensor's own base colour: below 75% keeps the
+  // sensor's role colour, 75-90% uses the shared usage warning, 90%+ the
+  // theme urgent colour. baseColor keeps each sensor independent.
+  function levelColor(baseColor, frac) {
     return frac >= 0.9 ? root.uiUrgent
-      : (frac >= 0.75 ? palDiskBar : palVramBar)
+      : (frac >= 0.75 ? root.palUsageWarn : baseColor)
   }
 
   // Swap usage fraction (0 when the machine has no swap).
@@ -1928,38 +1931,52 @@ Panel {
   readonly property color palCpuTitle:   root.palColor("CpuTitle", "#7aa2f7")
   readonly property color palCpuPct:     root.palColor("CpuPct", "#9ece6a")
   readonly property color palCpuPower:   root.palColor("CpuPower", "#e0af68")
+  // Line colour for CPU load graphs (main plus per-core).
+  readonly property color palLoadGraph:  root.palColor("LoadGraph", "#9ece6a")
+  readonly property color palCpuTemp:    root.palColor("CpuTemp", "#7dcfff")
   readonly property color palRamTitle:   root.palColor("RamTitle", "#bb9af7")
+  readonly property color palRamUsed:    root.palColor("RamUsed", "#9ece6a")
+  readonly property color palRamTemp:    root.palColor("RamTemp", "#7dcfff")
+  readonly property color palRamPsi:     root.palColor("RamPsi", "#e0af68")
+  readonly property color palSwapUsed:   root.palColor("SwapUsed", "#9ece6a")
   readonly property color palGpuTitle:   root.palColor("GpuTitle", "#9ece6a")
   readonly property color palGpuPct:     root.palColor("GpuPct", "#9ece6a")
   readonly property color palGpuPower:   root.palColor("GpuPower", "#e0af68")
+  readonly property color palGpuTemp:    root.palColor("GpuTemp", "#7dcfff")
   readonly property color palVramTitle:  root.palColor("VramTitle", "#9ece6a")
   readonly property color palVramBar:    root.palColor("VramBar", "#9ece6a")
+  readonly property color palVramTemp:   root.palColor("VramTemp", "#7dcfff")
   // Junction-temp overlay line on the VRAM graph.
   readonly property color palTjOrange:   root.palColor("TjOrange", "#ff9e64")
-  // Line colour for load graphs (CPU, per-core, RAM); GPU/VRAM use their green tokens.
-  readonly property color palLoadGraph:  root.palColor("LoadGraph", "#9ece6a")
-  // Hot endpoint of the graph redline gradient: the top third of every main
-  // series fades to this so a trace climbing toward max reads red.
-  readonly property color palGraphHot:   root.palColor("GraphHot", "#f7768e")
-  readonly property color palExtraTitle:    root.palColor("ExtraTitle", "#bb9af7")
-  readonly property color palTemp:     root.palColor("Temp", "#7dcfff")
-  readonly property color palFan:      root.palColor("Fan", "#9ece6a")
+  readonly property color palExtraTitle: root.palColor("ExtraTitle", "#bb9af7")
+  readonly property color palExtraTemp:  root.palColor("ExtraTemp", "#7dcfff")
+  readonly property color palFan:        root.palColor("Fan", "#9ece6a")
   readonly property color palDiskTitle:  root.palColor("DiskTitle", "#a9b1d6")
-  readonly property color palDiskBar:    root.palColor("DiskBar", "#e0af68")
+  readonly property color palDiskBar:    root.palColor("DiskBar", "#9ece6a")
+  readonly property color palDiskTemp:   root.palColor("DiskTemp", "#7dcfff")
   // Between muted and foreground.
   readonly property color secondaryText: root.blendColor(root.uiMuted, root.uiForeground, 0.5)
   readonly property color palDiskRead:   root.palColor("DiskRead", "#7aa2f7")
   readonly property color palDiskWrite:  root.palColor("DiskWrite", "#f7768e")
   readonly property color palWifiTitle:  root.palColor("WifiTitle", "#449dab")
-  readonly property color palWifiDown:   root.palColor("WifiDown", "#bb9af7")  // same purple as RAM text
+  readonly property color palWifiDown:   root.palColor("WifiDown", "#bb9af7")
   readonly property color palWifiUp:     root.palColor("WifiUp", "#449dab")
+  readonly property color palWifiTemp:   root.palColor("WifiTemp", "#7dcfff")
   readonly property color palWifiBarLit: root.palColor("WifiBarLit", "#449dab")
   readonly property color palWifiBarOff: root.palColor("WifiBarOff", "#414868")
+  readonly property color palWifiGraphBg: root.palColor("WifiGraphBg", "#1f2f33")
   readonly property color palAiTitle:    root.palColor("AiTitle", "#e5c07b")
   readonly property color palAiValue:    root.palColor("AiValue", "#e5c07b")
+  readonly property color palAiVram:     root.palColor("AiVram", "#9ece6a")
+  readonly property color palAiBar:      root.palColor("AiBar", "#9ece6a")
+  readonly property color palProcTitle:  root.palColor("ProcTitle", "#bb9af7")
+  readonly property color palProcHeader: root.palColor("ProcHeader", "#7dcfff")
   readonly property color palRule:       root.palColor("Rule", "#2f3549")
   readonly property color palGraphBg:    root.palColor("GraphBg", "#24283b")
-  readonly property color palWifiGraphBg: root.palColor("WifiGraphBg", "#1f2f33")
+  // Hot endpoint of the graph redline gradient: the top third of every main
+  // series fades to this so a trace climbing toward max reads red.
+  readonly property color palGraphHot:   root.palColor("GraphHot", "#f7768e")
+  readonly property color palUsageWarn:  root.palColor("UsageWarn", "#e0af68")
   property string errorText: ""
   // Samples and graph points run on independent timers: every completed
   // sample bumps sampleSeq, the graph timer pushes to hist only when a new
@@ -3041,6 +3058,23 @@ Panel {
     root.persistSettings({ windowBindings: nb, windowNames: nn,
                            disabledWindowTargets: nd2 })
   }
+  // One-time appearance-role migration: the old shared "Temp" override
+  // coloured every temperature readout (CPU/RAM/GPU/VRAM/WiFi/extra) and was
+  // also accidentally used by disk and process-list elements. Copy the old
+  // pick onto the temperature roles only and drop the legacy key; the other
+  // elements keep their own defaults.
+  function migrateAppearanceOverrides() {
+    var s = root.settings || {}
+    var ov = s.appearanceOverrides
+    if (!ov || typeof ov !== "object" || !("Temp" in ov)) return
+    var out = {}
+    for (var k in ov) if (k !== "Temp") out[k] = String(ov[k])
+    var v = ov.Temp
+    var roles = ["CpuTemp", "RamTemp", "GpuTemp", "VramTemp", "ExtraTemp", "WifiTemp"]
+    if (v) for (var i = 0; i < roles.length; i++)
+      if (!(roles[i] in out)) out[roles[i]] = String(v)
+    root.persistSettings({ appearanceOverrides: out })
+  }
   // Generic Extra Sensors slot id for an old kind-coded key; anything else
   // (including keys already generic) passes through unchanged.
   function genericSlotId(id) {
@@ -3062,11 +3096,15 @@ Panel {
   // The live shell.json entry arrives after Component.onCompleted (async),
   // so the migration also re-runs on every settings change — it is a no-op
   // unless aq-* slot keys are present.
-  onSettingsChanged: root.migrateSlotIds()
+  onSettingsChanged: {
+    root.migrateSlotIds()
+    root.migrateAppearanceOverrides()
+  }
 
   Component.onCompleted: {
     root.restoreSettingsFromBackup()
     root.migrateSlotIds()
+    root.migrateAppearanceOverrides()
     themeListProc.running = true
     root.samplerSync()
   }
@@ -3712,7 +3750,7 @@ Panel {
                     textFormat: Text.RichText
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.windowTargetVisible("cpu-temp")
-                    text: '<font color="' + root.uiForeground + '">Temp: </font><font color="' + root.statColor("cpu-temp", root.palTemp) + '">' + root.padVal(root.targetText("cpu-temp")) + '</font>'
+                    text: '<font color="' + root.uiForeground + '">Temp: </font><font color="' + root.statColor("cpu-temp", root.palCpuTemp) + '">' + root.padVal(root.targetText("cpu-temp")) + '</font>'
                     color: root.uiForeground
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
@@ -3748,7 +3786,7 @@ Panel {
                   renderStrategy: Canvas.Cooperative
                   property var pts: root.hist[root.boundKey("cpu-temp")] || []
                   property real maxValue: 100
-                  property color lineColor: root.palTemp
+                  property color lineColor: root.palCpuTemp
                   onPtsChanged: requestPaint()
                   onPaint: root.paintGraph(gCpuTemp, root.boundKey("cpu-temp"))
                 }
@@ -3773,7 +3811,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(0)
-                    color: root.coreStatColor(0, root.palLoadGraph)
+                    color: root.coreStatColor(0, root.palCpuPct)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -3798,7 +3836,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(1)
-                    color: root.coreStatColor(1, root.palLoadGraph)
+                    color: root.coreStatColor(1, root.palCpuPct)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -3823,7 +3861,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(2)
-                    color: root.coreStatColor(2, root.palLoadGraph)
+                    color: root.coreStatColor(2, root.palCpuPct)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -3848,7 +3886,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(3)
-                    color: root.coreStatColor(3, root.palLoadGraph)
+                    color: root.coreStatColor(3, root.palCpuPct)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -3873,7 +3911,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(4)
-                    color: root.coreStatColor(4, root.palLoadGraph)
+                    color: root.coreStatColor(4, root.palCpuPct)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -3898,7 +3936,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(5)
-                    color: root.coreStatColor(5, root.palLoadGraph)
+                    color: root.coreStatColor(5, root.palCpuPct)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -3923,7 +3961,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(6)
-                    color: root.coreStatColor(6, root.palLoadGraph)
+                    color: root.coreStatColor(6, root.palCpuPct)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -3948,7 +3986,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(7)
-                    color: root.coreStatColor(7, root.palLoadGraph)
+                    color: root.coreStatColor(7, root.palCpuPct)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -3973,7 +4011,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(8)
-                    color: root.coreStatColor(8, root.palLoadGraph)
+                    color: root.coreStatColor(8, root.palCpuPct)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -3998,7 +4036,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(9)
-                    color: root.coreStatColor(9, root.palLoadGraph)
+                    color: root.coreStatColor(9, root.palCpuPct)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -4023,7 +4061,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(10)
-                    color: root.coreStatColor(10, root.palLoadGraph)
+                    color: root.coreStatColor(10, root.palCpuPct)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -4048,7 +4086,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(11)
-                    color: root.coreStatColor(11, root.palLoadGraph)
+                    color: root.coreStatColor(11, root.palCpuPct)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -4073,7 +4111,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(12)
-                    color: root.coreStatColor(12, root.palLoadGraph)
+                    color: root.coreStatColor(12, root.palCpuPct)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -4098,7 +4136,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(13)
-                    color: root.coreStatColor(13, root.palLoadGraph)
+                    color: root.coreStatColor(13, root.palCpuPct)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -4123,7 +4161,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(14)
-                    color: root.coreStatColor(14, root.palLoadGraph)
+                    color: root.coreStatColor(14, root.palCpuPct)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -4148,7 +4186,7 @@ Panel {
                     horizontalAlignment: Text.AlignLeft
                     textFormat: Text.PlainText
                     text: root.coreText(15)
-                    color: root.coreStatColor(15, root.palLoadGraph)
+                    color: root.coreStatColor(15, root.palCpuPct)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -4219,7 +4257,7 @@ Panel {
                   Text {
                     textFormat: Text.PlainText
                     text: "RAM"
-                    color: root.levelColor(root.targetFrac("ram-used"))
+                    color: root.levelColor(root.palRamUsed, root.targetFrac("ram-used"))
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
@@ -4255,7 +4293,7 @@ Panel {
                     // rebound target no longer pairs its percent with the raw
                     // DIMM GiB figures.
                     text: (root.metrics && root.metrics.ram)
-                      ? '<font color="' + root.uiForeground + '">' + root.targetLabel("ram-used") + '</font><font color="' + root.statColor("ram-used", root.palLoadGraph, true) + '">' + root.usedReadout("ram-used") + '</font>'
+                      ? '<font color="' + root.uiForeground + '">' + root.targetLabel("ram-used") + '</font><font color="' + root.statColor("ram-used", root.palRamUsed, true) + '">' + root.usedReadout("ram-used") + '</font>'
                       : "—"
                     color: root.uiForeground
                     font.family: root.bar.fontFamily
@@ -4270,7 +4308,7 @@ Panel {
                     renderStrategy: Canvas.Cooperative
                     property var pts: root.hist[root.boundKey("ram-used")] || []
                     property real maxValue: root.targetMax("ram-used")
-                    property color lineColor: root.palLoadGraph
+                    property color lineColor: root.palRamUsed
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gRamUsed, root.boundKey("ram-used"))
                   }
@@ -4284,7 +4322,7 @@ Panel {
                     width: parent.width
                     textFormat: Text.RichText
                     text: (root.metrics && root.metrics.ram)
-                      ? '<font color="' + root.uiForeground + '">Temp: </font><font color="' + root.statColor("ram-temp", root.palTemp) + '">' + root.padVal(root.targetText("ram-temp")) + '</font>'
+                      ? '<font color="' + root.uiForeground + '">Temp: </font><font color="' + root.statColor("ram-temp", root.palRamTemp) + '">' + root.padVal(root.targetText("ram-temp")) + '</font>'
                       : ""
                     color: root.uiForeground
                     font.family: root.bar.fontFamily
@@ -4298,7 +4336,7 @@ Panel {
                     renderStrategy: Canvas.Cooperative
                     property var pts: root.hist[root.boundKey("ram-temp")] || []
                     property real maxValue: 100
-                    property color lineColor: root.palTemp
+                    property color lineColor: root.palRamTemp
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gRamTemp, root.boundKey("ram-temp"))
                   }
@@ -4311,7 +4349,7 @@ Panel {
                     width: parent.width
                     textFormat: Text.RichText
                     text: (root.metrics && root.metrics.ram)
-                      ? '<font color="' + root.uiForeground + '">PSI: </font><font color="' + root.statColor("ram-psi", root.palCpuPower) + '">' + root.padVal(root.targetText("ram-psi")) + '</font>'
+                      ? '<font color="' + root.uiForeground + '">PSI: </font><font color="' + root.statColor("ram-psi", root.palRamPsi) + '">' + root.padVal(root.targetText("ram-psi")) + '</font>'
                       : ""
                     color: root.uiForeground
                     font.family: root.bar.fontFamily
@@ -4324,7 +4362,7 @@ Panel {
                     renderStrategy: Canvas.Cooperative
                     property var pts: root.hist[root.boundKey("ram-psi")] || []
                     property real maxValue: 0
-                    property color lineColor: root.palCpuPower
+                    property color lineColor: root.palRamPsi
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gRamPsi, root.boundKey("ram-psi"))
                   }
@@ -4339,7 +4377,7 @@ Panel {
                 Text {
                   textFormat: Text.PlainText
                   text: "SWAP"
-                  color: root.levelColor(root.swapFrac())
+                  color: root.levelColor(root.palSwapUsed, root.swapFrac())
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.body
                 }
@@ -4352,7 +4390,7 @@ Panel {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 52
                     text: (root.metrics && root.metrics.ram) ? fmt(root.metrics.ram.swap_used_gib, "GiB", 1) : "—"
-                    color: root.levelColor(root.swapFrac())
+                    color: root.levelColor(root.palSwapUsed, root.swapFrac())
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
@@ -4362,8 +4400,8 @@ Panel {
                     height: Style.space(6)
                     radius: Style.space(3)
                     value: root.swapFrac()
-                    startColor: root.palVramBar
-                    midColor: root.palDiskBar
+                    startColor: root.palSwapUsed
+                    midColor: root.palUsageWarn
                     endColor: root.uiUrgent
                     trackColor: Style.hoverFillFor(root.uiForeground, root.uiAccent)
                   }
@@ -4483,7 +4521,7 @@ Panel {
                       textFormat: Text.RichText
                       anchors.verticalCenter: parent.verticalCenter
                       visible: root.windowTargetVisible("gpu-temp")
-                      text: '<font color="' + root.uiForeground + '">Temp: </font><font color="' + root.statColor("gpu-temp", root.palTemp) + '">' + root.padVal(root.targetText("gpu-temp")) + '</font>'
+                      text: '<font color="' + root.uiForeground + '">Temp: </font><font color="' + root.statColor("gpu-temp", root.palGpuTemp) + '">' + root.padVal(root.targetText("gpu-temp")) + '</font>'
                       color: root.uiForeground
                       font.family: root.bar.fontFamily
                       font.pixelSize: Style.font.body
@@ -4520,7 +4558,7 @@ Panel {
                     renderStrategy: Canvas.Cooperative
                     property var pts: root.hist[root.boundKey("gpu-temp")] || []
                     property real maxValue: 100
-                    property color lineColor: root.palTemp
+                    property color lineColor: root.palGpuTemp
                     onPtsChanged: requestPaint()
                     onPaint: root.paintGraph(gGpuTemp, root.boundKey("gpu-temp"))
                   }
@@ -4650,7 +4688,7 @@ Panel {
                     property var pts: root.windowTargetVisible("vram-temp")
                       ? (root.hist[root.boundKey("vram-temp")] || []) : []
                     property real maxValue: 100
-                    property color lineColor: root.palTemp
+                    property color lineColor: root.palVramTemp
                     property var overlay2Pts: root.windowTargetVisible("vram-tj")
                       ? (root.hist[root.boundKey("vram-tj")] || []) : []
                     property color overlay2Color: root.palTjOrange
@@ -5007,7 +5045,7 @@ Panel {
                             // this readout, so the Ranges row, colour picker
                             // and range fade work like any other target.
                             color: root.statColor("disk:" + modelData.mount + ":temp",
-                                                  root.uiForeground)
+                                                  root.palDiskTemp)
                             font.family: root.bar.fontFamily
                             font.pixelSize: Style.font.body
                           }
@@ -5032,8 +5070,8 @@ Panel {
                             height: Style.space(6)
                             radius: Style.space(3)
                             value: root.targetFrac(usedTarget)
-                            startColor: root.palVramBar
-                            midColor: root.palDiskBar
+                            startColor: root.palDiskBar
+                            midColor: root.palUsageWarn
                             endColor: root.uiUrgent
                             trackColor: Style.hoverFillFor(root.uiForeground, root.uiAccent)
                           }
@@ -5192,7 +5230,7 @@ Panel {
                     segs.push(root.escXml(root.infoName("wifi-essid", root.metrics.wifi.essid || "—")))
                   var t = root.targetText("wifi-temp")
                   if (root.windowTargetVisible("wifi-temp") && t !== "" && t !== "—")
-                    segs.push('<font color="' + root.statColor("wifi-temp", root.palTemp)
+                    segs.push('<font color="' + root.statColor("wifi-temp", root.palWifiTemp)
                               + '">' + root.escXml(t) + '</font>')
                   if (root.windowTargetVisible("wifi-ip") && root.metrics.wifi.ip)
                     segs.push(root.escXml(root.infoName("wifi-ip", root.metrics.wifi.ip)))
@@ -5257,6 +5295,7 @@ Panel {
                 renderStrategy: Canvas.Cooperative
                 property string activeKey: root.windowTargetVisible("wifi-down")
                   ? root.boundKey("wifi-down") : root.boundKey("wifi-up")
+                property color bgFill: root.palWifiGraphBg
                 property var pts: root.hist[root.activeKey] || []
                 property var negPts: (root.windowTargetVisible("wifi-down") && root.windowTargetVisible("wifi-up"))
                   ? (root.hist[root.boundKey("wifi-up")] || []) : []
@@ -5481,7 +5520,7 @@ Panel {
                             width: parent.width * Math.min(modelData.percent, 1)
                             height: parent.height
                             radius: parent.radius
-                            color: root.levelColor(modelData.percent)
+                            color: root.levelColor(root.palAiBar, modelData.percent)
                           }
                         }
                         Text {
@@ -5569,7 +5608,7 @@ Panel {
                     width: parent.width - aiVramLabel.implicitWidth - Style.space(8)
                     anchors.verticalCenter: parent.verticalCenter
                     text: fmt(root.aiInfo ? root.aiInfo.vram_mib / 1024 : null, "GiB", 1)
-                    color: root.palVramBar
+                    color: root.palAiVram
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }

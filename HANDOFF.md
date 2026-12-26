@@ -3754,3 +3754,22 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
   Latte light theme (readable dark text + light graph fills). Settings restored
   to appearanceMode=plugin, appearanceTheme="", appearanceOverrides={}; tests
   8/8 + 9/9; log clean.
+
+## Independent colours per sensor type (2026-12-26)
+- User: elements from different sensor types were linked (e.g. disk used
+  space followed CPU load graph); make them independently changeable.
+- AppearanceTheme.js: 43 roles, each sensor element/AI/process group has its
+  own role; derivePalette + GREYSCALE updated. Graphics/readouts wired in
+  Panel.qml/ProcTable.qml; levelColor(baseColor, frac) keeps each bar's base
+  (shared UsageWarn at 75%+, uiUrgent at 90%+); WifiGraphBg is now painted;
+  per-core values use CpuPct; default section title PROCESSES uppercase.
+  Old Temp override migration copies to CpuTemp/RamTemp/GpuTemp/VramTemp/
+  ExtraTemp/WifiTemp then drops Temp.
+- AppearanceTab: Processes group added to the group order.
+- tests/test_static.py: role-independence test covers every role palColor
+  property, theme/grey coverage, targetBaseColor mapping, disk/CPU split,
+  per-sensor temps, AI/process/WiFi roles, Temp migration.
+- Verified live: all roles given distinct test colours, each affected only
+  its own elements; Reset colours cleared overrides; saved Temp override
+  migration observed; settings restored plugin/""/{}; static 9/9 + sampler
+  9/9; log clean.

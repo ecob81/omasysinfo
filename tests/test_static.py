@@ -198,6 +198,83 @@ def test_disk_temp_has_own_sensor_key():
         "diskTempVisible ignores the temp target's Window-tab toggle"
 
 
+def test_appearance_roles_independent_per_sensor():
+    # Each dashboard element gets its own role; no role may be shared across
+    # different sensor types (e.g. disk used space must not follow CPU load).
+    theme = (ROOT / "appearance/AppearanceTheme.js").read_text()
+    roles_block = re.search(r"var ROLES = \[(.*?)\n\]", theme, re.S).group(1)
+    role_ids = re.findall(r'\{\s*id:\s*"([A-Za-z0-9]+)"', roles_block)
+    assert role_ids, "ROLES not found"
+    assert len(role_ids) == len(set(role_ids)), "duplicate role ids"
+
+    panel = (ROOT / "Panel.qml").read_text()
+    props = re.findall(r'readonly property color (pal\w+):\s*root\.palColor\("(\w+)"', panel)
+    assert set(r for _, r in props) == set(role_ids), "role/pal property mismatch"
+    assert len(props) == len(role_ids), "one pal property per role"
+
+    all_qml = panel + (ROOT / "ProcTable.qml").read_text()
+    for prop, rid in props:
+        assert re.search(r'case "' + rid + r'":', theme), rid + " missing theme derivation"
+        assert re.search(r'\b' + rid + r':\s*"#', theme), rid + " missing grey value"
+        assert len(re.findall(r'\b' + prop + r'\b', all_qml)) >= 2, prop + " declared but unused"
+
+    # targetBaseColor maps every sensor target to its own role.
+    base = re.search(r"function targetBaseColor\(target\) \{.*?\n  \}", panel, re.S).group(0)
+    for target, prop in (
+        ("cpu-usage", "palCpuPct"), ("cpu-temp", "palCpuTemp"),
+        ("cpu-power", "palCpuPower"), ("ram-used", "palRamUsed"),
+        ("ram-temp", "palRamTemp"), ("ram-psi", "palRamPsi"),
+        ("gpu-busy", "palGpuPct"), ("gpu-temp", "palGpuTemp"),
+        ("gpu-power", "palGpuPower"), ("vram-used", "palVramBar"),
+        ("vram-temp", "palVramTemp"), ("vram-tj", "palTjOrange"),
+        ("wifi-temp", "palWifiTemp"), ("wifi-down", "palWifiDown"),
+        ("wifi-up", "palWifiUp"),
+    ):
+        assert re.search(r'case "' + re.escape(target) + r'":\s*return root\.' + prop, base), \
+            "targetBaseColor %s is not %s" % (target, prop)
+    assert "if (/^disk:.*:used$/.test(target)) return root.palDiskBar" in base
+    assert "if (/^disk:.*:temp$/.test(target)) return root.palDiskTemp" in base
+    assert "if (/^disk:.*:read$/.test(target)) return root.palDiskRead" in base
+    assert "if (/^disk:.*:write$/.test(target)) return root.palDiskWrite" in base
+
+    # Disk used readout/bar follows DiskBar, never the CPU load graph role.
+    disk_fn = re.search(r"function diskStatColor\(target\) \{.*?\n  \}", panel, re.S).group(0)
+    assert "palDiskBar" in disk_fn and "palLoadGraph" not in disk_fn
+    assert "startColor: root.palDiskBar" in panel
+    assert "root.coreStatColor(0, root.palCpuPct)" in panel
+
+    # Temperature readouts use their own per-sensor role.
+    for target, prop in (
+        ("cpu-temp", "palCpuTemp"), ("ram-temp", "palRamTemp"),
+        ("gpu-temp", "palGpuTemp"), ("vram-temp", "palVramTemp"),
+        ("wifi-temp", "palWifiTemp"),
+    ):
+        assert 'root.statColor("%s", root.%s)' % (target, prop) in panel, target
+    assert "palTemp" not in re.findall(r'readonly property color (pal\w+)', panel)
+    assert "root.palExtraTemp" in panel and "root.palDiskTemp" in panel
+
+    # Usage-zone colour keeps each bar's own base; shared warning/urgent only
+    # apply at the threshold.
+    assert "function levelColor(baseColor, frac)" in panel
+    for call in ("root.levelColor(root.palRamUsed,",
+                 "root.levelColor(root.palSwapUsed,",
+                 "root.levelColor(root.palDiskBar,",
+                 "root.levelColor(root.palAiBar,"):
+        assert call in panel, call
+    assert "root.levelColor(modelData.percent)" not in panel
+
+    # AI and process-table elements use their own roles, WiFi graph its own bg.
+    assert "color: root.palAiVram" in panel
+    assert "property color bgFill: root.palWifiGraphBg" in panel
+    proc = (ROOT / "ProcTable.qml").read_text()
+    assert "host.palProcTitle" in proc and "host.palProcHeader" in proc
+    assert "host.palExtraTitle" not in proc and "host.palTemp" not in proc
+
+    # Old shared Temp override migrates onto every temperature role.
+    migr = re.search(r"function migrateAppearanceOverrides\(\) \{.*?\n  \}", panel, re.S).group(0)
+    for rid in ("CpuTemp", "RamTemp", "GpuTemp", "VramTemp", "ExtraTemp", "WifiTemp"):
+        assert rid in migr, rid + " missing from Temp override migration"
+
 def find_qmllint():
     for cand in (shutil.which("qmllint"), "/usr/lib/qt6/bin/qmllint"):
         if cand and Path(cand).exists():

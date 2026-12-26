@@ -176,8 +176,8 @@ Item {
   readonly property color accent: "#f7768e"     // red accent: pumps + CPU loop
   readonly property color loopGpu: "#7dcfff"    // cyan: GPU coolant loop
   // Fade bases for the Ranges-tab colouring: the cool end of the diagram's
-  // heat gradients (same value as palTemp in Panel.qml) for temperature-
-  // driven elements, and the panel's fan green (palFan) for fan/pump RPM
+  // heat gradients (same value as the CPU/RAM temperature roles in Panel.qml)
+  // for temperature-driven elements, and the panel's fan green (palFan) for fan/pump RPM
   // readouts, so a range-driven diagram matches the window's readout colours.
   readonly property color coolBlue: "#7dcfff"
   readonly property color fanGreen: "#9ece6a"

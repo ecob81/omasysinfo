@@ -553,3 +553,24 @@ band is `Util.alpha(uiForeground, 0.07)` so light themes stay readable.
 Verified live: Ristretto (warm dark), plugin default (blue), grey
 (monochrome), Matte Black (live dropdown change), Catppuccin Latte (light);
 settings restored to plugin / "" / {} and log clean.
+
+**Independent colours per sensor (2026-12-26):** split every `AT.ROLES`
+entry that was shared across sensor types so each sensor's elements can be
+recoloured independently (43 roles now). CPU load graphs keep `LoadGraph`
+while RAM/swap/VRAM/disk usage get `RamUsed`/`SwapUsed`/`VramBar`/`DiskBar`;
+each temperature family has its own role (`CpuTemp`, `RamTemp`, `GpuTemp`,
+`VramTemp`, `ExtraTemp`, `WifiTemp`, `DiskTemp`, with VRAM junction staying
+`TjOrange`); RAM pressure gets `RamPsi`; AI gains `AiVram`/`AiBar`; process
+title/list headers get `ProcTitle`/`ProcHeader`; `UsageWarn` is the shared
+75-90% warning stop and `GraphHot` the shared graph redline. `levelColor` now
+takes each bar's own base colour, `WifiGraphBg` is wired to the WiFi canvas
+background, per-core values follow `CpuPct`, and `Processes` has an uppercase
+default section title. Old saved `Temp` overrides migrate onto the six
+temperature roles (`migrateAppearanceOverrides`); other role ids keep their
+saved overrides. `AppearanceTab` adds a PROCESSES group. Verified live with
+distinct overrides on every group (CPU value vs graph, RAM/swap/VRAM/disk
+usage, all temps, fan/temp extras, disk read/write/temp, WiFi graph/background,
+process title/headers, AI VRAM): each changed only its own elements; Reset
+colours cleared them; migration of a saved `Temp` override was observed;
+settings restored to plugin/""/{}; static 9/9 (new role-independence/coverage
+test) + sampler 9/9; log clean.

@@ -62,7 +62,7 @@ Column {
   readonly property var colourGroups: root.buildColourGroups()
   function buildColourGroups() {
     var order = ["CPU", "RAM", "GPU", "VRAM", "Extra Sensors", "WiFi",
-                 "Disks", "AI", "Shared"]
+                 "Disks", "AI", "Processes", "Shared"]
     var out = []
     for (var oi = 0; oi < order.length; oi++) {
       var name = order[oi]
