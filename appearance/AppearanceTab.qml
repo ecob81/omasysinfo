@@ -86,7 +86,7 @@ Column {
     wrapMode: Text.WordWrap
     textFormat: Text.PlainText
     text: "Choose how the dashboard and bar are coloured — pick a base palette, then override individual colours if needed."
-    color: Commons.Color.muted
+    color: host.uiMuted
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.bodySmall
   }
@@ -95,7 +95,7 @@ Column {
   Text {
     textFormat: Text.PlainText
     text: "BASE PALETTE"
-    color: Commons.Color.accent
+    color: host.uiAccent
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.subtitle
     font.bold: true
@@ -126,15 +126,15 @@ Column {
             width: Style.space(14)
             height: Style.space(14)
             radius: Style.space(3)
-            color: host.appearanceMode === modelData.id ? Commons.Color.accent : "transparent"
+            color: host.appearanceMode === modelData.id ? host.uiAccent : "transparent"
             border.width: 1.5
-            border.color: host.appearanceMode === modelData.id ? Commons.Color.accent : Commons.Color.muted
+            border.color: host.appearanceMode === modelData.id ? host.uiAccent : host.uiMuted
           }
           Text {
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
             text: modelData.label
-            color: Commons.Color.foreground
+            color: host.uiForeground
             font.family: host.bar.fontFamily
             font.pixelSize: Style.font.body
           }
@@ -164,13 +164,18 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
             text: "Theme"
-            color: Commons.Color.muted
+            color: host.uiMuted
             font.family: host.bar.fontFamily
             font.pixelSize: Style.font.bodySmall
           }
           FlatDropdown {
             anchors.verticalCenter: parent.verticalCenter
             width: Style.space(240)
+            foreground: host.uiForeground
+            muted: host.uiMuted
+            background: host.uiBackground
+            popupBorder: host.uiBorder
+            accent: host.uiAccent
             value: host.appearanceTheme === "" ? root.followValue : host.appearanceTheme
             options: {
               var out = [{ value: root.followValue, label: "Follow current OS theme" }]
@@ -190,7 +195,7 @@ Column {
           visible: host.appearanceMode === "omarchy"
           textFormat: Text.PlainText
           wrapMode: Text.WordWrap
-          color: host.omarchyThemeColors ? Commons.Color.muted : Commons.Color.accent
+          color: host.omarchyThemeColors ? host.uiMuted : host.uiAccent
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
           text: host.omarchyThemeColors
@@ -208,7 +213,7 @@ Column {
     visible: host.appearanceMode !== "omarchy"
     wrapMode: Text.WordWrap
     textFormat: Text.PlainText
-    color: Commons.Color.muted
+    color: host.uiMuted
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.bodySmall
     text: host.appearanceMode === "grey"
@@ -226,7 +231,7 @@ Column {
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
       text: "COLOURS"
-      color: Commons.Color.accent
+      color: host.uiAccent
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.subtitle
       font.bold: true
@@ -237,7 +242,7 @@ Column {
       visible: root.countKeys(host.appearanceOverrides) > 0
       textFormat: Text.PlainText
       text: "Reset colours"
-      color: Commons.Color.accent
+      color: host.uiAccent
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.bodySmall
 
@@ -253,7 +258,7 @@ Column {
     width: parent.width
     wrapMode: Text.WordWrap
     textFormat: Text.PlainText
-    color: Commons.Color.muted
+    color: host.uiMuted
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.bodySmall
     text: host.appearanceMode === "grey"
@@ -279,7 +284,7 @@ Column {
           width: parent.width - Style.space(10)
           height: Style.space(2)
           anchors.horizontalCenter: parent.horizontalCenter
-          color: Commons.Color.muted
+          color: host.uiMuted
           opacity: 0.4
         }
       }
@@ -291,7 +296,7 @@ Column {
           anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
           text: modelData.title
-          color: Commons.Color.muted
+          color: host.uiMuted
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
           font.bold: true
@@ -320,7 +325,7 @@ Column {
               textFormat: Text.PlainText
               elide: Text.ElideRight
               text: modelData.label
-              color: Commons.Color.foreground
+              color: host.uiForeground
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
             }
@@ -329,6 +334,11 @@ Column {
               anchors.verticalCenter: parent.verticalCenter
               value: host.appearanceOverrides[modelData.id] || ""
               defaultValue: root.basePalette[modelData.id] || ""
+              foreground: host.uiForeground
+              muted: host.uiMuted
+              background: host.uiBackground
+              popupBorder: host.uiBorder
+              accent: host.uiAccent
               onChanged: function(hex) { host.setAppearanceColor(modelData.id, hex) }
             }
             Text {
@@ -337,7 +347,7 @@ Column {
               width: Style.space(52)
               textFormat: Text.PlainText
               text: root.effectiveHex(modelData.id)
-              color: Commons.Color.muted
+              color: host.uiMuted
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
             }

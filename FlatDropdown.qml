@@ -15,6 +15,7 @@ Item {
   property string placeholderText: ""
 
   property color foreground: Commons.Color.popups.text
+  property color muted: root.muted
   property color background: Commons.Color.popups.background
   property color popupBorder: Commons.Color.popups.border
   property color accent: Commons.Color.accent
@@ -84,7 +85,7 @@ Item {
       anchors.rightMargin: Style.spacing.md
       text: root.currentLabel()
       color: root.value !== "" ? (trigger._hot ? root.accent : root.foreground)
-                               : Commons.Color.muted
+                               : root.muted
       font.family: root.fontFamily
       font.pixelSize: Style.font.body
       elide: Text.ElideRight
@@ -97,7 +98,7 @@ Item {
       text: "󰅀"
       color: trigger._hot ? root.accent
                           : (root.value !== "" ? Qt.darker(root.foreground, 1.2)
-                                               : Commons.Color.muted)
+                                               : root.muted)
       font.family: root.fontFamily
       font.pixelSize: Style.font.body
     }

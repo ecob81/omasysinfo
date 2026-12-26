@@ -1909,15 +1909,22 @@ Panel {
     return Qt.color(fallback)
   }
   readonly property bool monoGrey: root.appearanceMode === "grey"
-  // Chrome colours (labels, icons, alerts, logo) follow the white/grey mode
-  // too; the settings popup itself keeps the shell's theme colours.
-  readonly property color uiForeground: monoGrey ? "#f2f2f2" : Commons.Color.foreground
-  readonly property color uiMuted: monoGrey ? "#a6a6a6" : Commons.Color.muted
-  readonly property color uiAccent: monoGrey ? "#e0e0e0" : Commons.Color.accent
-  readonly property color uiUrgent: monoGrey ? "#ffffff" : Commons.Color.urgent
-  readonly property color uiBrand: monoGrey ? "#e0e0e0" : "#f07746"
-  readonly property color uiChipBorder: monoGrey ? "#6a6a6a" : "#565f89"
-  readonly property color uiChipFill: monoGrey ? "#404040" : "#3b4261"
+  // Chrome colours (card background, labels, icons, alerts, logo, chips)
+  // follow the selected appearance theme — plugin default, pinned/OS
+  // Omarchy theme or white/grey — rather than the shell's current OS theme.
+  readonly property var uiChrome: AT.resolveChrome(root.appearanceMode, root.omarchyThemeColors)
+  readonly property color uiBackground: root.uiChrome.background
+  readonly property color uiForeground: root.uiChrome.foreground
+  readonly property color uiMuted: root.uiChrome.muted
+  readonly property color uiAccent: root.uiChrome.accent
+  readonly property color uiUrgent: root.uiChrome.urgent
+  readonly property color uiBrand: root.uiChrome.brand
+  readonly property color uiBorder: root.uiChrome.border
+  readonly property color uiChipBorder: root.uiChrome.chipBorder
+  readonly property color uiChipFill: root.uiChrome.chipFill
+  // Slightly lifted band behind the header and tab row, readable on both
+  // dark and light theme backgrounds.
+  readonly property color uiBand: Util.alpha(root.uiForeground, 0.07)
   readonly property color palCpuTitle:   root.palColor("CpuTitle", "#7aa2f7")
   readonly property color palCpuPct:     root.palColor("CpuPct", "#9ece6a")
   readonly property color palCpuPower:   root.palColor("CpuPower", "#e0af68")
@@ -1939,8 +1946,8 @@ Panel {
   readonly property color palFan:      root.palColor("Fan", "#9ece6a")
   readonly property color palDiskTitle:  root.palColor("DiskTitle", "#a9b1d6")
   readonly property color palDiskBar:    root.palColor("DiskBar", "#e0af68")
-  // Between muted (#707880, too dark on the tinted card) and foreground.
-  readonly property color secondaryText:   root.monoGrey ? "#b0b0b0" : "#8e95ab"
+  // Between muted and foreground.
+  readonly property color secondaryText: root.blendColor(root.uiMuted, root.uiForeground, 0.5)
   readonly property color palDiskRead:   root.palColor("DiskRead", "#7aa2f7")
   readonly property color palDiskWrite:  root.palColor("DiskWrite", "#f7768e")
   readonly property color palWifiTitle:  root.palColor("WifiTitle", "#449dab")
@@ -3257,6 +3264,28 @@ Panel {
     // padding matches the top; the process list scrolls inside itself.
     contentHeight: panel.fittedContentHeight(root.tabBaseHeight)
 
+    // Theme-coloured card backdrop: covers the shell KeyboardPanel's own
+    // card surface (which uses the OS theme) so the dashboard uses the
+    // selected appearance theme's background and border.
+    Rectangle {
+      id: panelBackdrop
+      readonly property Item card: parent ? parent.parent : null
+      readonly property var spec: card ? card.borderSpec : null
+      readonly property int borderW: spec
+        ? Math.max(1, Border.top(spec), Border.right(spec), Border.bottom(spec), Border.left(spec))
+        : 1
+      z: -1
+      anchors.fill: parent
+      anchors.leftMargin: card ? -card.contentLeftInset : 0
+      anchors.rightMargin: card ? -card.contentRightInset : 0
+      anchors.topMargin: card ? -card.contentTopInset : 0
+      anchors.bottomMargin: card ? -card.contentBottomInset : 0
+      radius: Style.cornerRadius
+      color: root.uiBackground
+      border.width: borderW
+      border.color: root.uiBorder
+    }
+
     PanelKeyCatcher {
       id: keyCatcher
       anchors.fill: parent
@@ -3365,7 +3394,7 @@ Panel {
           anchors.rightMargin: -Style.spacing.popupPadding
           anchors.topMargin: -Style.spacing.popupPadding
           height: parent.height + Style.spacing.popupPadding
-          color: Qt.rgba(1, 1, 1, 0.06)
+          color: root.uiBand
         }
 
         Column {
@@ -3442,6 +3471,8 @@ Panel {
               id: stayToggle
               anchors.verticalCenter: parent.verticalCenter
               trackHeight: 11
+              foreground: root.uiForeground
+              accent: root.uiAccent
               checked: root.stayOpen
               onToggled: root.persistSettings({ stayOpen: !root.stayOpen })
             }
@@ -3461,6 +3492,11 @@ Panel {
               // nf-md-cog (U+F0493), a gear
               iconText: "󰒓"
               fontFamily: root.bar.fontFamily
+              foreground: root.uiForeground
+              accent: root.uiAccent
+              tooltipBackground: root.uiBackground
+              tooltipForeground: root.uiForeground
+              tooltipBorder: root.uiBorder
               tooltipText: "Omasysinfo settings"
               onClicked: if (root.settingsOpen) root.closeSettings()
                           else root.openSettings()
@@ -3498,7 +3534,7 @@ Panel {
                   height: Style.space(30)
                   topLeftRadius: Style.space(7)
                   topRightRadius: Style.space(7)
-                  color: tab.active ? Commons.Color.popups.background : "transparent"
+                  color: tab.active ? root.uiBackground : "transparent"
                   MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
@@ -4888,7 +4924,7 @@ Panel {
                   radius: Style.space(6)
                   border.width: 1
                   border.color: root.palRule
-                  color: Util.alpha(root.monoGrey ? "#2e2e2e" : "#24283b", 0.5)
+                  color: Util.alpha(root.monoGrey ? "#2e2e2e" : root.palGraphBg, 0.5)
 
                   // Bar + graph side by side; label and temp sit 4px above the bar.
                   Row {

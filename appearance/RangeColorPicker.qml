@@ -358,6 +358,8 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
           font.family: root.fontFamily
           font.pixelSize: Style.font.bodySmall
+          foreground: root.foreground
+          accent: root.accent
           color: root.foreground
           placeholderText: "#rrggbb"
           text: root.value

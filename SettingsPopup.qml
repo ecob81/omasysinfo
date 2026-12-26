@@ -25,6 +25,27 @@ KeyboardPanel {
     contentWidth: settingsPanel.fittedContentWidth(Style.space(620))
     contentHeight: settingsPanel.fittedContentHeight(settingsTopSection.height + settingsFlicker.contentHeight)
 
+    // Theme-coloured card backdrop: covers the shell KeyboardPanel's own
+    // card surface (which uses the OS theme) so the settings popup uses the
+    // selected appearance theme's background and border.
+    Rectangle {
+      readonly property Item card: parent ? parent.parent : null
+      readonly property var spec: card ? card.borderSpec : null
+      readonly property int borderW: spec
+        ? Math.max(1, Border.top(spec), Border.right(spec), Border.bottom(spec), Border.left(spec))
+        : 1
+      z: -1
+      anchors.fill: parent
+      anchors.leftMargin: card ? -card.contentLeftInset : 0
+      anchors.rightMargin: card ? -card.contentRightInset : 0
+      anchors.topMargin: card ? -card.contentTopInset : 0
+      anchors.bottomMargin: card ? -card.contentBottomInset : 0
+      radius: Style.cornerRadius
+      color: host ? host.uiBackground : "transparent"
+      border.width: borderW
+      border.color: host ? host.uiBorder : "transparent"
+    }
+
     property var settingsTabs: [
       { id: "sensors", label: "Sensors" },
       { id: "window", label: "Window" },
@@ -96,7 +117,7 @@ KeyboardPanel {
         anchors.rightMargin: -Style.spacing.popupPadding
         anchors.topMargin: -Style.spacing.popupPadding
         height: parent.height + Style.spacing.popupPadding
-        color: Qt.rgba(1, 1, 1, 0.06)
+        color: host.uiBand
       }
 
       Column {
@@ -118,7 +139,7 @@ KeyboardPanel {
               topRightRadius: Style.space(7)
               bottomLeftRadius: 0
               bottomRightRadius: 0
-              color: settingsTab.active ? Commons.Color.popups.background : "transparent"
+              color: settingsTab.active ? host.uiBackground : "transparent"
               MouseArea {
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
@@ -130,7 +151,7 @@ KeyboardPanel {
                 text: modelData.label
                 // Inactive tabs: plain muted is hard to read on the grey
                 // band — blend halfway to foreground (user request).
-                color: settingsTab.active ? Commons.Color.foreground : host.blendColor(Commons.Color.muted, Commons.Color.foreground, 0.5)
+                color: settingsTab.active ? host.uiForeground : host.blendColor(host.uiMuted, host.uiForeground, 0.5)
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.body
                 font.bold: settingsTab.active
@@ -183,7 +204,7 @@ KeyboardPanel {
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
               text: "Everything found on this machine. Unchecked sensors are hidden from the Window and Bar tabs."
-              color: Commons.Color.muted
+              color: host.uiMuted
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
             }
@@ -197,7 +218,7 @@ KeyboardPanel {
                 delegate: Text {
                   textFormat: Text.PlainText
                   text: modelData
-                  color: Commons.Color.accent
+                  color: host.uiAccent
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.bodySmall
                   MouseArea {
@@ -230,7 +251,7 @@ KeyboardPanel {
                           width: parent.width - Style.space(10)
                           height: Style.space(2)
                           anchors.horizontalCenter: parent.horizontalCenter
-                          color: Commons.Color.muted
+                          color: host.uiMuted
                           opacity: 0.4
                         }
                       }
@@ -244,9 +265,9 @@ KeyboardPanel {
                     width: Style.space(14)
                     height: Style.space(14)
                     radius: Style.space(3)
-                    color: host.categoryAllEnabled(modelData.name) ? Commons.Color.accent : "transparent"
+                    color: host.categoryAllEnabled(modelData.name) ? host.uiAccent : "transparent"
                     border.width: 1.5
-                    border.color: host.categoryAllEnabled(modelData.name) ? Commons.Color.accent : Commons.Color.muted
+                    border.color: host.categoryAllEnabled(modelData.name) ? host.uiAccent : host.uiMuted
                     MouseArea {
                       anchors.fill: parent
                       onClicked: host.toggleCategory(modelData.name)
@@ -256,7 +277,7 @@ KeyboardPanel {
                     textFormat: Text.PlainText
                     anchors.verticalCenter: parent.verticalCenter
                     text: modelData.name
-                    color: Commons.Color.muted
+                    color: host.uiMuted
                     font.family: host.bar.fontFamily
                     font.pixelSize: Style.font.bodySmall
                     font.bold: true
@@ -278,9 +299,9 @@ KeyboardPanel {
                         width: Style.space(14)
                         height: Style.space(14)
                         radius: Style.space(3)
-                        color: enabledState ? Commons.Color.accent : "transparent"
+                        color: enabledState ? host.uiAccent : "transparent"
                         border.width: 1.5
-                        border.color: enabledState ? Commons.Color.accent : Commons.Color.muted
+                        border.color: enabledState ? host.uiAccent : host.uiMuted
                         MouseArea {
                           anchors.fill: parent
                           onClicked: host.toggleSensorEnabled(modelData.key)
@@ -293,7 +314,7 @@ KeyboardPanel {
                         textFormat: Text.PlainText
                         text: modelData.name
                         elide: Text.ElideRight
-                        color: Commons.Color.foreground
+                        color: host.uiForeground
                         font.family: host.bar.fontFamily
                         font.pixelSize: Style.font.body
                       }
@@ -304,7 +325,7 @@ KeyboardPanel {
                         anchors.verticalCenter: parent.verticalCenter
                         textFormat: Text.PlainText
                         text: host.sensorDisplay(modelData.key)
-                        color: Commons.Color.muted
+                        color: host.uiMuted
                         font.family: host.bar.fontFamily
                         font.pixelSize: Style.font.bodySmall
                       }
@@ -330,7 +351,7 @@ KeyboardPanel {
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
               text: "Pick which sensor feeds each dashboard text and graph, and the name shown beside it."
-              color: Commons.Color.muted
+              color: host.uiMuted
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
             }
@@ -344,9 +365,9 @@ KeyboardPanel {
                 width: Style.space(14)
                 height: Style.space(14)
                 radius: Style.space(3)
-                color: host.ramSidePsi ? Commons.Color.accent : "transparent"
+                color: host.ramSidePsi ? host.uiAccent : "transparent"
                 border.width: 1.5
-                border.color: host.ramSidePsi ? Commons.Color.accent : Commons.Color.muted
+                border.color: host.ramSidePsi ? host.uiAccent : host.uiMuted
                 MouseArea {
                   anchors.fill: parent
                   onClicked: host.persistSettings({ ramSidePsi: !host.ramSidePsi })
@@ -356,7 +377,7 @@ KeyboardPanel {
                 textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Use memory pressure graph instead of RAM temperature"
-                color: Commons.Color.foreground
+                color: host.uiForeground
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.body
               }
@@ -370,9 +391,9 @@ KeyboardPanel {
                 width: Style.space(14)
                 height: Style.space(14)
                 radius: Style.space(3)
-                color: host.showCaseDiagram ? Commons.Color.accent : "transparent"
+                color: host.showCaseDiagram ? host.uiAccent : "transparent"
                 border.width: 1.5
-                border.color: host.showCaseDiagram ? Commons.Color.accent : Commons.Color.muted
+                border.color: host.showCaseDiagram ? host.uiAccent : host.uiMuted
                 MouseArea {
                   anchors.fill: parent
                   onClicked: {
@@ -389,7 +410,7 @@ KeyboardPanel {
                 textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Show case diagram tab (CASE)"
-                color: Commons.Color.foreground
+                color: host.uiForeground
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.body
               }
@@ -403,9 +424,9 @@ KeyboardPanel {
                 width: Style.space(14)
                 height: Style.space(14)
                 radius: Style.space(3)
-                color: host.procsInMain ? Commons.Color.accent : "transparent"
+                color: host.procsInMain ? host.uiAccent : "transparent"
                 border.width: 1.5
-                border.color: host.procsInMain ? Commons.Color.accent : Commons.Color.muted
+                border.color: host.procsInMain ? host.uiAccent : host.uiMuted
                 MouseArea {
                   anchors.fill: parent
                   onClicked: host.persistSettings({ procsInMain: !host.procsInMain })
@@ -415,7 +436,7 @@ KeyboardPanel {
                 textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Process list in main window"
-                color: Commons.Color.foreground
+                color: host.uiForeground
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.body
               }
@@ -428,11 +449,13 @@ KeyboardPanel {
                 Text {
                   textFormat: Text.PlainText
                   text: "Refresh rate (seconds)"
-                  color: Commons.Color.foreground
+                  color: host.uiForeground
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.body
                 }
                 TextField {
+                  foreground: host.uiForeground
+                  accent: host.uiAccent
                   width: Style.space(130)
                   verticalPadding: Style.space(1)
                   font.family: host.bar.fontFamily
@@ -452,11 +475,13 @@ KeyboardPanel {
                 Text {
                   textFormat: Text.PlainText
                   text: "Graph range (minutes)"
-                  color: Commons.Color.foreground
+                  color: host.uiForeground
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.body
                 }
                 TextField {
+                  foreground: host.uiForeground
+                  accent: host.uiAccent
                   width: Style.space(130)
                   verticalPadding: Style.space(1)
                   font.family: host.bar.fontFamily
@@ -480,11 +505,13 @@ KeyboardPanel {
                 Text {
                   textFormat: Text.PlainText
                   text: "Hidden sample rate (seconds)"
-                  color: Commons.Color.foreground
+                  color: host.uiForeground
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.body
                 }
                 TextField {
+                  foreground: host.uiForeground
+                  accent: host.uiAccent
                   width: Style.space(130)
                   verticalPadding: Style.space(1)
                   font.family: host.bar.fontFamily
@@ -501,7 +528,7 @@ KeyboardPanel {
                 Text {
                   textFormat: Text.PlainText
                   text: "0 pauses sampling while the dashboard is hidden"
-                  color: Commons.Color.muted
+                  color: host.uiMuted
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.bodySmall
                 }
@@ -515,7 +542,7 @@ KeyboardPanel {
                 textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Readings:"
-                color: Commons.Color.muted
+                color: host.uiMuted
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
               }
@@ -524,7 +551,7 @@ KeyboardPanel {
                 delegate: Text {
                   textFormat: Text.PlainText
                   text: modelData
-                  color: Commons.Color.accent
+                  color: host.uiAccent
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.bodySmall
                   MouseArea {
@@ -557,7 +584,7 @@ KeyboardPanel {
                           width: parent.width - Style.space(10)
                           height: Style.space(2)
                           anchors.horizontalCenter: parent.horizontalCenter
-                          color: Commons.Color.muted
+                          color: host.uiMuted
                           opacity: 0.4
                         }
                       }
@@ -571,9 +598,9 @@ KeyboardPanel {
                     width: Style.space(14)
                     height: Style.space(14)
                     radius: Style.space(3)
-                    color: host.windowSectionEnabled(modelData.name) ? Commons.Color.accent : "transparent"
+                    color: host.windowSectionEnabled(modelData.name) ? host.uiAccent : "transparent"
                     border.width: 1.5
-                    border.color: host.windowSectionEnabled(modelData.name) ? Commons.Color.accent : Commons.Color.muted
+                    border.color: host.windowSectionEnabled(modelData.name) ? host.uiAccent : host.uiMuted
                     MouseArea {
                       anchors.fill: parent
                       onClicked: host.toggleWindowSection(modelData.name)
@@ -586,12 +613,14 @@ KeyboardPanel {
                       - Style.space(8) * 2
                     elide: Text.ElideRight
                     text: modelData.name
-                    color: Commons.Color.muted
+                    color: host.uiMuted
                     font.family: host.bar.fontFamily
                     font.pixelSize: Style.font.bodySmall
                     font.bold: true
                   }
                   TextField {
+                    foreground: host.uiForeground
+                    accent: host.uiAccent
                     id: sectionNameField
                     anchors.verticalCenter: parent.verticalCenter
                     width: Style.space(130)
@@ -615,9 +644,9 @@ KeyboardPanel {
                       width: Style.space(14)
                       height: Style.space(14)
                       radius: Style.space(3)
-                      color: host.windowTargetEnabled(modelData.id) ? Commons.Color.accent : "transparent"
+                      color: host.windowTargetEnabled(modelData.id) ? host.uiAccent : "transparent"
                       border.width: 1.5
-                      border.color: host.windowTargetEnabled(modelData.id) ? Commons.Color.accent : Commons.Color.muted
+                      border.color: host.windowTargetEnabled(modelData.id) ? host.uiAccent : host.uiMuted
                       MouseArea {
                         anchors.fill: parent
                         onClicked: host.toggleWindowTarget(modelData.id)
@@ -629,11 +658,13 @@ KeyboardPanel {
                         - Style.space(8) * 2
                       elide: Text.ElideRight
                       text: modelData.label
-                      color: Commons.Color.muted
+                      color: host.uiMuted
                       font.family: host.bar.fontFamily
                       font.pixelSize: Style.font.body
                     }
                     TextField {
+                      foreground: host.uiForeground
+                      accent: host.uiAccent
                       id: infoNameField
                       anchors.verticalCenter: parent.verticalCenter
                       width: Style.space(130)
@@ -653,9 +684,9 @@ KeyboardPanel {
                     width: Style.space(14)
                     height: Style.space(14)
                     radius: Style.space(3)
-                    color: !host.preferCloudAI ? Commons.Color.accent : "transparent"
+                    color: !host.preferCloudAI ? host.uiAccent : "transparent"
                     border.width: 1.5
-                    border.color: !host.preferCloudAI ? Commons.Color.accent : Commons.Color.muted
+                    border.color: !host.preferCloudAI ? host.uiAccent : host.uiMuted
                     MouseArea {
                       anchors.fill: parent
                       onClicked: host.persistSettings({ preferCloudAI: false })
@@ -665,7 +696,7 @@ KeyboardPanel {
                     textFormat: Text.PlainText
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Local AI"
-                    color: Commons.Color.foreground
+                    color: host.uiForeground
                     font.family: host.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
@@ -679,9 +710,9 @@ KeyboardPanel {
                     width: Style.space(14)
                     height: Style.space(14)
                     radius: Style.space(3)
-                    color: host.preferCloudAI ? Commons.Color.accent : "transparent"
+                    color: host.preferCloudAI ? host.uiAccent : "transparent"
                     border.width: 1.5
-                    border.color: host.preferCloudAI ? Commons.Color.accent : Commons.Color.muted
+                    border.color: host.preferCloudAI ? host.uiAccent : host.uiMuted
                     MouseArea {
                       anchors.fill: parent
                       onClicked: host.persistSettings({ preferCloudAI: true })
@@ -691,7 +722,7 @@ KeyboardPanel {
                     textFormat: Text.PlainText
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Cloud AI"
-                    color: Commons.Color.foreground
+                    color: host.uiForeground
                     font.family: host.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
@@ -704,11 +735,15 @@ KeyboardPanel {
                     textFormat: Text.PlainText
                     anchors.verticalCenter: parent.verticalCenter
                     text: "AI agent"
-                    color: Commons.Color.foreground
+                    color: host.uiForeground
                     font.family: host.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
                   Dropdown {
+                    foreground: host.uiForeground
+                    background: host.uiBackground
+                    popupBorder: host.uiBorder
+                    accent: host.uiAccent
                     id: aiAgentDropdown
                     width: Style.space(130)
                     // Match the compact TextFields on this page exactly: drive
@@ -731,6 +766,8 @@ KeyboardPanel {
                     }
                   }
                   TextField {
+                    foreground: host.uiForeground
+                    accent: host.uiAccent
                     id: heightProbe
                     visible: false
                     width: 0
@@ -765,9 +802,9 @@ KeyboardPanel {
                         width: Style.space(14)
                         height: Style.space(14)
                         radius: Style.space(3)
-                        color: host.diskEnabled(modelData.mount) ? Commons.Color.accent : "transparent"
+                        color: host.diskEnabled(modelData.mount) ? host.uiAccent : "transparent"
                         border.width: 1.5
-                        border.color: host.diskEnabled(modelData.mount) ? Commons.Color.accent : Commons.Color.muted
+                        border.color: host.diskEnabled(modelData.mount) ? host.uiAccent : host.uiMuted
                         MouseArea {
                           anchors.fill: parent
                           onClicked: host.toggleDisk(modelData.mount)
@@ -780,7 +817,7 @@ KeyboardPanel {
                         width: Math.max(0, parent.width - Style.space(14) - diskArrows.width
                           - Style.space(8) * 2)
                         text: modelData.label + "  (" + modelData.mount + ")"
-                        color: Commons.Color.foreground
+                        color: host.uiForeground
                         font.family: host.bar.fontFamily
                         font.pixelSize: Style.font.body
                       }
@@ -796,14 +833,14 @@ KeyboardPanel {
                             anchors.fill: parent
                             radius: Style.space(3)
                             border.width: 1
-                            border.color: Commons.Color.muted
+                            border.color: host.uiMuted
                             color: "transparent"
                           }
                           Text {
                             anchors.centerIn: parent
                             text: "\u2193"
                             color: diskRow.diskIndex < diskRow.diskTotal - 1
-                              ? Commons.Color.foreground : Commons.Color.muted
+                              ? host.uiForeground : host.uiMuted
                             font.family: host.bar.fontFamily
                             font.pixelSize: Style.font.bodySmall
                           }
@@ -820,13 +857,13 @@ KeyboardPanel {
                             anchors.fill: parent
                             radius: Style.space(3)
                             border.width: 1
-                            border.color: Commons.Color.muted
+                            border.color: host.uiMuted
                             color: "transparent"
                           }
                           Text {
                             anchors.centerIn: parent
                             text: "\u2191"
-                            color: diskRow.diskIndex > 0 ? Commons.Color.foreground : Commons.Color.muted
+                            color: diskRow.diskIndex > 0 ? host.uiForeground : host.uiMuted
                             font.family: host.bar.fontFamily
                             font.pixelSize: Style.font.bodySmall
                           }
@@ -854,9 +891,9 @@ KeyboardPanel {
                         width: Style.space(14)
                         height: Style.space(14)
                         radius: Style.space(3)
-                        color: host.windowTargetEnabled(modelData.id) ? Commons.Color.accent : "transparent"
+                        color: host.windowTargetEnabled(modelData.id) ? host.uiAccent : "transparent"
                         border.width: 1.5
-                        border.color: host.windowTargetEnabled(modelData.id) ? Commons.Color.accent : Commons.Color.muted
+                        border.color: host.windowTargetEnabled(modelData.id) ? host.uiAccent : host.uiMuted
                         MouseArea {
                           anchors.fill: parent
                           onClicked: host.toggleWindowTarget(modelData.id)
@@ -867,12 +904,17 @@ KeyboardPanel {
                         width: parent.width - windowName.width - targetCheck.width - Style.space(8) * 2
                         anchors.verticalCenter: parent.verticalCenter
                         text: "text only"
-                        color: Commons.Color.muted
+                        color: host.uiMuted
                         font.family: host.bar.fontFamily
                         font.pixelSize: Style.font.body
                         elide: Text.ElideRight
                       }
                       FlatDropdown {
+                        foreground: host.uiForeground
+                        background: host.uiBackground
+                        popupBorder: host.uiBorder
+                        accent: host.uiAccent
+                        muted: host.uiMuted
                         visible: !host.textOnlyTarget(modelData.id)
                         width: parent.width - windowName.width - targetCheck.width - Style.space(8) * 2
                         rowHeight: Style.space(20)
@@ -887,6 +929,8 @@ KeyboardPanel {
                         onChanged: function(v) { host.setBinding(modelData.id, v) }
                       }
                       TextField {
+                        foreground: host.uiForeground
+                        accent: host.uiAccent
                         id: windowName
                         anchors.verticalCenter: parent.verticalCenter
                         width: Style.space(130)
@@ -933,9 +977,9 @@ KeyboardPanel {
                   width: Style.space(14)
                   height: Style.space(14)
                   radius: Style.space(3)
-                  color: host.barMode === modelData.mode ? Commons.Color.accent : "transparent"
+                  color: host.barMode === modelData.mode ? host.uiAccent : "transparent"
                   border.width: 1.5
-                  border.color: host.barMode === modelData.mode ? Commons.Color.accent : Commons.Color.muted
+                  border.color: host.barMode === modelData.mode ? host.uiAccent : host.uiMuted
                   MouseArea {
                     anchors.fill: parent
                     onClicked: host.persistSettings({ barMode: modelData.mode })
@@ -945,7 +989,7 @@ KeyboardPanel {
                   textFormat: Text.PlainText
                   anchors.verticalCenter: parent.verticalCenter
                   text: modelData.label
-                  color: Commons.Color.foreground
+                  color: host.uiForeground
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.body
                 }
@@ -959,9 +1003,9 @@ KeyboardPanel {
                 width: Style.space(14)
                 height: Style.space(14)
                 radius: Style.space(3)
-                color: host.barTooltips ? Commons.Color.accent : "transparent"
+                color: host.barTooltips ? host.uiAccent : "transparent"
                 border.width: 1.5
-                border.color: host.barTooltips ? Commons.Color.accent : Commons.Color.muted
+                border.color: host.barTooltips ? host.uiAccent : host.uiMuted
                 MouseArea {
                   anchors.fill: parent
                   onClicked: host.persistSettings({ barTooltips: !host.barTooltips })
@@ -971,7 +1015,7 @@ KeyboardPanel {
                 textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Bar tooltips"
-                color: Commons.Color.foreground
+                color: host.uiForeground
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.body
               }
@@ -984,9 +1028,9 @@ KeyboardPanel {
                 width: Style.space(14)
                 height: Style.space(14)
                 radius: Style.space(3)
-                color: host.barSensorIcons ? Commons.Color.accent : "transparent"
+                color: host.barSensorIcons ? host.uiAccent : "transparent"
                 border.width: 1.5
-                border.color: host.barSensorIcons ? Commons.Color.accent : Commons.Color.muted
+                border.color: host.barSensorIcons ? host.uiAccent : host.uiMuted
                 MouseArea {
                   anchors.fill: parent
                   onClicked: host.persistSettings({ barSensorIcons: !host.barSensorIcons })
@@ -996,7 +1040,7 @@ KeyboardPanel {
                 textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Sensor icons"
-                color: Commons.Color.foreground
+                color: host.uiForeground
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.body
               }
@@ -1009,9 +1053,9 @@ KeyboardPanel {
                 width: Style.space(14)
                 height: Style.space(14)
                 radius: Style.space(3)
-                color: host.barIconsPerCategory ? Commons.Color.accent : "transparent"
+                color: host.barIconsPerCategory ? host.uiAccent : "transparent"
                 border.width: 1.5
-                border.color: host.barIconsPerCategory ? Commons.Color.accent : Commons.Color.muted
+                border.color: host.barIconsPerCategory ? host.uiAccent : host.uiMuted
                 MouseArea {
                   anchors.fill: parent
                   onClicked: {
@@ -1027,7 +1071,7 @@ KeyboardPanel {
                 textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: "One icon per category"
-                color: Commons.Color.foreground
+                color: host.uiForeground
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.body
               }
@@ -1040,9 +1084,9 @@ KeyboardPanel {
                 width: Style.space(14)
                 height: Style.space(14)
                 radius: Style.space(3)
-                color: host.barLabels ? Commons.Color.accent : "transparent"
+                color: host.barLabels ? host.uiAccent : "transparent"
                 border.width: 1.5
-                border.color: host.barLabels ? Commons.Color.accent : Commons.Color.muted
+                border.color: host.barLabels ? host.uiAccent : host.uiMuted
                 MouseArea {
                   anchors.fill: parent
                   onClicked: host.persistSettings({ barLabels: !host.barLabels })
@@ -1052,7 +1096,7 @@ KeyboardPanel {
                 textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Show sensor labels"
-                color: Commons.Color.foreground
+                color: host.uiForeground
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.body
               }
@@ -1066,7 +1110,7 @@ KeyboardPanel {
                 delegate: Text {
                   textFormat: Text.PlainText
                   text: modelData
-                  color: Commons.Color.accent
+                  color: host.uiAccent
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.bodySmall
                   MouseArea {
@@ -1099,7 +1143,7 @@ KeyboardPanel {
                           width: parent.width - Style.space(10)
                           height: Style.space(2)
                           anchors.horizontalCenter: parent.horizontalCenter
-                          color: Commons.Color.muted
+                          color: host.uiMuted
                           opacity: 0.4
                         }
                       }
@@ -1108,7 +1152,7 @@ KeyboardPanel {
                   height: Style.space(14)
                   verticalAlignment: Text.AlignVCenter
                   text: modelData.name
-                  color: Commons.Color.muted
+                  color: host.uiMuted
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.bodySmall
                   font.bold: true
@@ -1133,9 +1177,9 @@ KeyboardPanel {
                         width: Style.space(14)
                         height: Style.space(14)
                         radius: Style.space(3)
-                        color: isChecked ? Commons.Color.accent : "transparent"
+                        color: isChecked ? host.uiAccent : "transparent"
                         border.width: 1.5
-                        border.color: isChecked ? Commons.Color.accent : Commons.Color.muted
+                        border.color: isChecked ? host.uiAccent : host.uiMuted
                         MouseArea {
                           anchors.fill: parent
                           onClicked: host.toggleBarSensor(modelData.key)
@@ -1154,14 +1198,14 @@ KeyboardPanel {
                             anchors.fill: parent
                             radius: Style.space(3)
                             border.width: 1
-                            border.color: Commons.Color.muted
+                            border.color: host.uiMuted
                             color: "transparent"
                           }
                           Text {
                             anchors.centerIn: parent
                             text: "\u2193"
                             color: visIndex >= 0 && visIndex < host.activeBarSensors.length - 1
-                              ? Commons.Color.foreground : Commons.Color.muted
+                              ? host.uiForeground : host.uiMuted
                             font.family: host.bar.fontFamily
                             font.pixelSize: Style.font.bodySmall
                           }
@@ -1178,13 +1222,13 @@ KeyboardPanel {
                             anchors.fill: parent
                             radius: Style.space(3)
                             border.width: 1
-                            border.color: Commons.Color.muted
+                            border.color: host.uiMuted
                             color: "transparent"
                           }
                           Text {
                             anchors.centerIn: parent
                             text: "\u2191"
-                            color: visIndex > 0 ? Commons.Color.foreground : Commons.Color.muted
+                            color: visIndex > 0 ? host.uiForeground : host.uiMuted
                             font.family: host.bar.fontFamily
                             font.pixelSize: Style.font.bodySmall
                           }
@@ -1202,11 +1246,13 @@ KeyboardPanel {
                         textFormat: Text.PlainText
                         text: modelData.name
                         elide: Text.ElideRight
-                        color: Commons.Color.foreground
+                        color: host.uiForeground
                         font.family: host.bar.fontFamily
                         font.pixelSize: Style.font.body
                       }
                       TextField {
+                        foreground: host.uiForeground
+                        accent: host.uiAccent
                         id: barNameField
                         width: Style.space(96)
                         verticalPadding: Style.space(1)
@@ -1236,7 +1282,7 @@ KeyboardPanel {
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
               text: "Choose a min and max per sensor — graphs and colours follow this range. Empty fields use the sensor's default range (shown as placeholders)."
-              color: Commons.Color.muted
+              color: host.uiMuted
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
             }
@@ -1244,6 +1290,11 @@ KeyboardPanel {
               spacing: Style.space(10)
               Button {
                 text: "Reset ranges"
+                foreground: host.uiForeground
+                accent: host.uiAccent
+                tooltipBackground: host.uiBackground
+                tooltipForeground: host.uiForeground
+                tooltipBorder: host.uiBorder
                 tooltipText: "Reset all ranges to defaults"
                 onClicked: host.resetSensorRanges()
               }
@@ -1252,7 +1303,7 @@ KeyboardPanel {
             Text {
               textFormat: Text.PlainText
               text: "THRESHOLD ALERTS"
-              color: Commons.Color.accent
+              color: host.uiAccent
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.subtitle
               font.bold: true
@@ -1265,11 +1316,13 @@ KeyboardPanel {
                 Text {
                   textFormat: Text.PlainText
                   text: "Disk alert (%)"
-                  color: Commons.Color.muted
+                  color: host.uiMuted
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.bodySmall
                 }
                 TextField {
+                  foreground: host.uiForeground
+                  accent: host.uiAccent
                   id: diskAlertField
                   width: Style.space(64)
                   verticalPadding: Style.space(1)
@@ -1290,11 +1343,13 @@ KeyboardPanel {
                 Text {
                   textFormat: Text.PlainText
                   text: "RAM alert (%)"
-                  color: Commons.Color.muted
+                  color: host.uiMuted
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.bodySmall
                 }
                 TextField {
+                  foreground: host.uiForeground
+                  accent: host.uiAccent
                   id: ramAlertField
                   width: Style.space(64)
                   verticalPadding: Style.space(1)
@@ -1315,11 +1370,13 @@ KeyboardPanel {
                 Text {
                   textFormat: Text.PlainText
                   text: "Temp alarm (% of range)"
-                  color: Commons.Color.muted
+                  color: host.uiMuted
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.bodySmall
                 }
                 TextField {
+                  foreground: host.uiForeground
+                  accent: host.uiAccent
                   id: tempAlertField
                   width: Style.space(64)
                   verticalPadding: Style.space(1)
@@ -1340,11 +1397,13 @@ KeyboardPanel {
                 Text {
                   textFormat: Text.PlainText
                   text: "Fan alarm (RPM, low)"
-                  color: Commons.Color.muted
+                  color: host.uiMuted
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.bodySmall
                 }
                 TextField {
+                  foreground: host.uiForeground
+                  accent: host.uiAccent
                   id: fanAlertField
                   width: Style.space(64)
                   verticalPadding: Style.space(1)
@@ -1368,7 +1427,7 @@ KeyboardPanel {
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
               text: "0 turns an alarm off. Temperature (CPU/GPU/RAM/Extra): alerts when the value rises above X% of the sensor's range maximum — an early warning below the 100% alert. Fan: alerts when a spinning fan drops below X RPM."
-              color: Commons.Color.muted
+              color: host.uiMuted
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
             }
@@ -1376,7 +1435,7 @@ KeyboardPanel {
             Text {
               textFormat: Text.PlainText
               text: "GRADUAL COLOURING"
-              color: Commons.Color.accent
+              color: host.uiAccent
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.subtitle
               font.bold: true
@@ -1389,9 +1448,9 @@ KeyboardPanel {
                 width: Style.space(14)
                 height: Style.space(14)
                 radius: Style.space(3)
-                color: host.graphRedline ? Commons.Color.accent : "transparent"
+                color: host.graphRedline ? host.uiAccent : "transparent"
                 border.width: 1.5
-                border.color: host.graphRedline ? Commons.Color.accent : Commons.Color.muted
+                border.color: host.graphRedline ? host.uiAccent : host.uiMuted
                 MouseArea {
                   anchors.fill: parent
                   onClicked: host.persistSettings({ graphRedline: !host.graphRedline })
@@ -1401,7 +1460,7 @@ KeyboardPanel {
                 textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Red fade at graph top"
-                color: Commons.Color.foreground
+                color: host.uiForeground
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.body
               }
@@ -1415,7 +1474,7 @@ KeyboardPanel {
                 textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Gradual:"
-                color: Commons.Color.muted
+                color: host.uiMuted
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
               }
@@ -1424,7 +1483,7 @@ KeyboardPanel {
                 delegate: Text {
                   textFormat: Text.PlainText
                   text: modelData
-                  color: Commons.Color.accent
+                  color: host.uiAccent
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.bodySmall
                   MouseArea {
@@ -1438,7 +1497,7 @@ KeyboardPanel {
                 textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Auto:"
-                color: Commons.Color.muted
+                color: host.uiMuted
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
               }
@@ -1447,7 +1506,7 @@ KeyboardPanel {
                 delegate: Text {
                   textFormat: Text.PlainText
                   text: modelData
-                  color: Commons.Color.accent
+                  color: host.uiAccent
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.bodySmall
                   MouseArea {
@@ -1477,7 +1536,7 @@ KeyboardPanel {
                     width: parent.width - Style.space(10)
                     height: Style.space(2)
                     anchors.horizontalCenter: parent.horizontalCenter
-                    color: Commons.Color.muted
+                    color: host.uiMuted
                     opacity: 0.4
                   }
                 }
@@ -1489,7 +1548,7 @@ KeyboardPanel {
                     textFormat: Text.PlainText
                     anchors.verticalCenter: parent.verticalCenter
                     text: host.sectionTitle(modelData.name)
-                    color: Commons.Color.muted
+                    color: host.uiMuted
                     font.family: host.bar.fontFamily
                     font.pixelSize: Style.font.bodySmall
                     font.bold: true
@@ -1523,9 +1582,9 @@ KeyboardPanel {
                       width: Style.space(14)
                       height: Style.space(14)
                       radius: Style.space(3)
-                      color: host.gradualOff(rangeRow.sensorKey) ? "transparent" : Commons.Color.accent
+                      color: host.gradualOff(rangeRow.sensorKey) ? "transparent" : host.uiAccent
                       border.width: 1.5
-                      border.color: host.gradualOff(rangeRow.sensorKey) ? Commons.Color.muted : Commons.Color.accent
+                      border.color: host.gradualOff(rangeRow.sensorKey) ? host.uiMuted : host.uiAccent
                       MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
@@ -1538,11 +1597,13 @@ KeyboardPanel {
                       textFormat: Text.PlainText
                       text: modelData.name || modelData.short
                       elide: Text.ElideRight
-                      color: Commons.Color.foreground
+                      color: host.uiForeground
                       font.family: host.bar.fontFamily
                       font.pixelSize: Style.font.bodySmall
                     }
                     TextField {
+                      foreground: host.uiForeground
+                      accent: host.uiAccent
                       id: rangeMinF
                       // Wide enough for five-digit values (fan RPM etc.) plus the
                       // control's 10px side paddings without clipping; tight
@@ -1584,6 +1645,8 @@ KeyboardPanel {
                       }
                     }
                     TextField {
+                      foreground: host.uiForeground
+                      accent: host.uiAccent
                       id: rangeMaxF
                       width: Style.space(64)
                       verticalPadding: Style.space(1)
@@ -1621,7 +1684,7 @@ KeyboardPanel {
                       anchors.verticalCenter: parent.verticalCenter
                       width: Style.space(34)
                       text: host.rangeUnitOf(modelData.key)
-                      color: Commons.Color.foreground
+                      color: host.uiForeground
                       font.family: host.bar.fontFamily
                       font.pixelSize: Style.font.bodySmall
                     }
@@ -1634,7 +1697,7 @@ KeyboardPanel {
                         anchors.verticalCenter: parent.verticalCenter
                         textFormat: Text.PlainText
                         text: "Auto"
-                        color: host.autoOn(rangeRow.sensorKey) ? Commons.Color.accent : Commons.Color.muted
+                        color: host.autoOn(rangeRow.sensorKey) ? host.uiAccent : host.uiMuted
                         font.family: host.bar.fontFamily
                         font.pixelSize: Style.font.bodySmall
                       }
@@ -1643,9 +1706,9 @@ KeyboardPanel {
                         width: Style.space(14)
                         height: Style.space(14)
                         radius: Style.space(3)
-                        color: host.autoOn(rangeRow.sensorKey) ? Commons.Color.accent : "transparent"
+                        color: host.autoOn(rangeRow.sensorKey) ? host.uiAccent : "transparent"
                         border.width: 1.5
-                        border.color: host.autoOn(rangeRow.sensorKey) ? Commons.Color.accent : Commons.Color.muted
+                        border.color: host.autoOn(rangeRow.sensorKey) ? host.uiAccent : host.uiMuted
                         MouseArea {
                           anchors.fill: parent
                           cursorShape: Qt.PointingHandCursor
@@ -1688,7 +1751,7 @@ KeyboardPanel {
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
               text: "Which build the CASE tab draws. Both layouts follow your bindings and Ranges-tab colours; the Ridge layout's two GPU fans are separate channels (gpu-fan-1 / gpu-fan-2)."
-              color: Commons.Color.muted
+              color: host.uiMuted
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
             }
@@ -1698,7 +1761,7 @@ KeyboardPanel {
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
               text: "The CASE tab is hidden — enable \"Show case diagram tab (CASE)\" in the Window tab."
-              color: Commons.Color.accent
+              color: host.uiAccent
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
             }
@@ -1711,9 +1774,9 @@ KeyboardPanel {
                 width: Style.space(14)
                 height: Style.space(14)
                 radius: Style.space(3)
-                color: host.caseDiagramLayout === "king95" ? Commons.Color.accent : "transparent"
+                color: host.caseDiagramLayout === "king95" ? host.uiAccent : "transparent"
                 border.width: 1.5
-                border.color: host.caseDiagramLayout === "king95" ? Commons.Color.accent : Commons.Color.muted
+                border.color: host.caseDiagramLayout === "king95" ? host.uiAccent : host.uiMuted
                 MouseArea {
                   anchors.fill: parent
                   cursorShape: Qt.PointingHandCursor
@@ -1724,7 +1787,7 @@ KeyboardPanel {
                 textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Montech KING 95 PRO (water-cooled)"
-                color: Commons.Color.foreground
+                color: host.uiForeground
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.body
               }
@@ -1737,9 +1800,9 @@ KeyboardPanel {
                 width: Style.space(14)
                 height: Style.space(14)
                 radius: Style.space(3)
-                color: host.caseDiagramLayout === "ridge" ? Commons.Color.accent : "transparent"
+                color: host.caseDiagramLayout === "ridge" ? host.uiAccent : "transparent"
                 border.width: 1.5
-                border.color: host.caseDiagramLayout === "ridge" ? Commons.Color.accent : Commons.Color.muted
+                border.color: host.caseDiagramLayout === "ridge" ? host.uiAccent : host.uiMuted
                 MouseArea {
                   anchors.fill: parent
                   cursorShape: Qt.PointingHandCursor
@@ -1750,7 +1813,7 @@ KeyboardPanel {
                 textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Fractal Ridge (air-cooled, GPU on top riser)"
-                color: Commons.Color.foreground
+                color: host.uiForeground
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.body
               }
@@ -1762,7 +1825,7 @@ KeyboardPanel {
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
               text: "Pick which sensor feeds each readout in the case diagram. CPU and GPU temps default to their usual sensors; every other readout shows the sensor feeding it automatically and stays hidden in the diagram until you assign it one here. Choosing “no sensor” turns a readout off."
-              color: Commons.Color.muted
+              color: host.uiMuted
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
             }
@@ -1778,12 +1841,17 @@ KeyboardPanel {
                   // Hard-coded role label from caseSensorRows — the left
                   // column never derives names from bindings or renames.
                   text: modelData.label
-                  color: Commons.Color.foreground
+                  color: host.uiForeground
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.body
                   elide: Text.ElideRight
                 }
                 FlatDropdown {
+                  foreground: host.uiForeground
+                  background: host.uiBackground
+                  popupBorder: host.uiBorder
+                  accent: host.uiAccent
+                  muted: host.uiMuted
                   width: parent.width - Style.space(170) - Style.space(8)
                   rowHeight: Style.space(20)
                   showLabel: false

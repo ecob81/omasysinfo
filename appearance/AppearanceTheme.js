@@ -142,6 +142,51 @@ function greyPalette() {
   return out
 }
 
+// Chrome colours that are not per-role graph/readout colours: card
+// background, readable text tones, controls, border and the header logo.
+// Resolved the same way as the role palette: plugin default (Tokyo Night),
+// Omarchy theme colors.toml, or white/grey monochrome.
+var PLUGIN_CHROME = {
+  background: "#1a1b26", foreground: "#a9b1d6", muted: "#414868",
+  accent: "#7aa2f7", urgent: "#f7768e", brand: "#7aa2f7",
+  border: "#7aa2f7", chipFill: "#3b4261", chipBorder: "#565f89"
+}
+
+var GREY_CHROME = {
+  background: "#1e1e1e", foreground: "#f2f2f2", muted: "#a6a6a6",
+  accent: "#e0e0e0", urgent: "#ffffff", brand: "#e0e0e0",
+  border: "#6a6a6a", chipFill: "#404040", chipBorder: "#6a6a6a"
+}
+
+function copyChrome(src) {
+  var out = {}
+  for (var k in src) out[k] = src[k]
+  return out
+}
+
+// Logo colour follows the theme's splash accent (the same colour the
+// official Omarchy startup logo uses), falling back to the general accent.
+function themeChrome(colors) {
+  var c = colors || {}
+  return {
+    background: c.background || PLUGIN_CHROME.background,
+    foreground: c.foreground || PLUGIN_CHROME.foreground,
+    muted: c.muted || c.dark_foreground || PLUGIN_CHROME.muted,
+    accent: c.accent || PLUGIN_CHROME.accent,
+    urgent: c.red || PLUGIN_CHROME.urgent,
+    brand: c.splash_accent || c.accent || PLUGIN_CHROME.brand,
+    border: c.accent || PLUGIN_CHROME.border,
+    chipFill: c.selection || c.lighter_background || PLUGIN_CHROME.chipFill,
+    chipBorder: c.dark_foreground || c.muted || PLUGIN_CHROME.chipBorder
+  }
+}
+
+function resolveChrome(mode, colors) {
+  if (mode === "grey") return copyChrome(GREY_CHROME)
+  if (mode === "omarchy" && colors) return themeChrome(colors)
+  return copyChrome(PLUGIN_CHROME)
+}
+
 // Human label for a theme folder ("tokyo-night" -> "Tokyo Night"), matching
 // Omarchy's own theme picker.
 function themeLabel(name) {

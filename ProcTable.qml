@@ -77,6 +77,8 @@ Rectangle {
       anchors.verticalCenter: parent.verticalCenter
       width: 196
       verticalPadding: 3
+      foreground: host.uiForeground
+      accent: host.uiAccent
       font.pixelSize: Style.font.bodySmall
       placeholderText: "filter…"
       focus: host.procFilterActive
@@ -101,7 +103,7 @@ Rectangle {
       visible: host.procStatus !== ""
       anchors.verticalCenter: parent.verticalCenter
       text: host.procStatus
-      color: Commons.Color.muted
+      color: host.uiMuted
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.bodySmall
     }
@@ -308,7 +310,7 @@ Rectangle {
       contentItem: Rectangle {
         implicitWidth: 6
         radius: 3
-        color: Commons.Color.foreground
+        color: host.uiForeground
         opacity: 0.55
       }
     }
@@ -340,7 +342,7 @@ Rectangle {
             width: parent.width
             height: Style.space(16)
             text: modelData.pid
-            color: Commons.Color.foreground
+            color: host.uiForeground
             font.family: host.bar.fontFamily
             font.pixelSize: Style.font.bodySmall
           }
@@ -380,7 +382,7 @@ Rectangle {
                 textFormat: Text.PlainText
                 height: Style.space(16)
                 text: modelData.name
-                color: Commons.Color.foreground
+                color: host.uiForeground
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
               }
@@ -427,7 +429,7 @@ Rectangle {
           Rectangle {
             anchors.fill: parent
             radius: 4
-            color: "#3b4261"
+            color: host.uiChipFill
           }
           Rectangle {
             id: progHandle
@@ -436,7 +438,7 @@ Rectangle {
             radius: 4
             x: (parent.width - width) * (progScroll.contentX
                  / Math.max(1, progScroll.contentWidth - progScroll.width))
-            color: "#565f89"
+            color: host.uiChipBorder
           }
           MouseArea {
             id: progBarMa
@@ -505,7 +507,7 @@ Rectangle {
                 textFormat: Text.PlainText
                 height: Style.space(16)
                 text: modelData.command
-                color: Commons.Color.foreground
+                color: host.uiForeground
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
               }
@@ -539,7 +541,7 @@ Rectangle {
           Rectangle {
             anchors.fill: parent
             radius: 4
-            color: "#3b4261"
+            color: host.uiChipFill
           }
           Rectangle {
             id: cmdHandle
@@ -548,7 +550,7 @@ Rectangle {
             radius: 4
             x: (parent.width - width) * (cmdScroll.contentX
                  / Math.max(1, cmdScroll.contentWidth - cmdScroll.width))
-            color: "#565f89"
+            color: host.uiChipBorder
           }
           MouseArea {
             id: cmdBarMa
@@ -612,7 +614,7 @@ Rectangle {
                 textFormat: Text.PlainText
                 height: Style.space(16)
                 text: modelData.user
-                color: Commons.Color.foreground
+                color: host.uiForeground
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
               }
@@ -646,7 +648,7 @@ Rectangle {
           Rectangle {
             anchors.fill: parent
             radius: 4
-            color: "#3b4261"
+            color: host.uiChipFill
           }
           Rectangle {
             id: userHandle
@@ -655,7 +657,7 @@ Rectangle {
             radius: 4
             x: (parent.width - width) * (userScroll.contentX
                  / Math.max(1, userScroll.contentWidth - userScroll.width))
-            color: "#565f89"
+            color: host.uiChipBorder
           }
           MouseArea {
             id: userBarMa
@@ -710,7 +712,7 @@ Rectangle {
             width: parent.width
             height: Style.space(16)
             text: modelData.cpu_pct.toFixed(1) + "%"
-            color: Commons.Color.foreground
+            color: host.uiForeground
             font.family: host.bar.fontFamily
             font.pixelSize: Style.font.bodySmall
           }
@@ -739,7 +741,7 @@ Rectangle {
             height: Style.space(16)
             horizontalAlignment: Text.AlignRight
             text: modelData.mem_mib.toFixed(1)
-            color: Commons.Color.foreground
+            color: host.uiForeground
             font.family: host.bar.fontFamily
             font.pixelSize: Style.font.bodySmall
           }
@@ -770,7 +772,7 @@ Rectangle {
             horizontalAlignment: Text.AlignRight
             text: modelData.gpu_pct === null ? "—"
               : modelData.gpu_pct.toFixed(1) + "%"
-            color: Commons.Color.foreground
+            color: host.uiForeground
             font.family: host.bar.fontFamily
             font.pixelSize: Style.font.bodySmall
           }
@@ -800,7 +802,7 @@ Rectangle {
             height: Style.space(16)
             horizontalAlignment: Text.AlignRight
             text: modelData.vram_mib.toFixed(0)
-            color: Commons.Color.foreground
+            color: host.uiForeground
             font.family: host.bar.fontFamily
             font.pixelSize: Style.font.bodySmall
           }
@@ -833,7 +835,7 @@ Rectangle {
                   ? "—"
                   : "↓" + host.fmtRate(modelData.read_bps || 0)
                     + " ↑" + host.fmtRate(modelData.write_bps || 0)
-            color: Commons.Color.foreground
+            color: host.uiForeground
             font.family: host.bar.fontFamily
             font.pixelSize: Style.font.bodySmall
           }

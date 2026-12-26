@@ -535,3 +535,21 @@ now renders its swatch with `shownColor` = override when set, else
 populated in Plugin, Omarchy-theme and White / grey modes instead of slashed
 empty boxes. A 1px muted border marks default rows and an accent border marks
 rows with a custom override (the popup already seeded from the base colour).
+
+**Theme backgrounds and logo colour (2026-12-26):** the appearance modes now
+theme the whole UI, not just the role palette. `AppearanceTheme.js` gained
+`resolveChrome(mode, colors)` (`PLUGIN_CHROME` Tokyo Night, `themeChrome()`
+from a theme's colors.toml, `GREY_CHROME` monochrome): `Panel.qml` exposes
+`uiBackground`, `uiForeground`, `uiMuted`, `uiAccent`, `uiUrgent`, `uiBrand`,
+`uiBorder`, `uiChip*` and `uiBand` from it. The Omarchy logo/brand follows the
+theme's `splash_accent` (the official startup-logo colour), else `accent`;
+plugin default uses Tokyo Night blue; grey mode grey. Pinned/followed themes
+also recolour the settings popup, Appearance tab, FlatDropdown, RangeColorPicker,
+ProcTable and qs.Ui TextField/Dropdown/Button/ToggleSwitch controls via the
+host `ui*` properties, and the popup card surfaces are overpainted by a
+theme-coloured rounded backdrop (the shell KeyboardPanel owns the original
+card background). Disk cards/graphs follow the theme background and the top
+band is `Util.alpha(uiForeground, 0.07)` so light themes stay readable.
+Verified live: Ristretto (warm dark), plugin default (blue), grey
+(monochrome), Matte Black (live dropdown change), Catppuccin Latte (light);
+settings restored to plugin / "" / {} and log clean.

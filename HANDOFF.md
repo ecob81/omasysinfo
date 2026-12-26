@@ -3730,3 +3730,27 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
   repopulates swatches/hexes from gruvbox palette; override shows colour +
   accent border + Reset colours; picker preview seeds #7daea3; reset works;
   state restored plugin/"" empty overrides.
+
+## Appearance themes: backgrounds + logo colour (2026-12-26)
+- User: themes should use different background colours and the Omarchy logo
+  should match the theme instead of staying orange.
+- AppearanceTheme.js: added PLUGIN_CHROME / GREY_CHROME / themeChrome() /
+  resolveChrome(mode, colors). Theme brand = splash_accent || accent (matches
+  Omarchy's startup logo); plugin brand = #7aa2f7; grey brand = #e0e0e0.
+  Theme background/foreground/muted/accent/urgent/border/chip colors derive
+  from colors.toml; grey background #1e1e1e.
+- Panel.qml: ui* chrome properties now come from resolveChrome (no more shell
+  Commons.Color or hardcoded orange brand); uiBand = 7% foreground overlay;
+  card backdrop Rectangle overpaints KeyboardPanel's OS-themed card with theme
+  background + accent border; disk card bg uses palGraphBg; top band and active
+  tab use uiBand/uiBackground; cog Button/ToggleSwitch themed.
+- SettingsPopup.qml + AppearanceTab.qml + ProcTable.qml + FlatDropdown.qml +
+  RangeColorPicker.qml: all remaining Commons.Color refs routed through host
+  ui* props; controls (TextField/Dropdown/FlatDropdown/Button/ToggleSwitch/
+  RangeColorPicker) receive explicit theme colors. Settings card backdrop same
+  as dashboard. FlatDropdown gained a `muted` property.
+- Verified live: Ristretto (warm #2c2525 + salmon logo/border), plugin default
+  (#1a1b26 blue), White/grey (#1e1e1e monochrome), Matte Black, Catppuccin
+  Latte light theme (readable dark text + light graph fills). Settings restored
+  to appearanceMode=plugin, appearanceTheme="", appearanceOverrides={}; tests
+  8/8 + 9/9; log clean.
