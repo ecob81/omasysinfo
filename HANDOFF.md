@@ -3719,3 +3719,14 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
   Panel.resetAppearanceOverrides().
 - Verified live: list fits without scrolling, swatch override + reset work,
   grey dims rows, state restored to plugin/"" empty overrides, log clean.
+
+## Appearance swatches populated (2026-12-26)
+- User: swatch boxes showed a slash in theme mode instead of the correct colour.
+- RangeColorPicker trigger now fills from new `shownColor` (override else
+  `defaultValue` base colour); muted 1px border for base rows, accent border
+  for overridden rows; slash kept only if neither colour exists. Popup already
+  seeded from `defaultValue`.
+- Verified live: plugin mode swatches match #7aa2f7 etc.; selecting Gruvbox
+  repopulates swatches/hexes from gruvbox palette; override shows colour +
+  accent border + Reset colours; picker preview seeds #7daea3; reset works;
+  state restored plugin/"" empty overrides.

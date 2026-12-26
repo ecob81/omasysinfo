@@ -5,8 +5,8 @@ import qs.Commons as Commons
 import qs.Ui
 
 // Full-spectrum colour picker used in the Appearance tab. The trigger is a
-// 16x16 swatch showing the current override (or a muted slashed swatch when
-// unset). The popup offers a hue slider + a saturation/value square (any
+// 16x16 swatch showing the colour in use: the override when set, else the
+// base colour from `defaultValue` (accent border marks an override). The popup offers a hue slider + a saturation/value square (any
 // colour, live preview), the 12-colour palette grid as quick presets, a
 // Default (clear) swatch, and a hex field for exact values. Emits
 // changed(hex) — "" means "back to default"; the host's
@@ -27,10 +27,10 @@ Item {
 
   // Current override colour as "#rrggbb", or "" for the default colour.
   property string value: ""
-  // Colour the popup preview starts from when `value` is empty (the base
-  // palette colour for this row), so opening an empty swatch shows the
-  // colour currently in use rather than an arbitrary hue.
+  // Base colour shown in the swatch (and used to seed the popup) when
+  // `value` is empty — the palette/theme colour for this row.
   property string defaultValue: ""
+  readonly property string shownColor: root.value !== "" ? root.value : root.defaultValue
   // Quick presets shown above the spectrum.
   property var palette: ["#7aa2f7", "#9ece6a", "#e0af68", "#bb9af7", "#7dcfff",
                          "#f7768e", "#ff9e64", "#2ac3de", "#c0caf5", "#9aa5ce",
@@ -115,12 +115,13 @@ Item {
     id: trigger
     anchors.fill: parent
     radius: Style.space(3)
-    color: root.value !== "" ? root.value : "transparent"
-    border.width: root.value !== "" ? 0 : 1.5
-    border.color: root.popupOpen ? root.accent : root.muted
+    color: root.shownColor !== "" ? root.shownColor : "transparent"
+    border.width: 1
+    border.color: root.popupOpen || root.value !== ""
+      ? root.accent : root.muted
 
     Rectangle {
-      visible: root.value === ""
+      visible: root.shownColor === ""
       width: Math.SQRT2 * (parent.width - 4)
       height: 1.5
       anchors.centerIn: parent

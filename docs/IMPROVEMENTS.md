@@ -528,3 +528,10 @@ removed too). The COLOURS list now contains only the 29 roles from
 `AT.ROLES`, grouped by dashboard area; each element's colour is set once and
 applies wherever that role is used (graphs, readouts, overlays and bar). The
 list fits on screen without scrolling.
+
+**Appearance swatches show resolved colours (2026-12-26):** `RangeColorPicker`
+now renders its swatch with `shownColor` = override when set, else
+`defaultValue` (the palette/theme base colour), so the COLOURS list is
+populated in Plugin, Omarchy-theme and White / grey modes instead of slashed
+empty boxes. A 1px muted border marks default rows and an accent border marks
+rows with a custom override (the popup already seeded from the base colour).
