@@ -1576,7 +1576,6 @@ KeyboardPanel {
                       textFormat: Text.PlainText
                       elide: Text.ElideRight
                       text: modelData.name || modelData.short
-                      elide: Text.ElideRight
                       color: host.uiForeground
                       font.family: host.bar.fontFamily
                       font.pixelSize: Style.font.bodySmall
