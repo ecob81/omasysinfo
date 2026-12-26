@@ -1893,25 +1893,23 @@ Panel {
 
   // Palette: base is the plugin's Tokyo Night set; the Appearance tab
   // (docs/IMPROVEMENTS.md C8) can override each role, derive the base from
-  // an Omarchy theme, or force a white/grey monochrome palette. Resolution
-  // order per role: white/grey mode > appearanceOverrides[role] >
-  // Omarchy-theme-derived ("omarchy" mode) > the hardcoded fallback below.
+  // an Omarchy theme, or pick the white/grey monochrome base palette.
+  // Resolution order per role: appearanceOverrides[role] > white/grey
+  // palette ("grey" mode) > Omarchy-theme-derived ("omarchy" mode) > the
+  // hardcoded fallback below. Overrides apply on top of every base palette.
   function palColor(role, fallback) {
-    // White / grey is a complete monochrome mode: it also overrides stored
-    // per-role picks (which come back when another base palette is chosen).
-    if (root.monoGrey) {
+    var o = root.appearanceOverrides[role]
+    if (o) return Qt.color(o)
+    if (root.appearanceMode === "grey") {
       var g = AT.greyPalette()
       return Qt.color(g[role] || fallback)
     }
-    var o = root.appearanceOverrides[role]
-    if (o) return Qt.color(o)
     if (root.appearanceMode === "omarchy" && root.omarchyThemeColors) {
       var p = AT.derivePalette(root.omarchyThemeColors, {})
       if (p[role]) return Qt.color(p[role])
     }
     return Qt.color(fallback)
   }
-  readonly property bool monoGrey: root.appearanceMode === "grey"
   // Chrome colours (card background, labels, icons, alerts, logo, chips)
   // follow the selected appearance theme — plugin default, pinned/OS
   // Omarchy theme or white/grey — rather than the shell's current OS theme.
@@ -4962,7 +4960,7 @@ Panel {
                   radius: Style.space(6)
                   border.width: 1
                   border.color: root.palRule
-                  color: Util.alpha(root.monoGrey ? "#2e2e2e" : root.palGraphBg, 0.5)
+                  color: Util.alpha(root.palGraphBg, 0.5)
 
                   // Bar + graph side by side; label and temp sit 4px above the bar.
                   Row {

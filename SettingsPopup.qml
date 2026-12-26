@@ -391,39 +391,6 @@ KeyboardPanel {
                 width: Style.space(14)
                 height: Style.space(14)
                 radius: Style.space(3)
-                color: host.showCaseDiagram ? host.uiAccent : "transparent"
-                border.width: 1.5
-                border.color: host.showCaseDiagram ? host.uiAccent : host.uiMuted
-                MouseArea {
-                  anchors.fill: parent
-                  onClicked: {
-                    var v = !host.showCaseDiagram
-                    // Turning the tab off while it is open drops back to
-                    // SYSTEM, so the window never sits on a hidden tab.
-                    var patch = { showCaseDiagram: v }
-                    if (!v && host.mainTab === 2) patch.mainTab = 0
-                    host.persistSettings(patch)
-                  }
-                }
-              }
-              Text {
-                textFormat: Text.PlainText
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Show case diagram tab (CASE)"
-                color: host.uiForeground
-                font.family: host.bar.fontFamily
-                font.pixelSize: Style.font.body
-              }
-            }
-            Row {
-              width: parent.width
-              spacing: Style.space(8)
-
-              Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: Style.space(14)
-                height: Style.space(14)
-                radius: Style.space(3)
                 color: host.procsInMain ? host.uiAccent : "transparent"
                 border.width: 1.5
                 border.color: host.procsInMain ? host.uiAccent : host.uiMuted
@@ -1755,12 +1722,45 @@ KeyboardPanel {
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
             }
+            Row {
+              width: parent.width
+              spacing: Style.space(8)
+
+              Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Style.space(14)
+                height: Style.space(14)
+                radius: Style.space(3)
+                color: host.showCaseDiagram ? host.uiAccent : "transparent"
+                border.width: 1.5
+                border.color: host.showCaseDiagram ? host.uiAccent : host.uiMuted
+                MouseArea {
+                  anchors.fill: parent
+                  onClicked: {
+                    var v = !host.showCaseDiagram
+                    // Turning the tab off while it is open drops back to
+                    // SYSTEM, so the window never sits on a hidden tab.
+                    var patch = { showCaseDiagram: v }
+                    if (!v && host.mainTab === 2) patch.mainTab = 0
+                    host.persistSettings(patch)
+                  }
+                }
+              }
+              Text {
+                textFormat: Text.PlainText
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Show case diagram tab (CASE)"
+                color: host.uiForeground
+                font.family: host.bar.fontFamily
+                font.pixelSize: Style.font.body
+              }
+            }
             Text {
               width: parent.width
               visible: !host.showCaseDiagram
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
-              text: "The CASE tab is hidden — enable \"Show case diagram tab (CASE)\" in the Window tab."
+              text: "The CASE tab is hidden — tick \"Show case diagram tab (CASE)\" above."
               color: host.uiAccent
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall

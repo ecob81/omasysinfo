@@ -15,6 +15,8 @@ import "AppearanceTheme.js" as AT
 //
 // Panel-side API this tab expects:
 //   host.appearanceMode          string  "plugin" | "omarchy" | "grey"
+//                                (all base palettes are chosen from the Theme
+//                                 dropdown; "plugin" and "grey" are base palettes)
 //   host.setAppearanceMode(m)    persists { appearanceMode: m }
 //   host.appearanceOverrides     object  role -> "#hex" (copyObj of the
 //                                setting, so reactive)
@@ -33,7 +35,9 @@ Column {
   width: parent ? parent.width : 0
   spacing: Style.space(6)
 
+  readonly property string pluginValue: "__plugin__"
   readonly property string followValue: "__follow__"
+  readonly property string greyValue: "__grey__"
   readonly property real cellWidth: (width - Style.space(16)) / 2
 
   // Resolved base colour per role for the selected palette (before
@@ -50,7 +54,6 @@ Column {
     return out
   }
   function effectiveHex(id) {
-    if (host.appearanceMode === "grey") return root.basePalette[id]
     return host.appearanceOverrides[id] || root.basePalette[id]
   }
   function countKeys(obj) {
@@ -101,124 +104,54 @@ Column {
     font.bold: true
   }
 
-  Repeater {
-    model: [
-      { id: "plugin", label: "Plugin default (Tokyo Night)" },
-      { id: "omarchy", label: "Omarchy theme" },
-      { id: "grey", label: "White / grey (monochrome)" }
-    ]
-
-    delegate: Column {
-      required property var modelData
-      width: parent.width
-      spacing: Style.space(4)
-
-      Item {
-        width: parent.width
-        height: Style.space(20)
-
-        Row {
-          anchors.fill: parent
-          spacing: Style.space(8)
-
-          Rectangle {
-            anchors.verticalCenter: parent.verticalCenter
-            width: Style.space(14)
-            height: Style.space(14)
-            radius: Style.space(3)
-            color: host.appearanceMode === modelData.id ? host.uiAccent : "transparent"
-            border.width: 1.5
-            border.color: host.appearanceMode === modelData.id ? host.uiAccent : host.uiMuted
-          }
-          Text {
-            anchors.verticalCenter: parent.verticalCenter
-            textFormat: Text.PlainText
-            text: modelData.label
-            color: host.uiForeground
-            font.family: host.bar.fontFamily
-            font.pixelSize: Style.font.body
-          }
-        }
-        MouseArea {
-          anchors.fill: parent
-          cursorShape: Qt.PointingHandCursor
-          onClicked: host.setAppearanceMode(modelData.id)
-        }
-      }
-
-      // Theme picker lives under the Omarchy theme option (always visible,
-      // even in the other modes — picking one switches to Omarchy theme).
-      // The follow option uses a non-empty sentinel so FlatDropdown treats
-      // it as a real selection (value "" renders the placeholder colour).
-      Column {
-        visible: modelData.id === "omarchy"
-        x: Style.space(22)
-        width: parent.width - Style.space(22)
-        spacing: Style.space(3)
-
-        Row {
-          width: parent.width
-          spacing: Style.space(8)
-
-          Text {
-            anchors.verticalCenter: parent.verticalCenter
-            textFormat: Text.PlainText
-            text: "Theme"
-            color: host.uiMuted
-            font.family: host.bar.fontFamily
-            font.pixelSize: Style.font.bodySmall
-          }
-          FlatDropdown {
-            anchors.verticalCenter: parent.verticalCenter
-            width: Style.space(240)
-            foreground: host.uiForeground
-            muted: host.uiMuted
-            background: host.uiBackground
-            popupBorder: host.uiBorder
-            accent: host.uiAccent
-            value: host.appearanceTheme === "" ? root.followValue : host.appearanceTheme
-            options: {
-              var out = [{ value: root.followValue, label: "Follow current OS theme" }]
-              var names = host.omarchyThemes || []
-              for (var i = 0; i < names.length; i++)
-                out.push({ value: names[i], label: AT.themeLabel(names[i]) })
-              return out
-            }
-            onChanged: function(v) {
-              host.setAppearanceTheme(v === root.followValue ? "" : v)
-            }
-          }
-        }
-
-        Text {
-          width: parent.width
-          visible: host.appearanceMode === "omarchy"
-          textFormat: Text.PlainText
-          wrapMode: Text.WordWrap
-          color: host.omarchyThemeColors ? host.uiMuted : host.uiAccent
-          font.family: host.bar.fontFamily
-          font.pixelSize: Style.font.bodySmall
-          text: host.omarchyThemeColors
-            ? (host.appearanceTheme === ""
-               ? "Following the active OS theme's colors.toml."
-               : "Pinned to \"" + AT.themeLabel(host.appearanceTheme) + "\" — the active OS theme is ignored.")
-            : "Theme colours not loaded yet — they appear after the next sample."
-        }
-      }
+  // All base palettes live in this one dropdown: plugin default, follow or
+  // pin an Omarchy theme, or the white/grey monochrome base. Non-empty
+  // sentinels keep FlatDropdown's trigger out of the muted placeholder state.
+  FlatDropdown {
+    width: Style.space(260)
+    foreground: host.uiForeground
+    muted: host.uiMuted
+    background: host.uiBackground
+    popupBorder: host.uiBorder
+    accent: host.uiAccent
+    value: host.appearanceMode === "plugin" ? root.pluginValue
+      : (host.appearanceMode === "grey" ? root.greyValue
+         : (host.appearanceTheme === "" ? root.followValue : host.appearanceTheme))
+    options: {
+      var out = [
+        { value: root.pluginValue, label: "Plugin default (Tokyo Night)" },
+        { value: root.followValue, label: "Follow current OS theme" },
+        { value: root.greyValue, label: "White / grey (monochrome)" }
+      ]
+      var names = host.omarchyThemes || []
+      for (var i = 0; i < names.length; i++)
+        out.push({ value: names[i], label: AT.themeLabel(names[i]) })
+      return out
+    }
+    onChanged: function(v) {
+      if (v === root.pluginValue) host.setAppearanceMode("plugin")
+      else if (v === root.greyValue) host.setAppearanceMode("grey")
+      else host.setAppearanceTheme(v === root.followValue ? "" : v)
     }
   }
 
   Text {
     width: parent.width
-    visible: host.appearanceMode !== "omarchy"
     wrapMode: Text.WordWrap
     textFormat: Text.PlainText
-    color: host.uiMuted
+    color: host.appearanceMode === "omarchy" && !host.omarchyThemeColors
+      ? host.uiAccent : host.uiMuted
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.bodySmall
-    text: host.appearanceMode === "grey"
-      ? "Everything is drawn in white and grey; custom colours below are ignored."
-      : "Built-in Tokyo Night palette; custom colours below apply on top of it."
+    text: host.appearanceMode === "plugin"
+      ? "Built-in Tokyo Night palette; custom colours below apply on top of it."
+      : (host.appearanceMode === "grey"
+         ? "White / grey monochrome base palette; custom colours below apply on top of it."
+         : (host.omarchyThemeColors
+            ? (host.appearanceTheme === ""
+               ? "Following the active OS theme's colors.toml."
+               : "Pinned to \"" + AT.themeLabel(host.appearanceTheme) + "\" — the active OS theme is ignored.")
+            : "Theme colours not loaded yet — they appear after the next sample."))
   }
 
   // ---- colours list --------------------------------------------------------
@@ -261,9 +194,7 @@ Column {
     color: host.uiMuted
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.bodySmall
-    text: host.appearanceMode === "grey"
-      ? "Ignored while White / grey is selected — saved picks return with another palette."
-      : "Click a swatch to pick a custom colour; an empty swatch follows the base palette. The hex shows the colour in use."
+    text: "Click a swatch to pick a custom colour; an empty swatch follows the base palette. The hex shows the colour in use."
   }
 
   Repeater {
@@ -317,7 +248,6 @@ Column {
             width: root.cellWidth
             height: Style.space(20)
             spacing: Style.space(6)
-            opacity: host.appearanceMode === "grey" ? 0.5 : 1.0
 
             Text {
               anchors.verticalCenter: parent.verticalCenter

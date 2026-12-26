@@ -275,6 +275,47 @@ def test_appearance_roles_independent_per_sensor():
     for rid in ("CpuTemp", "RamTemp", "GpuTemp", "VramTemp", "ExtraTemp", "WifiTemp"):
         assert rid in migr, rid + " missing from Temp override migration"
 
+def test_white_grey_in_theme_dropdown_with_overrides():
+    # White / grey is a base palette in the Theme dropdown, and per-role
+    # overrides apply on top of it like every other base palette.
+    panel = (ROOT / "Panel.qml").read_text()
+    pal = re.search(r"function palColor\(role, fallback\) \{.*?\n  \}", panel, re.S).group(0)
+    assert pal.index("appearanceOverrides[role]") < pal.index('appearanceMode === "grey"'), \
+        "white/grey bypasses colour overrides"
+    assert "monoGrey" not in panel, "removed monochrome bypass still referenced"
+    tab = (ROOT / "appearance/AppearanceTab.qml").read_text()
+    assert 'id: "grey"' not in tab, "White / grey is still a separate palette radio"
+    assert 'id: "plugin"' not in tab, "Plugin default is still a separate palette radio"
+    assert 'pluginValue' in tab and 'label: "Plugin default (Tokyo Night)"' in tab
+    assert 'greyValue' in tab and 'label: "White / grey (monochrome)"' in tab
+    assert 'host.setAppearanceMode("plugin")' in tab
+    assert 'host.setAppearanceMode("grey")' in tab
+    assert "paletteActive" not in tab, "palette radio selection code remains"
+    assert "appearanceOverrides[id] || root.basePalette[id]" in tab
+    assert 'opacity: host.appearanceMode === "grey"' not in tab
+    assert "Ignored while White / grey" not in tab
+    theme = (ROOT / "appearance/AppearanceTheme.js").read_text()
+    assert "Per-role overrides still apply on top." in theme
+    manifest = json.loads((ROOT / "manifest.json").read_text())
+    schema = {s["key"]: s for s in manifest["barWidget"]["schema"]}
+    assert "overrides are ignored" not in schema["appearanceMode"]["description"].lower()
+    assert "including White / grey" in schema["appearanceOverrides"]["description"]
+def test_show_case_diagram_checkbox_lives_in_case_tab():
+    popup = (ROOT / "SettingsPopup.qml").read_text()
+    window_start = popup.index("settingsTabIndex === 1")
+    bar_start = popup.index("settingsTabIndex === 2")
+    case_start = popup.index("settingsTabIndex === 5")
+    assert window_start < bar_start < case_start
+    window_tab = popup[window_start:bar_start]
+    case_tab = popup[case_start:]
+    assert "showCaseDiagram" not in window_tab, "checkbox still in Window tab"
+    assert 'text: "Show case diagram tab (CASE)"' in case_tab
+    assert "The CASE tab is hidden — tick" in case_tab
+    assert "in the Window tab" not in case_tab
+    manifest = json.loads((ROOT / "manifest.json").read_text())
+    schema = {s["key"]: s for s in manifest["barWidget"]["schema"]}
+    assert "Case settings tab" in schema["showCaseDiagram"]["description"]
+
 def find_qmllint():
     for cand in (shutil.which("qmllint"), "/usr/lib/qt6/bin/qmllint"):
         if cand and Path(cand).exists():

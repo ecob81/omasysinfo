@@ -574,3 +574,27 @@ process title/headers, AI VRAM): each changed only its own elements; Reset
 colours cleared them; migration of a saved `Temp` override was observed;
 settings restored to plugin/""/{}; static 9/9 (new role-independence/coverage
 test) + sampler 9/9; log clean.
+
+**Base palette in Theme dropdown, overrides apply (2026-12-26):** user asked
+why White / grey disabled every colour control, then asked to put the base
+choices in the Theme dropdown and drop the checkboxes. The BASE PALETTE
+radios are gone: one Theme dropdown now lists Plugin default (Tokyo Night),
+Follow current OS theme, White / grey (monochrome), then installed themes.
+Plugin/grey persist appearanceMode; follow/pinned persist
+appearanceTheme and appearanceMode=omarchy. `Panel.palColor()` resolves
+overrides first, then the grey palette, then the theme-derived palette, then
+the plugin fallback, so per-role picks recolour elements on top of the
+monochrome base (chrome stays grey via `resolveChrome`). Appearance rows are
+no longer dimmed and the old "ignored" notes are gone; the disk-card tint now
+also follows `palGraphBg`. Manifest schema descriptions updated; static test
+covers dropdown placement and override precedence. Verified live: selecting
+options in the dropdown sets the matching mode, grey base renders with full
+colour controls active, an override recolours its element on top of grey,
+and settings are restored afterwards.
+
+**Show case diagram checkbox moved to Case tab (2026-12-26):** the "Show case
+diagram tab (CASE)" checkbox moved from the Window tab to the top of the Case
+tab, below the layout intro and above the "tab is hidden" note (reworded to
+point above). Turning it off still drops the window back to SYSTEM if CASE was
+active. Manifest description and README updated; new static test checks the
+checkbox appears only in the Case tab section.

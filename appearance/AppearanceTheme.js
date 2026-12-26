@@ -156,10 +156,10 @@ function derivePalette(colors, overrides) {
   return out
 }
 
-// White / grey: a full monochrome scheme — white titles, light-grey values
-// and graph lines, dark-grey graph backgrounds. Independent of any Omarchy
-// theme; selected by appearanceMode === "grey", which forces these colours
-// over per-role overrides and per-sensor colours.
+// White / grey: a full monochrome base palette — white titles, light-grey
+// values and graph lines, dark-grey graph backgrounds. Independent of any
+// Omarchy theme; selected by appearanceMode === "grey" (via the Appearance
+// tab's Theme dropdown). Per-role overrides still apply on top.
 var GREYSCALE = {
   CpuTitle: "#ffffff", CpuPct: "#d0d0d0", CpuPower: "#c8c8c8",
   LoadGraph: "#c0c0c0", CpuTemp: "#c8c8c8",

@@ -63,6 +63,8 @@ The gear icon in the dashboard header opens the settings popup:
   RPM) for graphs, readout colours, Case diagrams and temperature alerts
 - **Window tab** — rename sections, enable/disable sections, targets and disks,
   disk order
+- **Case tab** — show/hide the CASE tab, pick the case diagram layout and map
+  sensors to its readouts
 - **Other tab** — stay-open mode, refresh rate (1–10 s), graph range (1–30 min),
   process list in the main window
 

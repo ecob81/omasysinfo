@@ -192,7 +192,7 @@
         "type": "bool",
         "label": "Show case diagram tab",
         "defaultValue": false,
-        "description": "Adds a CASE tab to the main window with a diagram of the build. Edit via the Window settings tab."
+        "description": "Adds a CASE tab to the main window with a diagram of the build. Toggle in the Case settings tab."
       },
       {
         "key": "caseDiagramLayout",
@@ -241,13 +241,13 @@
           "grey"
         ],
         "defaultValue": "plugin",
-        "description": "Plugin default = the built-in Tokyo Night palette. Omarchy theme = derive the palette from an Omarchy theme's colors.toml (the current OS theme or any installed theme pinned in the Appearance tab). White / grey = force a monochrome white/grey palette (colour overrides are ignored while active)."
+        "description": "All base palettes are selected from the Appearance tab's Theme dropdown: Plugin default = the built-in Tokyo Night palette; Omarchy theme = derive the palette from an Omarchy theme's colors.toml (the current OS theme or any installed theme pinned there); White / grey = monochrome base palette. Per-role overrides apply on top of every base palette."
       },
       {
         "key": "appearanceOverrides",
         "type": "object",
         "label": "Colour overrides",
-        "description": "Per-component colour overrides on top of the base palette (role id -> #hex), edited in the Appearance tab. Ignored in White / grey mode."
+        "description": "Per-component colour overrides on top of the base palette (role id -> #hex), edited in the Appearance tab. Apply in every base palette, including White / grey."
       },
       {
         "key": "sensorRanges",
@@ -320,7 +320,7 @@
         "type": "string",
         "label": "Omarchy theme",
         "defaultValue": "",
-        "description": "Empty follows the current OS theme; a theme folder name pins that theme's palette regardless of the OS setting. Edit via the Appearance tab."
+        "description": "Empty follows the current OS theme; a theme folder name pins that theme's palette regardless of the OS setting. White / grey is selected from the same Theme dropdown and stored as appearanceMode grey. Edit via the Appearance tab."
       }
     ]
   }

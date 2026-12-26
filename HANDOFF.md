@@ -3773,3 +3773,24 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
   its own elements; Reset colours cleared overrides; saved Temp override
   migration observed; settings restored plugin/""/{}; static 9/9 + sampler
   9/9; log clean.
+
+## Base palette in Theme dropdown + overrides apply (2026-12-26)
+- User: asked why White / grey disabled all colour controls; asked to move
+  the base choices into the Theme dropdown and remove the checkboxes. One
+  FlatDropdown under BASE PALETTE now lists Plugin default (Tokyo Night),
+  Follow current OS theme, White / grey (monochrome), then installed themes.
+  Selecting plugin/grey persists appearanceMode plugin/grey via
+  setAppearanceMode; follow/theme persists appearanceTheme + mode omarchy.
+- Panel.palColor: overrides first, then grey palette, then theme-derived,
+  then plugin fallback; monoGrey bypass removed. Disk-card tint uses
+  palGraphBg. AppearanceTab rows no longer dim/ignore in grey, notes updated,
+  effectiveHex always override || basePalette. Manifest descriptions updated.
+- tests: static test guards dropdown placement (plugin + grey) + override
+  precedence.
+- Verified live: dropdown selects grey; override works on top; restored afterwards.
+
+## Show case diagram checkbox moved to Case tab (2026-12-26)
+- SettingsPopup.qml: checkbox row moved from Tab 2 (Window) to Tab 6 (Case),
+  below the layout intro, above the hidden-note (now says tick above).
+- manifest showCaseDiagram description + README updated.
+- tests: new static test checks checkbox only in the Case tab section.
