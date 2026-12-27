@@ -54,8 +54,8 @@ Column {
     return out
   }
   function effectiveHex(id) {
-    if (host.appearanceSingle !== "") return host.appearanceSingle
-    return host.appearanceOverrides[id] || root.basePalette[id]
+    return host.appearanceOverrides[id]
+      || (host.appearanceSingle !== "" ? host.appearanceSingle : root.basePalette[id])
   }
   function countKeys(obj) {
     return obj ? Object.keys(obj).length : 0
@@ -172,29 +172,26 @@ Column {
       accent: host.uiAccent
       onChanged: function(hex) { host.setAppearanceSingle(hex) }
     }
-    Column {
+    Text {
+      textFormat: Text.PlainText
       anchors.verticalCenter: parent.verticalCenter
-      spacing: Style.space(1)
-      Text {
-        textFormat: Text.PlainText
-        text: "One colour for everything"
-        color: host.uiForeground
-        font.family: host.bar.fontFamily
-        font.pixelSize: Style.font.bodySmall
-        font.bold: true
-      }
-      Text {
-        width: parent.width - singleSwatch.width - Style.space(8)
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        text: host.appearanceSingle !== ""
-          ? "Every element is painted with this colour; the list below is ignored until the swatch is cleared."
-          : "Pick a colour to paint every element with it; clear the swatch to use the per-element colours."
-        color: host.uiMuted
-        font.family: host.bar.fontFamily
-        font.pixelSize: Style.font.bodySmall
-      }
+      text: "One colour for everything"
+      color: host.uiForeground
+      font.family: host.bar.fontFamily
+      font.pixelSize: Style.font.bodySmall
+      font.bold: true
     }
+  }
+  Text {
+    width: parent.width
+    wrapMode: Text.WordWrap
+    textFormat: Text.PlainText
+    text: host.appearanceSingle !== ""
+      ? "Everything without its own pick below is painted with this colour; per-element colours still win."
+      : "Pick a colour to paint everything without its own pick below; clear the swatch to use the base palette."
+    color: host.uiMuted
+    font.family: host.bar.fontFamily
+    font.pixelSize: Style.font.bodySmall
   }
 
   // ---- colours list --------------------------------------------------------
@@ -237,7 +234,7 @@ Column {
     color: host.uiMuted
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.bodySmall
-    text: "Click a swatch to pick a custom colour; an empty swatch follows the base palette. The hex shows the colour in use."
+    text: "Click a swatch to pick a custom colour; an empty swatch follows the base palette (or the one-colour swatch above). The hex shows the colour in use."
   }
 
   Repeater {

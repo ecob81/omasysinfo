@@ -1898,10 +1898,11 @@ Panel {
   // palette ("grey" mode) > Omarchy-theme-derived ("omarchy" mode) > the
   // hardcoded fallback below. Overrides apply on top of every base palette.
   function palColor(role, fallback) {
-    // One-colour mode: a single swatch paints every element the same.
-    if (root.appearanceSingle !== "") return Qt.color(root.appearanceSingle)
+    // Per-role picks win; otherwise one-colour mode paints the rest with a
+    // single colour; then the base palette (grey / theme / plugin default).
     var o = root.appearanceOverrides[role]
     if (o) return Qt.color(o)
+    if (root.appearanceSingle !== "") return Qt.color(root.appearanceSingle)
     if (root.appearanceMode === "grey") {
       var g = AT.greyPalette()
       return Qt.color(g[role] || fallback)
@@ -1917,10 +1918,16 @@ Panel {
   // Omarchy theme or white/grey — rather than the shell's current OS theme.
   readonly property var uiChrome: AT.resolveChrome(root.appearanceMode, root.omarchyThemeColors)
   readonly property color uiBackground: root.uiChrome.background
-  readonly property color uiForeground: root.uiChrome.foreground
+  // Content tones follow one-colour mode so "everything" really is one
+  // colour; structure tones (background, borders, chips) stay chrome so the
+  // settings UI stays readable.
+  readonly property color uiForeground: root.appearanceSingle !== ""
+    ? Qt.color(root.appearanceSingle) : root.uiChrome.foreground
   readonly property color uiMuted: root.uiChrome.muted
-  readonly property color uiAccent: root.uiChrome.accent
-  readonly property color uiUrgent: root.uiChrome.urgent
+  readonly property color uiAccent: root.appearanceSingle !== ""
+    ? Qt.color(root.appearanceSingle) : root.uiChrome.accent
+  readonly property color uiUrgent: root.appearanceSingle !== ""
+    ? Qt.color(root.appearanceSingle) : root.uiChrome.urgent
   readonly property color uiBrand: root.uiChrome.brand
   readonly property color uiBorder: root.uiChrome.border
   readonly property color uiChipBorder: root.uiChrome.chipBorder

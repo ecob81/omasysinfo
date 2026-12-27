@@ -3808,3 +3808,10 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
 - appearanceSingle: one-colour swatch in Appearance tab; authoritative in
   palColor/effectiveHex; Reset colours clears it; manifest schema entry.
 - tests/test_static.py 12/12, sampler 9/9; deployed + restart clean.
+
+## One-colour fixes (2026-12-27)
+- palColor/effectiveHex: overrides > single > grey/theme > fallback.
+- uiForeground/uiAccent/uiUrgent single-aware; chrome structure tones not.
+- CaseDiagram/Ridge tokens + dieColor/coolantColor via tone() = single colour.
+- AppearanceTab: swatch+title row, full-width description line.
+- Tests 12/12 + 9/9; deployed, restart clean.

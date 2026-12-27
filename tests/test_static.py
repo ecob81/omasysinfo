@@ -291,7 +291,7 @@ def test_white_grey_in_theme_dropdown_with_overrides():
     assert 'host.setAppearanceMode("plugin")' in tab
     assert 'host.setAppearanceMode("grey")' in tab
     assert "paletteActive" not in tab, "palette radio selection code remains"
-    assert "appearanceOverrides[id] || root.basePalette[id]" in tab
+    assert "host.appearanceOverrides[id]" in tab and "root.basePalette[id]" in tab
     assert 'opacity: host.appearanceMode === "grey"' not in tab
     assert "Ignored while White / grey" not in tab
     theme = (ROOT / "appearance/AppearanceTheme.js").read_text()
@@ -332,10 +332,12 @@ def test_appearance_single_colour_and_icons():
     proc = (ROOT / "ProcTable.qml").read_text()
     assert proc.count("host.palProcText") >= 9, "process rows not on ProcText"
     assert 'palColor("ProcText"' in panel
-    # Single colour is authoritative in the panel and shown in the tab.
+    # One colour sits between overrides and the base palettes, in both the
+    # panel and the tab's hex display.
     assert 'if (root.appearanceSingle !== "") return Qt.color(root.appearanceSingle)' in panel
+    assert panel.index("appearanceOverrides[role]") < panel.index('appearanceSingle !== ""')
     assert "appearanceSingle" in tab and "setAppearanceSingle" in tab
-    assert "if (host.appearanceSingle !== \"\") return host.appearanceSingle" in tab
+    assert tab.index("appearanceOverrides[id]") < tab.index('appearanceSingle !== ""')
     manifest = json.loads((ROOT / "manifest.json").read_text())
     schema = {s["key"]: s for s in manifest["barWidget"]["schema"]}
     assert schema["appearanceSingle"]["type"] == "string"

@@ -625,3 +625,19 @@ the same colour" option. Changes:
   `effectiveHex` shows it, the colours list notes it is ignored, and Reset
   colours clears it too. Manifest schema entry added.
 - Tests extended (12 static); deployed, restart clean.
+
+**One-colour fixes (2026-12-27):** user reported elements ignoring the
+one-colour swatch, per-element picks dead while it was set, and the swatch
+note text piled too high. Fixes:
+- Precedence flipped: per-element overrides win, then one-colour, then base
+  palette (panel palColor + tab effectiveHex); note text updated.
+- Dashboard content tones (uiForeground/uiAccent/uiUrgent) now follow
+  one-colour mode, so info lines, summaries, rename warnings, tab separators
+  and the swap bar's urgent end respond; structure tones (background,
+  borders, chips, brand logo) stay chrome for readability.
+- Case diagram (both layouts) collapses to the one colour: its drawing
+  tokens, die heat colour and coolant gradient route through a tone()
+  helper; Range-driven elements blend within the same colour.
+- Swatch row is swatch + title only; the description is a full-width line
+  below, so the block takes two tidy lines.
+- Tests updated (12/12 static, 9/9 sampler); deployed + restart clean.
