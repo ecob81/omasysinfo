@@ -3815,3 +3815,7 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
 - CaseDiagram/Ridge tokens + dieColor/coolantColor via tone() = single colour.
 - AppearanceTab: swatch+title row, full-width description line.
 - Tests 12/12 + 9/9; deployed, restart clean.
+
+## Colour picker on-screen (2026-12-27)
+- RangeColorPicker.popup: onAboutToShow flips above the trigger near the
+  window bottom and clamps x within the window.

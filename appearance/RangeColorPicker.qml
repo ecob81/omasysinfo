@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Window
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -137,6 +138,24 @@ Item {
   }
 
   // ---- popup ------------------------------------------------------------
+  // Positioning: below the trigger by default, but flipped above it (and
+  // clamped horizontally) whenever it would run off the settings window —
+  // pickers in the tab's bottom rows would otherwise open half off-screen.
+  function positionPopup() {
+    var win = root.Window ? root.Window.window : null
+    var scene = root.mapToItem(null, 0, 0)
+    var winW = win ? win.width : 100000
+    var winH = win ? win.height : 100000
+    var h = popup.implicitHeight + 2 * popup.padding
+      + trigger.height + Style.spacing.xxs
+    popup.y = (scene.y + h > winH)
+      ? -(popup.implicitHeight + 2 * popup.padding + Style.spacing.xxs)
+      : trigger.height + Style.spacing.xxs
+    var maxX = winW - popup.width - scene.x
+    var minX = -scene.x
+    popup.x = Math.max(minX, Math.min(0, maxX))
+  }
+
   Popup {
     id: popup
     x: 0
@@ -146,6 +165,7 @@ Item {
     padding: Style.space(8)
     focus: true
 
+    onAboutToShow: root.positionPopup()
     onOpened: root.seedFromValue()
 
     background: Rectangle {

@@ -641,3 +641,9 @@ note text piled too high. Fixes:
 - Swatch row is swatch + title only; the description is a full-width line
   below, so the block takes two tidy lines.
 - Tests updated (12/12 static, 9/9 sampler); deployed + restart clean.
+
+**Colour picker stays on screen (2026-12-27):** the RangeColorPicker popup
+opened straight below its swatch, so pickers in the Appearance tab's bottom
+rows ran off the settings window. It now flips above the trigger when there
+is not enough room below and is clamped horizontally inside the window.
+Deployed; restart clean.
