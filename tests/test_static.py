@@ -209,8 +209,12 @@ def test_appearance_roles_independent_per_sensor():
 
     panel = (ROOT / "Panel.qml").read_text()
     props = re.findall(r'readonly property color (pal\w+):\s*root\.palColor\("(\w+)"', panel)
-    assert set(r for _, r in props) == set(role_ids), "role/pal property mismatch"
-    assert len(props) == len(role_ids), "one pal property per role"
+    # WifiGraphBg intentionally layers on GraphBg instead of calling
+    # palColor, so an unset pick follows the shared Graph background.
+    assert set(r for _, r in props) | {"WifiGraphBg"} == set(role_ids), \
+        "role/pal property mismatch"
+    assert len(props) + 1 == len(role_ids), "one pal property per role"
+    assert "root.appearanceOverrides.WifiGraphBg" in panel and "root.palGraphBg" in panel
 
     all_qml = panel + (ROOT / "ProcTable.qml").read_text()
     for prop, rid in props:

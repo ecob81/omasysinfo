@@ -1973,7 +1973,10 @@ Panel {
   readonly property color palWifiTemp:   root.palColor("WifiTemp", "#7dcfff")
   readonly property color palWifiBarLit: root.palColor("WifiBarLit", "#449dab")
   readonly property color palWifiBarOff: root.palColor("WifiBarOff", "#414868")
-  readonly property color palWifiGraphBg: root.palColor("WifiGraphBg", "#1f2f33")
+  // WiFi graph background: the WifiGraphBg pick wins; unset it follows the
+  // shared Graph background (overrides included).
+  readonly property color palWifiGraphBg: root.appearanceOverrides.WifiGraphBg
+    ? Qt.color(root.appearanceOverrides.WifiGraphBg) : root.palGraphBg
   readonly property color palAiTitle:    root.palColor("AiTitle", "#e5c07b")
   readonly property color palAiValue:    root.palColor("AiValue", "#e5c07b")
   readonly property color palAiVram:     root.palColor("AiVram", "#9ece6a")
@@ -1993,6 +1996,7 @@ Panel {
   readonly property color palCaseIcon:   root.palColor("CaseIcon", "#7aa2f7")
   readonly property color palRule:       root.palColor("Rule", "#2f3549")
   readonly property color palGraphBg:    root.palColor("GraphBg", "#24283b")
+  readonly property color palDiskBg:     root.palColor("DiskBg", "#24283b")
   // Hot endpoint of the graph redline gradient: the top third of every main
   // series fades to this so a trace climbing toward max reads red.
   readonly property color palGraphHot:   root.palColor("GraphHot", "#f7768e")
@@ -4988,7 +4992,7 @@ Panel {
                   radius: Style.space(6)
                   border.width: 1
                   border.color: root.palRule
-                  color: Util.alpha(root.palGraphBg, 0.5)
+                  color: Util.alpha(root.palDiskBg, 0.5)
 
                   // Bar + graph side by side; label and temp sit 4px above the bar.
                   Row {

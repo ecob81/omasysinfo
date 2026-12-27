@@ -3819,3 +3819,8 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
 ## Colour picker on-screen (2026-12-27)
 - RangeColorPicker.popup: onAboutToShow flips above the trigger near the
   window bottom and clamps x within the window.
+
+## Background role fixes (2026-12-27)
+- DiskBg role for disk card tint (was GraphBg); WifiGraphBg overrides
+  GraphBg, else follows it. Role test adjusted (+1 non-palColor prop).
+- Deployed, restart clean.

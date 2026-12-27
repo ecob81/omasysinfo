@@ -51,11 +51,12 @@ var ROLES = [
   { id: "WifiTemp",    fallback: "#7dcfff", label: "WiFi temperature", section: "WiFi" },
   { id: "WifiBarLit",  fallback: "#449dab", label: "WiFi link bars (lit)", section: "WiFi" },
   { id: "WifiBarOff",  fallback: "#414868", label: "WiFi link bars (off)", section: "WiFi" },
-  { id: "WifiGraphBg", fallback: "#1f2f33", label: "WiFi graph background", section: "WiFi" },
+  { id: "WifiGraphBg", fallback: "#24283b", label: "WiFi graph background (overrides Graph background)", section: "WiFi" },
   // Disks
   { id: "DiskTitle",   fallback: "#a9b1d6", label: "Disk section title & names", section: "Disks" },
   { id: "DiskIcon",   fallback: "#a9b1d6", label: "Disk section icon", section: "Disks" },
   { id: "DiskBar",     fallback: "#9ece6a", label: "Disk used space", section: "Disks" },
+  { id: "DiskBg",      fallback: "#24283b", label: "Disk card background", section: "Disks" },
   { id: "DiskTemp",    fallback: "#7dcfff", label: "Disk temperature", section: "Disks" },
   { id: "DiskRead",    fallback: "#7aa2f7", label: "Disk read value & graph", section: "Disks" },
   { id: "DiskWrite",   fallback: "#f7768e", label: "Disk write value & graph", section: "Disks" },
@@ -151,6 +152,7 @@ function derivePalette(colors, overrides) {
       case "DiskTitle":   derived = fg; break
       case "DiskIcon":   derived = fg; break
       case "DiskBar":     derived = green; break
+      case "DiskBg":      derived = selection || bgLight; break
       case "DiskTemp":    derived = cyan; break
       case "DiskRead":    derived = blue; break
       case "DiskWrite":   derived = red; break
@@ -197,7 +199,7 @@ var GREYSCALE = {
   WifiTitle: "#ffffff", WifiDown: "#d0d0d0", WifiUp: "#c0c0c0",
   WifiIcon: "#ffffff",
   WifiTemp: "#c8c8c8", WifiBarLit: "#ffffff", WifiBarOff: "#4a4a4a",
-  WifiGraphBg: "#2e2e2e",
+  WifiGraphBg: "#303030", DiskBg: "#303030",
   DiskTitle: "#ffffff", DiskBar: "#c0c0c0", DiskTemp: "#c8c8c8",
   DiskIcon: "#ffffff",
   DiskRead: "#d0d0d0", DiskWrite: "#a0a0a0",

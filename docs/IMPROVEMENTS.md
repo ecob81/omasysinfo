@@ -647,3 +647,14 @@ opened straight below its swatch, so pickers in the Appearance tab's bottom
 rows ran off the settings window. It now flips above the trigger when there
 is not enough room below and is clamped horizontally inside the window.
 Deployed; restart clean.
+
+**Graph/disk/wifi background roles fixed (2026-12-27):** user reported the
+Graph background picker also recolouring the disk card backgrounds, and not
+touching the WiFi graph background. Changes:
+- New `DiskBg` role (Disks section) owns the disk card tint; `GraphBg` now
+  only feeds the shared graph fill.
+- `WifiGraphBg` layers: its own pick wins; unset, it follows the shared
+  Graph background (its grey/derived values aligned to GraphBg, fallback
+  #24283b, label notes the layering).
+- Audited every role's usage against its label; all others wired as labelled.
+- Tests updated (12/12 static, 9/9 sampler); deployed + restart clean.
