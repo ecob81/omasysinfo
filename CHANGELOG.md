@@ -15,6 +15,9 @@ semantic versioning. Development builds toward the next release carry an
   Call sites now use `host: procSec.host`.
 
 ### Changed
+- Main-window tab bar stays visible when a single tab remains (it used to
+  hide itself when the process list was merged into the main window and
+  the CASE tab was unticked) — user decision.
 - Settings popup split (A3): `SettingsPopup.qml` is now a ~216-line shell;
   the tab bodies moved to `settings/SensorsTab.qml`, `WindowTab.qml`,
   `BarTab.qml`, `RangesTab.qml` and `CaseTab.qml` (which also owns

@@ -3951,3 +3951,11 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
   2. qmllint (even with a symlinked qs/ module tree) did NOT catch the
      missing parent-dir import; only the runtime loader did. For new
      subdirectories, copy the appearance/ import pattern verbatim.
+
+## 2026-12-28 (tab bar persists with one tab)
+
+- Removed `visible: !root.procsInMain || root.showCaseDiagram` from the
+  main-window tabBar (Panel.qml ~3605): with procsInMain on and CASE
+  unticked, only SYSTEM remained and the bar hid itself. User wants the
+  bar to persist even as the only tab. Height math uses implicitHeight,
+  so no layout coupling.

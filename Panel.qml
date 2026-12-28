@@ -3597,14 +3597,14 @@ Panel {
           // Chrome-style tabs, same treatment as the settings popup: rounded
           // top, flat bottom. The active tab is punched through in the card
           // background colour so it reads as a cut-out in the grey band and
-          // connects to the content below. The row stays alive while the
-          // diagram tab exists,
-          // even with procsInMain; each entry carries its stable tab id so
-          // CASE keeps id 2 while PROCESSES (1) is merged into SYSTEM.
+          // connects to the content below. The bar stays visible even when a
+          // single tab remains (user decision 2026-12-28 — it used to hide
+          // itself when procsInMain was on and the CASE tab was unticked);
+          // each entry carries its stable tab id so CASE keeps id 2 while
+          // PROCESSES (1) is merged into SYSTEM.
           Column {
             id: tabBar
             width: parent.width
-            visible: !root.procsInMain || root.showCaseDiagram
             spacing: 0
 
             Row {
