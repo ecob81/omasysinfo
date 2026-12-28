@@ -36,6 +36,7 @@ var ROLES = [
   { id: "VramTitle",   fallback: "#9ece6a", label: "VRAM section title", section: "VRAM" },
   { id: "VramIcon",   fallback: "#9ece6a", label: "VRAM section icon", section: "VRAM" },
   { id: "VramBar",     fallback: "#9ece6a", label: "VRAM usage", section: "VRAM" },
+  { id: "VramMclk",    fallback: "#a9b1d6", label: "VRAM memory clock", section: "VRAM" },
   { id: "VramTemp",    fallback: "#7dcfff", label: "VRAM memory temp", section: "VRAM" },
   { id: "TjOrange",    fallback: "#ff9e64", label: "VRAM junction temp", section: "VRAM" },
   // Extra Sensors
@@ -74,6 +75,7 @@ var ROLES = [
   { id: "CaseIcon",    fallback: "#7aa2f7", label: "Case section icon", section: "Processes" },
   // Shared
   { id: "Rule",        fallback: "#2f3549", label: "Section divider rules", section: "Shared" },
+  { id: "Label",       fallback: "#a9b1d6", label: "Readout labels (the text before values)", section: "Shared" },
   { id: "GraphBg",     fallback: "#24283b", label: "Graph background", section: "Shared" },
   { id: "GraphHot",    fallback: "#f7768e", label: "Graph redline colour", section: "Shared" },
   { id: "UsageWarn",   fallback: "#e0af68", label: "Usage warning (75%)", section: "Shared" }
@@ -135,6 +137,7 @@ function derivePalette(colors, overrides) {
       case "VramTitle":   derived = green; break
       case "VramIcon":   derived = green; break
       case "VramBar":     derived = green; break
+      case "VramMclk":    derived = fg; break
       case "VramTemp":    derived = cyan; break
       case "TjOrange":    derived = orange; break
       case "ExtraTitle":  derived = purple || blue; break
@@ -167,6 +170,7 @@ function derivePalette(colors, overrides) {
       case "ProcText":    derived = fg; break
       case "CaseIcon":    derived = blue; break
       case "Rule":        derived = mutedFg; break
+      case "Label":       derived = fg; break
       case "GraphBg":     derived = selection || bgLight; break
       case "GraphHot":    derived = red; break
       case "UsageWarn":   derived = yellow; break
@@ -191,7 +195,7 @@ var GREYSCALE = {
   GpuTitle: "#ffffff", GpuPct: "#d0d0d0", GpuPower: "#c8c8c8",
   GpuIcon: "#ffffff",
   GpuTemp: "#c8c8c8",
-  VramTitle: "#ffffff", VramBar: "#c0c0c0", VramTemp: "#c8c8c8",
+  VramTitle: "#ffffff", VramBar: "#c0c0c0", VramMclk: "#d0d0d0", VramTemp: "#c8c8c8",
   VramIcon: "#ffffff",
   TjOrange: "#b0b0b0",
   ExtraTitle: "#ffffff", ExtraTemp: "#c8c8c8", Fan: "#d0d0d0",
@@ -209,7 +213,7 @@ var GREYSCALE = {
   ProcTitle: "#ffffff", ProcHeader: "#c8c8c8",
   ProcText: "#d0d0d0", CaseIcon: "#ffffff",
   ProcIcon: "#ffffff",
-  Rule: "#555555", GraphBg: "#303030", GraphHot: "#808080",
+  Label: "#d0d0d0", Rule: "#555555", GraphBg: "#303030", GraphHot: "#808080",
   UsageWarn: "#a0a0a0"
 }
 

@@ -674,3 +674,13 @@ restart clean.
 **"Icon only" aligned to the right column (2026-12-28):** the Bar tab's mode
 radios now use the same half-width two-column grid as the ticks below, so
 "Icon only" lines up with the right-hand column.
+
+**VRAM clock + readout-label colours (2026-12-28):** two new roles answer
+"how do I change the VRAM frequency text and the text before the values":
+- `VramMclk` (VRAM section) colours the VRAM summary line (mclk/max MHz).
+- `Label` (Shared section) colours every readout prefix — "Temp:", "PSI:",
+  the CPU/GPU/RAM/VRAM/WiFi/Extra Sensors name prefixes, the WiFi ↓/↑
+  arrows and the bar-widget's label before the value. Defaults and
+  grey/theme derivation follow the former foreground tone, so nothing
+  changes until picked.
+- Tests 12/12 static, 9/9 sampler; deployed + restart clean.

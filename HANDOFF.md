@@ -3834,3 +3834,7 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
 
 ## Icon only alignment (2026-12-28)
 - Bar tab mode radios on the same 2-column grid as the tick rows.
+
+## VramMclk + Label roles (2026-12-28)
+- VramMclk: VRAM summary line colour. Label: readout prefixes (markup font
+  tags, WiFi arrows, bar label). Both derive fg, grey #d0d0d0.

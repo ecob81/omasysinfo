@@ -748,7 +748,7 @@ Panel {
   // Extra Sensors rows keep the reference widget's split: sensor name in body white,
   // value in its colour.
   function extraRowText(id, valueColor) {
-    return '<font color="' + root.uiForeground + '">' + root.targetLabel(id)
+    return '<font color="' + root.palLabel + '">' + root.targetLabel(id)
          + '</font><font color="' + root.statColor(id, valueColor) + '">' + root.targetText(id) + '</font>'
   }
   // Extra Sensors rows only make sense when the slot has a sensor bound;
@@ -868,7 +868,7 @@ Panel {
   // Label for the VRAM temp graph: mem temp and/or junction, whichever of the
   // two targets is on. Names in white, values in their line colours.
   function vramTempLabel() {
-    var fg = root.uiForeground
+    var fg = root.palLabel
     var parts = []
     if (root.windowTargetVisible("vram-temp")) {
       var t = root.targetText("vram-temp")
@@ -1954,6 +1954,7 @@ Panel {
   readonly property color palGpuTemp:    root.palColor("GpuTemp", "#7dcfff")
   readonly property color palVramTitle:  root.palColor("VramTitle", "#9ece6a")
   readonly property color palVramBar:    root.palColor("VramBar", "#9ece6a")
+  readonly property color palVramMclk:   root.palColor("VramMclk", "#a9b1d6")
   readonly property color palVramTemp:   root.palColor("VramTemp", "#7dcfff")
   // Junction-temp overlay line on the VRAM graph.
   readonly property color palTjOrange:   root.palColor("TjOrange", "#ff9e64")
@@ -1994,6 +1995,7 @@ Panel {
   readonly property color palAiIcon:     root.palColor("AiIcon", "#e5c07b")
   readonly property color palProcIcon:   root.palColor("ProcIcon", "#bb9af7")
   readonly property color palCaseIcon:   root.palColor("CaseIcon", "#7aa2f7")
+  readonly property color palLabel:      root.palColor("Label", "#a9b1d6")
   readonly property color palRule:       root.palColor("Rule", "#2f3549")
   readonly property color palGraphBg:    root.palColor("GraphBg", "#24283b")
   readonly property color palDiskBg:     root.palColor("DiskBg", "#24283b")
@@ -3246,7 +3248,7 @@ Panel {
               && (!root.barIconsPerCategory || root.isFirstOfIconCategory(modelData))
               ? root.sensorIcon(modelData) + " " : "")
             + (root.barLabels
-              ? '<font color="' + root.hexColor(root.uiForeground)
+              ? '<font color="' + root.hexColor(root.palLabel)
                 + '">' + root.escXml(root.barName(modelData)) + ' </font>'
                 + root.escXml(root.sensorDisplay(modelData))
               : root.sensorDisplay(modelData))
@@ -3759,7 +3761,7 @@ Panel {
                     textFormat: Text.RichText
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.windowTargetVisible("cpu-usage")
-                    text: '<font color="' + root.uiForeground + '">' + root.targetLabel("cpu-usage") + '</font><font color="' + root.statColor("cpu-usage", root.palCpuPct) + '">' + root.padVal(root.targetText("cpu-usage")) + '</font>'
+                    text: '<font color="' + root.palLabel + '">' + root.targetLabel("cpu-usage") + '</font><font color="' + root.statColor("cpu-usage", root.palCpuPct) + '">' + root.padVal(root.targetText("cpu-usage")) + '</font>'
                     color: root.palCpuPct
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
@@ -3768,7 +3770,7 @@ Panel {
                     textFormat: Text.RichText
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.windowTargetVisible("cpu-power")
-                    text: '<font color="' + root.uiForeground + '">' + root.targetLabel("cpu-power") + '</font><font color="' + root.statColor("cpu-power", root.palCpuPower) + '">' + root.padVal(root.targetText("cpu-power")) + '</font>'
+                    text: '<font color="' + root.palLabel + '">' + root.targetLabel("cpu-power") + '</font><font color="' + root.statColor("cpu-power", root.palCpuPower) + '">' + root.padVal(root.targetText("cpu-power")) + '</font>'
                     color: root.palCpuPower
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
@@ -3780,7 +3782,7 @@ Panel {
                     textFormat: Text.RichText
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.windowTargetVisible("cpu-temp")
-                    text: '<font color="' + root.uiForeground + '">Temp: </font><font color="' + root.statColor("cpu-temp", root.palCpuTemp) + '">' + root.padVal(root.targetText("cpu-temp")) + '</font>'
+                    text: '<font color="' + root.palLabel + '">Temp: </font><font color="' + root.statColor("cpu-temp", root.palCpuTemp) + '">' + root.padVal(root.targetText("cpu-temp")) + '</font>'
                     color: root.uiForeground
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
@@ -4323,7 +4325,7 @@ Panel {
                     // rebound target no longer pairs its percent with the raw
                     // DIMM GiB figures.
                     text: (root.metrics && root.metrics.ram)
-                      ? '<font color="' + root.uiForeground + '">' + root.targetLabel("ram-used") + '</font><font color="' + root.statColor("ram-used", root.palRamUsed, true) + '">' + root.usedReadout("ram-used") + '</font>'
+                      ? '<font color="' + root.palLabel + '">' + root.targetLabel("ram-used") + '</font><font color="' + root.statColor("ram-used", root.palRamUsed, true) + '">' + root.usedReadout("ram-used") + '</font>'
                       : "—"
                     color: root.uiForeground
                     font.family: root.bar.fontFamily
@@ -4352,7 +4354,7 @@ Panel {
                     width: parent.width
                     textFormat: Text.RichText
                     text: (root.metrics && root.metrics.ram)
-                      ? '<font color="' + root.uiForeground + '">Temp: </font><font color="' + root.statColor("ram-temp", root.palRamTemp) + '">' + root.padVal(root.targetText("ram-temp")) + '</font>'
+                      ? '<font color="' + root.palLabel + '">Temp: </font><font color="' + root.statColor("ram-temp", root.palRamTemp) + '">' + root.padVal(root.targetText("ram-temp")) + '</font>'
                       : ""
                     color: root.uiForeground
                     font.family: root.bar.fontFamily
@@ -4379,7 +4381,7 @@ Panel {
                     width: parent.width
                     textFormat: Text.RichText
                     text: (root.metrics && root.metrics.ram)
-                      ? '<font color="' + root.uiForeground + '">PSI: </font><font color="' + root.statColor("ram-psi", root.palRamPsi) + '">' + root.padVal(root.targetText("ram-psi")) + '</font>'
+                      ? '<font color="' + root.palLabel + '">PSI: </font><font color="' + root.statColor("ram-psi", root.palRamPsi) + '">' + root.padVal(root.targetText("ram-psi")) + '</font>'
                       : ""
                     color: root.uiForeground
                     font.family: root.bar.fontFamily
@@ -4530,7 +4532,7 @@ Panel {
                       textFormat: Text.RichText
                       anchors.verticalCenter: parent.verticalCenter
                       visible: root.windowTargetVisible("gpu-busy")
-                      text: '<font color="' + root.uiForeground + '">' + root.targetLabel("gpu-busy") + '</font><font color="' + root.statColor("gpu-busy", root.palGpuPct) + '">' + root.padVal(root.targetText("gpu-busy")) + '</font>'
+                      text: '<font color="' + root.palLabel + '">' + root.targetLabel("gpu-busy") + '</font><font color="' + root.statColor("gpu-busy", root.palGpuPct) + '">' + root.padVal(root.targetText("gpu-busy")) + '</font>'
                       color: root.palGpuPct
                       font.family: root.bar.fontFamily
                       font.pixelSize: Style.font.body
@@ -4539,7 +4541,7 @@ Panel {
                       textFormat: Text.RichText
                       anchors.verticalCenter: parent.verticalCenter
                       visible: root.windowTargetVisible("gpu-power")
-                      text: '<font color="' + root.uiForeground + '">' + root.targetLabel("gpu-power") + '</font><font color="' + root.statColor("gpu-power", root.palGpuPower) + '">' + root.padVal(root.targetText("gpu-power")) + '</font>'
+                      text: '<font color="' + root.palLabel + '">' + root.targetLabel("gpu-power") + '</font><font color="' + root.statColor("gpu-power", root.palGpuPower) + '">' + root.padVal(root.targetText("gpu-power")) + '</font>'
                       color: root.palGpuPower
                       font.family: root.bar.fontFamily
                       font.pixelSize: Style.font.body
@@ -4551,7 +4553,7 @@ Panel {
                       textFormat: Text.RichText
                       anchors.verticalCenter: parent.verticalCenter
                       visible: root.windowTargetVisible("gpu-temp")
-                      text: '<font color="' + root.uiForeground + '">Temp: </font><font color="' + root.statColor("gpu-temp", root.palGpuTemp) + '">' + root.padVal(root.targetText("gpu-temp")) + '</font>'
+                      text: '<font color="' + root.palLabel + '">Temp: </font><font color="' + root.statColor("gpu-temp", root.palGpuTemp) + '">' + root.padVal(root.targetText("gpu-temp")) + '</font>'
                       color: root.uiForeground
                       font.family: root.bar.fontFamily
                       font.pixelSize: Style.font.body
@@ -4649,7 +4651,7 @@ Panel {
                 width: parent.width
                 visible: root.metrics && root.metrics.vram && text !== ""
                 text: root.vramSummaryLine()
-                color: root.uiForeground
+                color: root.palVramMclk
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.body
               }
@@ -4671,7 +4673,7 @@ Panel {
                     // bound sensor — no more raw-field percent disagreeing with
                     // the bound statColor/graph.
                     text: (root.metrics && root.metrics.vram && root.metrics.vram.total_gib)
-                      ? '<font color="' + root.uiForeground + '">' + root.targetLabel("vram-used") + '</font><font color="' + root.statColor("vram-used", root.palVramBar, true) + '">' + root.usedReadout("vram-used") + '</font>'
+                      ? '<font color="' + root.palLabel + '">' + root.targetLabel("vram-used") + '</font><font color="' + root.statColor("vram-used", root.palVramBar, true) + '">' + root.usedReadout("vram-used") + '</font>'
                       : "—"
                     color: root.uiForeground
                     font.family: root.bar.fontFamily
@@ -5353,7 +5355,7 @@ Panel {
                     visible: root.windowTargetVisible("wifi-down")
                     // Arrow stays the theme foreground; only the moving rate
                     // takes the gradual range colour.
-                    text: '<font color="' + root.hexColor(root.uiForeground)
+                    text: '<font color="' + root.hexColor(root.palLabel)
                           + '">↓ </font><font color="'
                           + root.statColor("wifi-down", root.palWifiDown) + '">'
                           + root.escXml(root.targetText("wifi-down")) + '</font>'
@@ -5388,7 +5390,7 @@ Panel {
                     visible: root.windowTargetVisible("wifi-up")
                     // Arrow stays the theme foreground; only the moving rate
                     // takes the gradual range colour.
-                    text: '<font color="' + root.hexColor(root.uiForeground)
+                    text: '<font color="' + root.hexColor(root.palLabel)
                           + '">↑ </font><font color="'
                           + root.statColor("wifi-up", root.palWifiUp) + '">'
                           + root.escXml(root.targetText("wifi-up")) + '</font>'
