@@ -928,145 +928,171 @@ KeyboardPanel {
             // ~10px gap above its first control as the other tabs.
             Item { width: 1; height: Style.space(10) }
 
-            // Bar display mode (C3): Value / Icon. ("Icon+Value" was removed
-            // as redundant — Value + per-sensor icons covers it.)
-            Repeater {
-              model: [
-                { mode: "Value", label: "Live values in bar" },
-                { mode: "Icon", label: "Icon only" }
-              ]
-              delegate: Row {
-                width: parent.width
-                spacing: Style.space(8)
-                Rectangle {
-                  anchors.verticalCenter: parent.verticalCenter
-                  width: Style.space(14)
-                  height: Style.space(14)
-                  radius: Style.space(3)
-                  color: host.barMode === modelData.mode ? host.uiAccent : "transparent"
-                  border.width: 1.5
-                  border.color: host.barMode === modelData.mode ? host.uiAccent : host.uiMuted
-                  MouseArea {
-                    anchors.fill: parent
-                    onClicked: host.persistSettings({ barMode: modelData.mode })
+            // Bar display mode (C3): Value / Icon as one radio line.
+            // ("Icon+Value" was removed as redundant — Value + per-sensor
+            // icons covers it.)
+            Row {
+              width: parent.width
+              spacing: Style.space(16)
+              Repeater {
+                model: [
+                  { mode: "Value", label: "Live values in bar" },
+                  { mode: "Icon", label: "Icon only" }
+                ]
+                delegate: Row {
+                  spacing: Style.space(8)
+                  Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Style.space(14)
+                    height: Style.space(14)
+                    radius: Style.space(3)
+                    color: host.barMode === modelData.mode ? host.uiAccent : "transparent"
+                    border.width: 1.5
+                    border.color: host.barMode === modelData.mode ? host.uiAccent : host.uiMuted
+                    MouseArea {
+                      anchors.fill: parent
+                      onClicked: host.persistSettings({ barMode: modelData.mode })
+                    }
                   }
-                }
-                Text {
-                  textFormat: Text.PlainText
-                  anchors.verticalCenter: parent.verticalCenter
-                  text: modelData.label
-                  color: host.uiForeground
-                  font.family: host.bar.fontFamily
-                  font.pixelSize: Style.font.body
-                }
-              }
-            }
-            Row {
-              width: parent.width
-              spacing: Style.space(8)
-              Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: Style.space(14)
-                height: Style.space(14)
-                radius: Style.space(3)
-                color: host.barTooltips ? host.uiAccent : "transparent"
-                border.width: 1.5
-                border.color: host.barTooltips ? host.uiAccent : host.uiMuted
-                MouseArea {
-                  anchors.fill: parent
-                  onClicked: host.persistSettings({ barTooltips: !host.barTooltips })
-                }
-              }
-              Text {
-                textFormat: Text.PlainText
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Bar tooltips"
-                color: host.uiForeground
-                font.family: host.bar.fontFamily
-                font.pixelSize: Style.font.body
-              }
-            }
-            Row {
-              width: parent.width
-              spacing: Style.space(8)
-              Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: Style.space(14)
-                height: Style.space(14)
-                radius: Style.space(3)
-                color: host.barSensorIcons ? host.uiAccent : "transparent"
-                border.width: 1.5
-                border.color: host.barSensorIcons ? host.uiAccent : host.uiMuted
-                MouseArea {
-                  anchors.fill: parent
-                  onClicked: host.persistSettings({ barSensorIcons: !host.barSensorIcons })
-                }
-              }
-              Text {
-                textFormat: Text.PlainText
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Sensor icons"
-                color: host.uiForeground
-                font.family: host.bar.fontFamily
-                font.pixelSize: Style.font.body
-              }
-            }
-            Row {
-              width: parent.width
-              spacing: Style.space(8)
-              Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: Style.space(14)
-                height: Style.space(14)
-                radius: Style.space(3)
-                color: host.barIconsPerCategory ? host.uiAccent : "transparent"
-                border.width: 1.5
-                border.color: host.barIconsPerCategory ? host.uiAccent : host.uiMuted
-                MouseArea {
-                  anchors.fill: parent
-                  onClicked: {
-                    var on = !host.barIconsPerCategory
-                    if (on && !host.barSensorIcons)
-                      host.persistSettings({ barIconsPerCategory: true, barSensorIcons: true })
-                    else
-                      host.persistSettings({ barIconsPerCategory: on })
+                  Text {
+                    textFormat: Text.PlainText
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: modelData.label
+                    color: host.uiForeground
+                    font.family: host.bar.fontFamily
+                    font.pixelSize: Style.font.body
                   }
                 }
               }
-              Text {
-                textFormat: Text.PlainText
-                anchors.verticalCenter: parent.verticalCenter
-                text: "One icon per category"
-                color: host.uiForeground
-                font.family: host.bar.fontFamily
-                font.pixelSize: Style.font.body
-              }
             }
+
+            // Behaviour ticks in two columns like the other tabs: display
+            // options on the left, the icon options on the right (icons must
+            // be on for the per-category refinement to apply).
             Row {
               width: parent.width
-              spacing: Style.space(8)
-              Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: Style.space(14)
-                height: Style.space(14)
-                radius: Style.space(3)
-                color: host.barLabels ? host.uiAccent : "transparent"
-                border.width: 1.5
-                border.color: host.barLabels ? host.uiAccent : host.uiMuted
-                MouseArea {
-                  anchors.fill: parent
-                  onClicked: host.persistSettings({ barLabels: !host.barLabels })
-                }
+              spacing: Style.space(16)
+              Column {
+                width: (parent.width - Style.space(16)) / 2
+                spacing: Style.space(4)
+        Row {
+          width: parent.width
+          spacing: Style.space(8)
+          Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: Style.space(14)
+            height: Style.space(14)
+            radius: Style.space(3)
+            color: host.barTooltips ? host.uiAccent : "transparent"
+            border.width: 1.5
+            border.color: host.barTooltips ? host.uiAccent : host.uiMuted
+            MouseArea {
+              anchors.fill: parent
+              onClicked: host.persistSettings({ barTooltips: !host.barTooltips })
+            }
+          }
+          Text {
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Bar tooltips"
+            color: host.uiForeground
+            font.family: host.bar.fontFamily
+            font.pixelSize: Style.font.body
+          }
+        }
+        Row {
+          width: parent.width
+          spacing: Style.space(8)
+          Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: Style.space(14)
+            height: Style.space(14)
+            radius: Style.space(3)
+            color: host.barLabels ? host.uiAccent : "transparent"
+            border.width: 1.5
+            border.color: host.barLabels ? host.uiAccent : host.uiMuted
+            MouseArea {
+              anchors.fill: parent
+              onClicked: host.persistSettings({ barLabels: !host.barLabels })
+            }
+          }
+          Text {
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Show sensor labels"
+            color: host.uiForeground
+            font.family: host.bar.fontFamily
+            font.pixelSize: Style.font.body
+          }
+        }
               }
-              Text {
-                textFormat: Text.PlainText
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Show sensor labels"
-                color: host.uiForeground
-                font.family: host.bar.fontFamily
-                font.pixelSize: Style.font.body
+              Column {
+                width: (parent.width - Style.space(16)) / 2
+                spacing: Style.space(4)
+        Row {
+          width: parent.width
+          spacing: Style.space(8)
+          Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: Style.space(14)
+            height: Style.space(14)
+            radius: Style.space(3)
+            color: host.barSensorIcons ? host.uiAccent : "transparent"
+            border.width: 1.5
+            border.color: host.barSensorIcons ? host.uiAccent : host.uiMuted
+            MouseArea {
+              anchors.fill: parent
+              onClicked: host.persistSettings({ barSensorIcons: !host.barSensorIcons })
+            }
+          }
+          Text {
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Sensor icons"
+            color: host.uiForeground
+            font.family: host.bar.fontFamily
+            font.pixelSize: Style.font.body
+          }
+        }
+        Row {
+          width: parent.width
+          spacing: Style.space(8)
+          Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: Style.space(14)
+            height: Style.space(14)
+            radius: Style.space(3)
+            color: host.barIconsPerCategory ? host.uiAccent : "transparent"
+            border.width: 1.5
+            border.color: host.barIconsPerCategory ? host.uiAccent : host.uiMuted
+            MouseArea {
+              anchors.fill: parent
+              onClicked: {
+                      var on = !host.barIconsPerCategory
+                      // Icons off turns the per-category refinement off too.
+                      if (on && !host.barSensorIcons)
+                        host.persistSettings({ barIconsPerCategory: true, barSensorIcons: true })
+                      else
+                        host.persistSettings({ barIconsPerCategory: on })
+                    }
+            }
+          }
+          Text {
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            anchors.verticalCenter: parent.verticalCenter
+            text: "One icon per category"
+            color: host.uiForeground
+            font.family: host.bar.fontFamily
+            font.pixelSize: Style.font.body
+          }
+        }
               }
             }
+
             // C5: All/None — every sensor in the bar, or none.
             Row {
               width: parent.width

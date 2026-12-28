@@ -3828,3 +3828,6 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
 ## Hidden sample rate row merge (2026-12-28)
 - SettingsPopup: hiddenSampleRate Column merged into the refresh/graph-range
   Row; pause note is full-width below.
+
+## Bar tab top ticks organised (2026-12-28)
+- SettingsPopup Tab 3: mode radios on one line; ticks in a 2-column row.

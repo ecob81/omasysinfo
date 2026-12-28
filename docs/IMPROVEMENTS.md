@@ -663,3 +663,10 @@ touching the WiFi graph background. Changes:
 "Hidden sample rate" field moved onto the same row as Refresh rate and Graph
 range; its "0 pauses sampling" note is now a full-width line below the row.
 Deployed; restart clean.
+
+**Bar tab top ticks organised (2026-12-28):** the six stacked full-width rows
+at the top of the Bar tab are now two compact rows: the Value/Icon display
+mode as a single radio line, then the four ticks in a two-column layout
+(tooltips + labels on the left, sensor icons + one-icon-per-category on the
+right; icons off still turns the per-category refinement off). Deployed;
+restart clean.
