@@ -670,3 +670,7 @@ mode as a single radio line, then the four ticks in a two-column layout
 (tooltips + labels on the left, sensor icons + one-icon-per-category on the
 right; icons off still turns the per-category refinement off). Deployed;
 restart clean.
+
+**"Icon only" aligned to the right column (2026-12-28):** the Bar tab's mode
+radios now use the same half-width two-column grid as the ticks below, so
+"Icon only" lines up with the right-hand column.

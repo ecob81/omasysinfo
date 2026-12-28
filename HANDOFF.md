@@ -3831,3 +3831,6 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
 
 ## Bar tab top ticks organised (2026-12-28)
 - SettingsPopup Tab 3: mode radios on one line; ticks in a 2-column row.
+
+## Icon only alignment (2026-12-28)
+- Bar tab mode radios on the same 2-column grid as the tick rows.

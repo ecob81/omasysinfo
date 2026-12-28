@@ -928,9 +928,10 @@ KeyboardPanel {
             // ~10px gap above its first control as the other tabs.
             Item { width: 1; height: Style.space(10) }
 
-            // Bar display mode (C3): Value / Icon as one radio line.
-            // ("Icon+Value" was removed as redundant — Value + per-sensor
-            // icons covers it.)
+            // Bar display mode (C3): Value / Icon, laid out on the same
+            // two-column grid as the ticks below so "Icon only" sits on the
+            // right-hand column. ("Icon+Value" was removed as redundant —
+            // Value + per-sensor icons covers it.)
             Row {
               width: parent.width
               spacing: Style.space(16)
@@ -940,6 +941,7 @@ KeyboardPanel {
                   { mode: "Icon", label: "Icon only" }
                 ]
                 delegate: Row {
+                  width: (parent.width - Style.space(16)) / 2
                   spacing: Style.space(8)
                   Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
@@ -956,6 +958,8 @@ KeyboardPanel {
                   }
                   Text {
                     textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    width: parent.width - parent.spacing - Style.space(14)
                     anchors.verticalCenter: parent.verticalCenter
                     text: modelData.label
                     color: host.uiForeground
