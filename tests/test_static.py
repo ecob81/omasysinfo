@@ -334,7 +334,11 @@ def test_appearance_single_colour_and_icons():
         assert 'id: "%s"' % icon in theme
         assert re.search(r'root\.pal%s\b' % icon, panel) or             re.search(r'host\.pal%s\b' % icon, (ROOT / "ProcTable.qml").read_text()), icon
     proc = (ROOT / "ProcTable.qml").read_text()
-    assert proc.count("host.palProcText") >= 9, "process rows not on ProcText"
+    # Six plain columns paint rows directly; the three scrollable columns
+    # (Program/Command/User) share one delegate in ProcScrollColumn.
+    assert proc.count("host.palProcText") == 6, "plain process columns not on ProcText"
+    scroll_col = (ROOT / "ProcScrollColumn.qml").read_text()
+    assert scroll_col.count("host.palProcText") == 1, "scrollable column rows not on ProcText"
     assert 'palColor("ProcText"' in panel
     # One colour sits between overrides and the base palettes, in both the
     # panel and the tab's hex display.
