@@ -3882,9 +3882,14 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
   delegate covering the 3 scrollable ones).
 - Released 1.5.0 earlier the same day (tag v1.5.0, GitHub release with
   omasysinfo-1.5.0.zip); main pushed through 0911fe7.
-- BUG FOUND + FIXED same day (13fb03f): the component's root Item bound
-  only `implicitHeight`; inside a Row a plain Item's `height` stays 0
-  (positioners default to implicit size, bare Items do not), so the
-  Flickable clipped to nothing and the three columns rendered invisible
-  with no log errors. Fix: bind `height: rowsCol.implicitHeight` too —
-  same explicit binding the original wrapper Item carried.
+- BUG FOUND + FIXED same day, two causes (13fb03f + fix commit):
+  1. `host: host` on the instances self-shadows — the right-hand `host`
+     resolves to the instance's OWN property (null), silently killing the
+     model binding (TypeError "Cannot read property 'procRows' of null",
+     only visible in log.log, not log.qslog). Fix: `host: procSec.host`.
+     Runtime debug confirmed: rows=NOHOST → rows=100, size 48/152.5/155.5
+     x 2005, zero errors.
+  2. The component's root Item bound only `implicitHeight`; inside a Row a
+     plain Item's `height` stays 0 (positioners default to implicit size,
+     bare Items do not). Fix: bind `height` too — same explicit binding the
+     original wrapper Item carried.

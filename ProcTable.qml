@@ -351,8 +351,11 @@ Rectangle {
     }
 
     // ---- Program (scrolls as a column) ----
+    // host: procSec.host, NOT bare `host` — a same-named binding on the
+    // right side self-shadows the instance's own property (null), which
+    // silently kills the model binding.
     ProcScrollColumn {
-      host: host
+      host: procSec.host
       field: "name"
       width: 155.5
     }
@@ -365,14 +368,14 @@ Rectangle {
     //      Program is deliberately 5px narrower than Command; together
     //      they keep their combined width.) ----
     ProcScrollColumn {
-      host: host
+      host: procSec.host
       field: "command"
       width: parent.width - 601.5 - 18
     }
 
     // ---- User (scrolls as a column) ----
     ProcScrollColumn {
-      host: host
+      host: procSec.host
       field: "user"
       width: 48
     }
