@@ -699,3 +699,9 @@ control. New roles:
   ChipFill/Border, GraphBg, DiskBg, WifiGraphBg) so the card stays readable;
   effectiveHex mirrors that. Appearance tab gains a CHROME group.
 - Tests 12/12 static, 9/9 sampler; deployed + restart clean.
+
+**One-colour reflected in the colour list (2026-12-28):** with the one-colour
+swatch set, each row's swatch now seeds from the colour in use
+(effectiveHex), so every non-overridden option shows the one colour instead
+of its base palette value; the picker popup seeds the same way. Rows with
+their own pick still show (and render) that pick.

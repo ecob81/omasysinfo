@@ -3843,3 +3843,7 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
 - 20 new roles: content summaries/specs/labels + chrome (CardBg..TabText).
 - ui* tones now palColor-backed (chrome layering preserved via fallbacks).
 - SINGLE_SKIP keeps backgrounds/borders out of one-colour mode.
+
+## One-colour swatch display (2026-12-28)
+- AppearanceTab row defaultValue = effectiveHex, so swatches follow the
+  one-colour pick when no override is set.

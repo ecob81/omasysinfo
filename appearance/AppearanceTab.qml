@@ -304,7 +304,9 @@ Column {
               id: roleSwatch
               anchors.verticalCenter: parent.verticalCenter
               value: host.appearanceOverrides[modelData.id] || ""
-              defaultValue: root.basePalette[modelData.id] || ""
+              // Seed/shown colour: the colour in use — the one-colour
+              // swatch's colour when it is set, else the base palette.
+              defaultValue: root.effectiveHex(modelData.id)
               foreground: host.uiForeground
               muted: host.uiMuted
               background: host.uiBackground
