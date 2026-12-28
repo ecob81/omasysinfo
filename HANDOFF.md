@@ -3882,3 +3882,9 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
   delegate covering the 3 scrollable ones).
 - Released 1.5.0 earlier the same day (tag v1.5.0, GitHub release with
   omasysinfo-1.5.0.zip); main pushed through 0911fe7.
+- BUG FOUND + FIXED same day (13fb03f): the component's root Item bound
+  only `implicitHeight`; inside a Row a plain Item's `height` stays 0
+  (positioners default to implicit size, bare Items do not), so the
+  Flickable clipped to nothing and the three columns rendered invisible
+  with no log errors. Fix: bind `height: rowsCol.implicitHeight` too —
+  same explicit binding the original wrapper Item carried.
