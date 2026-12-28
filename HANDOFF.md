@@ -3967,8 +3967,8 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
   two sites), alertNotify (sendAlert early-returns; alerts still latch for
   the red bar/tooltip), alertNotifyPersistent (notify-send `-t 0` = stay
   until dismissed vs `-t 5000` = fade; FDO expire-time).
-- Two live test notifications sent (persistent `-t 0` + transient `-t 5000`)
-  for the user to confirm their daemon's behaviour; not yet confirmed.
+- Two live test notifications sent (persistent `-t 0` + transient `-t 5000`);
+  user confirmed both behaved correctly (2026-12-28).
 - New test: test_alert_behaviour_settings (13 tests now). A5 manifest
   consistency still passes (keys added to schema AND defaults AND read in
   Panel).
