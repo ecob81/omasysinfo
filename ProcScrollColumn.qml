@@ -18,7 +18,11 @@ Item {
   property var host: null
   property string field: "name"
 
+  // Inside a Row a plain Item's height stays 0 unless bound (positioners
+  // default to their implicit size, Items do not) — the Flickable would
+  // clip to nothing. implicitHeight feeds the Row's own height.
   implicitHeight: rowsCol.implicitHeight
+  height: rowsCol.implicitHeight
 
   Flickable {
     id: scroll
