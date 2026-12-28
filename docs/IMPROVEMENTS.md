@@ -30,7 +30,7 @@ The batch is committed and pushed (`d1ca43e`, rounds as `64c8dfa`,
 manifest bumped to 1.4.0, tagged `v1.4.0`, GitHub release created with
 the tagged zip attached.
 
-### A2. ⬜ Theme adaptivity (biggest visual win)
+### A2. ✅ Theme adaptivity — done via the appearance system (shipped 2026-12-24, extended 2026-12-28)
 **Problem:** the `pal*` palette (`palLoadGraph`, `palAqTemp`,
 `palGraphHot`, …) is hardcoded Tokyo-Night hex (`#9ece6a`, `#e0af68`,
 `#f7768e`, `#7dcfff`, …). On any other Omarchy theme the plugin clashes.
@@ -40,6 +40,15 @@ override table. Keep the Ranges-tab colour swatches working (they override
 per sensor, so they must keep precedence over the theme default).
 **Verify:** switch Omarchy themes → dashboard stays legible and consistent;
 Tokyo-Night looks unchanged.
+**Done:** solved by the C7/C8 appearance system instead of token mapping —
+`appearance/AppearanceTheme.js` (`derivePalette`, `resolveChrome`) maps any
+theme's `colors.toml` onto 40+ colour roles, and every `pal*` property in
+Panel.qml now resolves through `root.palColor(role, fallback)` (76 call
+sites). Theme dropdown: Plugin default / Follow OS theme / White-grey /
+installed themes; per-role overrides + one-colour mode on top. Chrome
+(card backgrounds, borders, chips, logo, settings controls) themes too.
+Verified live across Ristretto, Catppuccin Latte, Matte Black, grey and
+plugin default (HANDOFF 2026-12-26/28 entries); tests 12/12 static.
 
 ### A3. ⬜ Continue QML modularisation (optional, incremental)
 Done so far: SettingsPopup.qml, ProcTable.qml, CaseDiagram(+Ridge).qml.
@@ -469,12 +478,20 @@ the sample cadence, no blink; tooltip still hides on pointer exit. ✔
 1. ~~A1 release step~~ — done: official 1.4.0 cut 2026-12-23.
 2. ~~C3/C4 bar options, C5 All/None — the user-requested batch~~ — done
    2026-12-23 (C1, C2, C6 also done).
-3. A2 theme adaptivity (biggest visible win).
-4. B3 (with user OK), then B5, B6 as separate sessions.
-5. A6/A7 docs & publishing whenever convenient; A4 only on request.
+3. ~~A2 theme adaptivity~~ — done via the appearance system (C7/C8),
+   2026-12-24 → 2026-12-28 (see the A2 entry and the status notes below).
+4. B3 (with user OK), then B5, B6 as separate sessions — the remaining
+   streamlining work.
+5. A6 README portability notes (partially covered by Requirements/Notes —
+   still missing the RAPL/dmidecode sudo list and the AMD-first default
+   note); A7 publishing — 1.4.0 is tagged/released but the repo carries
+   39 unpushed commits and a large [Unreleased] changelog (appearance
+   system, bar icons, All/None), so a 1.5.0 release is due; README still
+   has no screenshots/GIF. A4 only on request.
 Done so far: B1, B2 (2026-12-21); A5, B4, B7 and the A8 trim (2026-12-22);
-the A8 Icon-mode tooltip summary is next after B7; C6 live bar tooltip
-(2026-12-23). Next: wire in the C7 colour picker (component is ready).
+the A8 Icon-mode tooltip summary (2026-12-22); C6 live bar tooltip
+(2026-12-23); C7/C8 appearance system + theme adaptivity (2026-12-24 →
+2026-12-28, see the status notes below).
 
 **C7/C8 status note (2026-12-24):** both are shipped and live. The three
 appearance files now live in `appearance/` (AppearanceTab.qml,
