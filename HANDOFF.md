@@ -3838,3 +3838,8 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
 ## VramMclk + Label roles (2026-12-28)
 - VramMclk: VRAM summary line colour. Label: readout prefixes (markup font
   tags, WiFi arrows, bar label). Both derive fg, grey #d0d0d0.
+
+## Full colour coverage (2026-12-28)
+- 20 new roles: content summaries/specs/labels + chrome (CardBg..TabText).
+- ui* tones now palColor-backed (chrome layering preserved via fallbacks).
+- SINGLE_SKIP keeps backgrounds/borders out of one-colour mode.

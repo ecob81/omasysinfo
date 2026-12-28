@@ -338,10 +338,13 @@ def test_appearance_single_colour_and_icons():
     assert 'palColor("ProcText"' in panel
     # One colour sits between overrides and the base palettes, in both the
     # panel and the tab's hex display.
-    assert 'if (root.appearanceSingle !== "") return Qt.color(root.appearanceSingle)' in panel
+    assert 'if (root.appearanceSingle !== "" && !AT.SINGLE_SKIP[role])' in panel
+    # Structural roles keep their base colour under the one-colour swatch.
+    for skip in ("CardBg", "Border", "ChipFill", "GraphBg", "DiskBg", "WifiGraphBg"):
+        assert skip in re.search(r'var SINGLE_SKIP = [{].*?\n[}]', theme, re.S).group(0)
     assert panel.index("appearanceOverrides[role]") < panel.index('appearanceSingle !== ""')
     assert "appearanceSingle" in tab and "setAppearanceSingle" in tab
-    assert tab.index("appearanceOverrides[id]") < tab.index('appearanceSingle !== ""')
+    assert "host.appearanceOverrides[id]\n      || (single ? host.appearanceSingle" in tab
     manifest = json.loads((ROOT / "manifest.json").read_text())
     schema = {s["key"]: s for s in manifest["barWidget"]["schema"]}
     assert schema["appearanceSingle"]["type"] == "string"

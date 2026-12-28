@@ -18,6 +18,7 @@ var ROLES = [
   { id: "CpuIcon",     fallback: "#7aa2f7", label: "CPU section icon", section: "CPU" },
   { id: "CpuPct",      fallback: "#9ece6a", label: "CPU load value & graphs", section: "CPU" },
   { id: "CpuPower",    fallback: "#e0af68", label: "CPU power value & line", section: "CPU" },
+  { id: "CpuSummary",  fallback: "#a9b1d6", label: "CPU summary line (model · clocks)", section: "CPU" },
   { id: "CpuTemp",     fallback: "#7dcfff", label: "CPU temperature", section: "CPU" },
   // RAM
   { id: "RamTitle",    fallback: "#bb9af7", label: "RAM section title", section: "RAM" },
@@ -26,17 +27,20 @@ var ROLES = [
   { id: "RamTemp",     fallback: "#7dcfff", label: "RAM temperature", section: "RAM" },
   { id: "RamPsi",      fallback: "#e0af68", label: "RAM pressure (PSI)", section: "RAM" },
   { id: "SwapUsed",    fallback: "#9ece6a", label: "Swap usage", section: "RAM" },
+  { id: "RamSpec",     fallback: "#a9b1d6", label: "RAM spec line", section: "RAM" },
   // GPU
   { id: "GpuTitle",    fallback: "#9ece6a", label: "GPU section title", section: "GPU" },
   { id: "GpuIcon",   fallback: "#9ece6a", label: "GPU section icon", section: "GPU" },
   { id: "GpuPct",      fallback: "#9ece6a", label: "GPU load value & graph", section: "GPU" },
   { id: "GpuPower",    fallback: "#e0af68", label: "GPU power value & line", section: "GPU" },
+  { id: "GpuSummary",  fallback: "#a9b1d6", label: "GPU summary line (model · clocks)", section: "GPU" },
   { id: "GpuTemp",     fallback: "#7dcfff", label: "GPU temperature", section: "GPU" },
   // VRAM
   { id: "VramTitle",   fallback: "#9ece6a", label: "VRAM section title", section: "VRAM" },
   { id: "VramIcon",   fallback: "#9ece6a", label: "VRAM section icon", section: "VRAM" },
   { id: "VramBar",     fallback: "#9ece6a", label: "VRAM usage", section: "VRAM" },
   { id: "VramMclk",    fallback: "#a9b1d6", label: "VRAM memory clock", section: "VRAM" },
+  { id: "VramTotal",   fallback: "#a9b1d6", label: "VRAM used/total readout", section: "VRAM" },
   { id: "VramTemp",    fallback: "#7dcfff", label: "VRAM memory temp", section: "VRAM" },
   { id: "TjOrange",    fallback: "#ff9e64", label: "VRAM junction temp", section: "VRAM" },
   // Extra Sensors
@@ -50,6 +54,8 @@ var ROLES = [
   { id: "WifiDown",    fallback: "#bb9af7", label: "WiFi download value & graph", section: "WiFi" },
   { id: "WifiUp",      fallback: "#449dab", label: "WiFi upload value & graph", section: "WiFi" },
   { id: "WifiTemp",    fallback: "#7dcfff", label: "WiFi temperature", section: "WiFi" },
+  { id: "WifiEssid",   fallback: "#a9b1d6", label: "WiFi ESSID · IP line", section: "WiFi" },
+  { id: "WifiLink",    fallback: "#a9b1d6", label: "WiFi link percentage", section: "WiFi" },
   { id: "WifiBarLit",  fallback: "#449dab", label: "WiFi link bars (lit)", section: "WiFi" },
   { id: "WifiBarOff",  fallback: "#414868", label: "WiFi link bars (off)", section: "WiFi" },
   { id: "WifiGraphBg", fallback: "#24283b", label: "WiFi graph background (overrides Graph background)", section: "WiFi" },
@@ -58,6 +64,7 @@ var ROLES = [
   { id: "DiskIcon",   fallback: "#a9b1d6", label: "Disk section icon", section: "Disks" },
   { id: "DiskBar",     fallback: "#9ece6a", label: "Disk used space", section: "Disks" },
   { id: "DiskBg",      fallback: "#24283b", label: "Disk card background", section: "Disks" },
+  { id: "DiskTotal",   fallback: "#a9b1d6", label: "Disk totals (size readouts)", section: "Disks" },
   { id: "DiskTemp",    fallback: "#7dcfff", label: "Disk temperature", section: "Disks" },
   { id: "DiskRead",    fallback: "#7aa2f7", label: "Disk read value & graph", section: "Disks" },
   { id: "DiskWrite",   fallback: "#f7768e", label: "Disk write value & graph", section: "Disks" },
@@ -67,19 +74,40 @@ var ROLES = [
   { id: "AiValue",     fallback: "#e5c07b", label: "AI token speeds", section: "AI" },
   { id: "AiVram",      fallback: "#9ece6a", label: "AI VRAM value", section: "AI" },
   { id: "AiBar",       fallback: "#9ece6a", label: "AI usage bars", section: "AI" },
+  { id: "AiPct",       fallback: "#a9b1d6", label: "AI usage percentage text", section: "AI" },
+  { id: "AiInfo",      fallback: "#a9b1d6", label: "AI info values (model · ctx · slots · build · driver)", section: "AI" },
   // Processes
   { id: "ProcTitle",   fallback: "#bb9af7", label: "Processes section title", section: "Processes" },
   { id: "ProcIcon",   fallback: "#bb9af7", label: "Processes section icon", section: "Processes" },
   { id: "ProcHeader",  fallback: "#7dcfff", label: "Process list headers", section: "Processes" },
   { id: "ProcText",    fallback: "#a9b1d6", label: "Process list text", section: "Processes" },
   { id: "CaseIcon",    fallback: "#7aa2f7", label: "Case section icon", section: "Processes" },
+  { id: "CaseTitle",   fallback: "#a9b1d6", label: "Case section title", section: "Processes" },
   // Shared
   { id: "Rule",        fallback: "#2f3549", label: "Section divider rules", section: "Shared" },
   { id: "Label",       fallback: "#a9b1d6", label: "Readout labels (the text before values)", section: "Shared" },
   { id: "GraphBg",     fallback: "#24283b", label: "Graph background", section: "Shared" },
   { id: "GraphHot",    fallback: "#f7768e", label: "Graph redline colour", section: "Shared" },
-  { id: "UsageWarn",   fallback: "#e0af68", label: "Usage warning (75%)", section: "Shared" }
+  { id: "UsageWarn",   fallback: "#e0af68", label: "Usage warning (75%)", section: "Shared" },
+  // Chrome: the card and controls around the content. Structural picks
+  // (background/border/chips) do not follow the one-colour swatch.
+  { id: "CardBg",      fallback: "#1a1b26", label: "Card background", section: "Chrome" },
+  { id: "CardFg",      fallback: "#a9b1d6", label: "Card foreground (default text)", section: "Chrome" },
+  { id: "Muted",       fallback: "#414868", label: "Muted text", section: "Chrome" },
+  { id: "Accent",      fallback: "#7aa2f7", label: "Accent", section: "Chrome" },
+  { id: "Urgent",      fallback: "#f7768e", label: "Urgent red", section: "Chrome" },
+  { id: "Brand",       fallback: "#7aa2f7", label: "Logo & header brand", section: "Chrome" },
+  { id: "Border",      fallback: "#7aa2f7", label: "Card border", section: "Chrome" },
+  { id: "ChipFill",    fallback: "#3b4261", label: "Chip fill", section: "Chrome" },
+  { id: "ChipBorder",  fallback: "#565f89", label: "Chip border", section: "Chrome" },
+  { id: "TabText",     fallback: "#a9b1d6", label: "Dashboard tab text (active)", section: "Chrome" }
 ]
+// Roles excluded from one-colour mode: backgrounds and borders would turn
+// the card unreadable (text and surface the same colour).
+var SINGLE_SKIP = {
+  CardBg: true, Border: true, ChipFill: true,
+  ChipBorder: true, GraphBg: true, DiskBg: true, WifiGraphBg: true
+}
 
 function roleById(id) {
   for (var i = 0; i < ROLES.length; i++)
@@ -174,6 +202,26 @@ function derivePalette(colors, overrides) {
       case "GraphBg":     derived = selection || bgLight; break
       case "GraphHot":    derived = red; break
       case "UsageWarn":   derived = yellow; break
+      case "CpuSummary":  derived = fg; break
+      case "GpuSummary":  derived = fg; break
+      case "RamSpec":     derived = fg; break
+      case "VramTotal":   derived = fg; break
+      case "WifiEssid":   derived = fg; break
+      case "WifiLink":    derived = fg; break
+      case "DiskTotal":   derived = fg; break
+      case "AiPct":       derived = fg; break
+      case "AiInfo":      derived = fg; break
+      case "CaseTitle":   derived = fg; break
+      case "TabText":     derived = fg; break
+      case "CardBg":      derived = c.background; break
+      case "CardFg":      derived = fg; break
+      case "Muted":       derived = c.muted || mutedFg; break
+      case "Accent":      derived = blue; break
+      case "Urgent":      derived = red; break
+      case "Brand":       derived = c.splash_accent || blue; break
+      case "Border":      derived = blue; break
+      case "ChipFill":    derived = selection || bgLight; break
+      case "ChipBorder":  derived = mutedFg; break
     }
     // Precedence: user override > theme-derived > plugin default.
     var v = (overrides && overrides[role.id]) || derived || role.fallback
@@ -214,7 +262,14 @@ var GREYSCALE = {
   ProcText: "#d0d0d0", CaseIcon: "#ffffff",
   ProcIcon: "#ffffff",
   Label: "#d0d0d0", Rule: "#555555", GraphBg: "#303030", GraphHot: "#808080",
-  UsageWarn: "#a0a0a0"
+  UsageWarn: "#a0a0a0",
+  CpuSummary: "#d0d0d0", GpuSummary: "#d0d0d0", RamSpec: "#d0d0d0",
+  VramTotal: "#d0d0d0", WifiEssid: "#d0d0d0", WifiLink: "#d0d0d0",
+  DiskTotal: "#d0d0d0", AiPct: "#d0d0d0", AiInfo: "#d0d0d0",
+  CaseTitle: "#d0d0d0", TabText: "#d0d0d0",
+  CardBg: "#1e1e1e", CardFg: "#f2f2f2", Muted: "#a6a6a6",
+  Accent: "#e0e0e0", Urgent: "#ffffff", Brand: "#e0e0e0",
+  Border: "#6a6a6a", ChipFill: "#404040", ChipBorder: "#6a6a6a"
 }
 
 

@@ -54,8 +54,9 @@ Column {
     return out
   }
   function effectiveHex(id) {
+    var single = host.appearanceSingle !== "" && !AT.SINGLE_SKIP[id]
     return host.appearanceOverrides[id]
-      || (host.appearanceSingle !== "" ? host.appearanceSingle : root.basePalette[id])
+      || (single ? host.appearanceSingle : root.basePalette[id])
   }
   function countKeys(obj) {
     return obj ? Object.keys(obj).length : 0
@@ -66,7 +67,7 @@ Column {
   readonly property var colourGroups: root.buildColourGroups()
   function buildColourGroups() {
     var order = ["CPU", "RAM", "GPU", "VRAM", "Extra Sensors", "WiFi",
-                 "Disks", "AI", "Processes", "Shared"]
+                 "Disks", "AI", "Processes", "Shared", "Chrome"]
     var out = []
     for (var oi = 0; oi < order.length; oi++) {
       var name = order[oi]
@@ -187,8 +188,8 @@ Column {
     wrapMode: Text.WordWrap
     textFormat: Text.PlainText
     text: host.appearanceSingle !== ""
-      ? "Everything without its own pick below is painted with this colour; per-element colours still win."
-      : "Pick a colour to paint everything without its own pick below; clear the swatch to use the base palette."
+      ? "Everything except backgrounds and borders is painted with this colour; per-element picks still win."
+      : "Pick a colour to paint everything except backgrounds and borders; clear the swatch to use the base palette."
     color: host.uiMuted
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.bodySmall

@@ -1902,7 +1902,8 @@ Panel {
     // single colour; then the base palette (grey / theme / plugin default).
     var o = root.appearanceOverrides[role]
     if (o) return Qt.color(o)
-    if (root.appearanceSingle !== "") return Qt.color(root.appearanceSingle)
+    if (root.appearanceSingle !== "" && !AT.SINGLE_SKIP[role])
+      return Qt.color(root.appearanceSingle)
     if (root.appearanceMode === "grey") {
       var g = AT.greyPalette()
       return Qt.color(g[role] || fallback)
@@ -1917,21 +1918,26 @@ Panel {
   // follow the selected appearance theme — plugin default, pinned/OS
   // Omarchy theme or white/grey — rather than the shell's current OS theme.
   readonly property var uiChrome: AT.resolveChrome(root.appearanceMode, root.omarchyThemeColors)
-  readonly property color uiBackground: root.uiChrome.background
-  // Content tones follow one-colour mode so "everything" really is one
-  // colour; structure tones (background, borders, chips) stay chrome so the
-  // settings UI stays readable.
-  readonly property color uiForeground: root.appearanceSingle !== ""
-    ? Qt.color(root.appearanceSingle) : root.uiChrome.foreground
-  readonly property color uiMuted: root.uiChrome.muted
-  readonly property color uiAccent: root.appearanceSingle !== ""
-    ? Qt.color(root.appearanceSingle) : root.uiChrome.accent
-  readonly property color uiUrgent: root.appearanceSingle !== ""
-    ? Qt.color(root.appearanceSingle) : root.uiChrome.urgent
-  readonly property color uiBrand: root.uiChrome.brand
-  readonly property color uiBorder: root.uiChrome.border
-  readonly property color uiChipBorder: root.uiChrome.chipBorder
-  readonly property color uiChipFill: root.uiChrome.chipFill
+  // Chrome tones are roles now: per-element picks > one-colour (except the
+  // structural SINGLE_SKIP roles) > grey / theme chrome > plugin chrome.
+  readonly property color palCardBg:     root.palColor("CardBg", root.uiChrome.background)
+  readonly property color palCardFg:     root.palColor("CardFg", root.uiChrome.foreground)
+  readonly property color palMuted:      root.palColor("Muted", root.uiChrome.muted)
+  readonly property color palAccent:     root.palColor("Accent", root.uiChrome.accent)
+  readonly property color palUrgent:     root.palColor("Urgent", root.uiChrome.urgent)
+  readonly property color palBrand:      root.palColor("Brand", root.uiChrome.brand)
+  readonly property color palBorder:     root.palColor("Border", root.uiChrome.border)
+  readonly property color palChipFill:   root.palColor("ChipFill", root.uiChrome.chipFill)
+  readonly property color palChipBorder: root.palColor("ChipBorder", root.uiChrome.chipBorder)
+  readonly property color uiBackground: root.palCardBg
+  readonly property color uiForeground: root.palCardFg
+  readonly property color uiMuted: root.palMuted
+  readonly property color uiAccent: root.palAccent
+  readonly property color uiUrgent: root.palUrgent
+  readonly property color uiBrand: root.palBrand
+  readonly property color uiBorder: root.palBorder
+  readonly property color uiChipBorder: root.palChipBorder
+  readonly property color uiChipFill: root.palChipFill
   // Slightly lifted band behind the header and tab row, readable on both
   // dark and light theme backgrounds.
   readonly property color uiBand: Util.alpha(root.uiForeground, 0.07)
@@ -1995,6 +2001,17 @@ Panel {
   readonly property color palAiIcon:     root.palColor("AiIcon", "#e5c07b")
   readonly property color palProcIcon:   root.palColor("ProcIcon", "#bb9af7")
   readonly property color palCaseIcon:   root.palColor("CaseIcon", "#7aa2f7")
+  readonly property color palCpuSummary:  root.palColor("CpuSummary", "#a9b1d6")
+  readonly property color palGpuSummary:  root.palColor("GpuSummary", "#a9b1d6")
+  readonly property color palRamSpec:     root.palColor("RamSpec", "#a9b1d6")
+  readonly property color palVramTotal:   root.palColor("VramTotal", "#a9b1d6")
+  readonly property color palWifiEssid:   root.palColor("WifiEssid", "#a9b1d6")
+  readonly property color palWifiLink:    root.palColor("WifiLink", "#a9b1d6")
+  readonly property color palDiskTotal:   root.palColor("DiskTotal", "#a9b1d6")
+  readonly property color palAiPct:       root.palColor("AiPct", "#a9b1d6")
+  readonly property color palAiInfo:      root.palColor("AiInfo", "#a9b1d6")
+  readonly property color palCaseTitle:   root.palColor("CaseTitle", "#a9b1d6")
+  readonly property color palTabText:     root.palColor("TabText", "#a9b1d6")
   readonly property color palLabel:      root.palColor("Label", "#a9b1d6")
   readonly property color palRule:       root.palColor("Rule", "#2f3549")
   readonly property color palGraphBg:    root.palColor("GraphBg", "#24283b")
@@ -3616,7 +3633,7 @@ Panel {
                     text: modelData.label
                     // Inactive tabs: plain muted is hard to read on the grey
                     // band — blend halfway to foreground (user request).
-                    color: tab.active ? root.uiForeground : blendColor(root.uiMuted, root.uiForeground, 0.5)
+                    color: tab.active ? root.palTabText : blendColor(root.palMuted, root.palTabText, 0.5)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                     font.bold: tab.active
@@ -3742,7 +3759,7 @@ Panel {
                 width: parent.width
                 visible: text !== ""
                 text: root.cpuSummaryLine()
-                color: root.uiForeground
+                color: root.palCpuSummary
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.body
               }
@@ -4301,7 +4318,7 @@ Panel {
                     text: (root.metrics && root.metrics.ram)
                       ? root.infoName("ram-spec", root.metrics.ram.spec)
                       : "—"
-                    color: root.uiForeground
+                    color: root.palRamSpec
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                     font.bold: true
@@ -4512,7 +4529,7 @@ Panel {
                   elide: Text.ElideRight
                   width: parent.width
                   text: root.gpuSummaryLine()
-                  color: root.uiForeground
+                  color: root.palGpuSummary
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.body
                 }
@@ -4675,7 +4692,7 @@ Panel {
                     text: (root.metrics && root.metrics.vram && root.metrics.vram.total_gib)
                       ? '<font color="' + root.palLabel + '">' + root.targetLabel("vram-used") + '</font><font color="' + root.statColor("vram-used", root.palVramBar, true) + '">' + root.usedReadout("vram-used") + '</font>'
                       : "—"
-                    color: root.uiForeground
+                    color: root.palVramTotal
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
@@ -4772,7 +4789,7 @@ Panel {
                   id: caseTitle
                   textFormat: Text.PlainText
                   text: "CASE"
-                  color: root.uiForeground
+                  color: root.palCaseTitle
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.subtitle
                   font.bold: true
@@ -5112,7 +5129,7 @@ Panel {
                             textFormat: Text.PlainText
                             anchors.verticalCenter: parent.verticalCenter
                             text: root.targetField(usedTarget, "total_amt")
-                            color: root.uiForeground
+                            color: root.palDiskTotal
                             font.family: root.bar.fontFamily
                             font.pixelSize: Style.font.bodySmall
                           }
@@ -5270,7 +5287,7 @@ Panel {
                 }
                 // Hide when every segment is off; the no-wifi "—" stays.
                 visible: text !== ""
-                color: root.uiForeground
+                color: root.palWifiEssid
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.body
                 font.bold: true
@@ -5307,7 +5324,7 @@ Panel {
                 textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: (root.metrics && root.metrics.wifi) ? fmt(root.metrics.wifi.link_pct, "%") : "—"
-                color: root.uiForeground
+                color: root.palWifiLink
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.body
               }
@@ -5560,7 +5577,7 @@ Panel {
                           width: Style.space(34)
                           horizontalAlignment: Text.AlignRight
                           text: Math.round(modelData.percent * 100) + "%"
-                          color: root.uiForeground
+                          color: root.palAiPct
                           font.family: root.bar.fontFamily
                           font.pixelSize: Style.font.body
                         }
@@ -5616,7 +5633,7 @@ Panel {
                     width: parent.width - aiModelLabel.implicitWidth - Style.space(8)
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.aiInfo ? root.aiInfo.model : "—"
-                    color: root.uiForeground
+                    color: root.palAiInfo
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                     font.bold: true
@@ -5723,7 +5740,7 @@ Panel {
                     width: parent.width - aiCtxLabel.implicitWidth - Style.space(8)
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.aiInfo && root.aiInfo.ctx_total > 0 ? Math.round(root.aiInfo.ctx_used / 1024) + "k / " + Math.round(root.aiInfo.ctx_total / 1024) + "k (" + Math.round(100 * root.aiInfo.ctx_used / root.aiInfo.ctx_total) + "%)" : "—"
-                    color: root.uiForeground
+                    color: root.palAiInfo
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
@@ -5746,7 +5763,7 @@ Panel {
                     width: parent.width - aiActiveLabel.implicitWidth - Style.space(8)
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.aiInfo ? root.aiInfo.slots_active + " / " + root.aiInfo.slots_total : "—"
-                    color: root.uiForeground
+                    color: root.palAiInfo
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
@@ -5776,7 +5793,7 @@ Panel {
                     width: parent.width - aiBuildLabel.implicitWidth - Style.space(8)
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.aiInfo && (root.aiInfo.build || root.aiInfo.quant) ? [root.aiInfo.build, root.aiInfo.quant].filter(s => s).join(" - ") : "—"
-                    color: root.uiForeground
+                    color: root.palAiInfo
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
@@ -5799,7 +5816,7 @@ Panel {
                     width: parent.width - aiDriverLabel.implicitWidth - Style.space(8)
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.aiInfo && root.aiInfo.driver ? root.aiInfo.driver + (root.aiInfo.spec ? " - " + root.aiInfo.spec + " spec" : "") : "—"
-                    color: root.uiForeground
+                    color: root.palAiInfo
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }

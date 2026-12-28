@@ -684,3 +684,18 @@ radios now use the same half-width two-column grid as the ticks below, so
   grey/theme derivation follow the former foreground tone, so nothing
   changes until picked.
 - Tests 12/12 static, 9/9 sampler; deployed + restart clean.
+
+**Everything gets a colour role (2026-12-28):** user asked for full colour
+control. New roles:
+- Content: CpuSummary, GpuSummary (model · clock lines), RamSpec, VramTotal,
+  WifiEssid, WifiLink, DiskTotal, AiPct, AiInfo (model/ctx/slots/build/
+  driver), CaseTitle, TabText (active dashboard tab).
+- Chrome: CardBg, CardFg, Muted, Accent, Urgent, Brand, Border, ChipFill,
+  ChipBorder — the ui* tones now route through palColor, so urgent reds,
+  track fills, chips, border, logo, settings text and the kill menu all
+  follow their picks. Theme derivation mirrors themeChrome; grey values
+  mirror GREY_CHROME.
+- One-colour mode skips the structural SINGLE_SKIP roles (CardBg, Border,
+  ChipFill/Border, GraphBg, DiskBg, WifiGraphBg) so the card stays readable;
+  effectiveHex mirrors that. Appearance tab gains a CHROME group.
+- Tests 12/12 static, 9/9 sampler; deployed + restart clean.
