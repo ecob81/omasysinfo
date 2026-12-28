@@ -8,7 +8,26 @@ semantic versioning. Development builds toward the next release carry an
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-28
+
 ### Added
+- **Appearance tab — full colour control.** A new settings tab covers every
+  colour in the plugin:
+  - **Theme presets**: Plugin default, Follow OS theme, White-grey, or any
+    installed Omarchy theme (pinned or following). The base palette is derived
+    from the theme's `colors.toml`, so the dashboard matches the system theme
+    instead of hardcoding Tokyo Night.
+  - **A colour role per element** — graphs, readouts, summaries and spec
+    lines, section icons, process-table text, and the chrome (card
+    backgrounds, borders, chips, brand logo, settings controls) — grouped by
+    dashboard area (CPU, MEMORY, GPU, VRAM, AQUAERO/Extra Sensors, WIFI,
+    DISKS, AI, SHARED, OTHER, CHROME).
+  - **Per-role overrides** with a full-spectrum colour picker; swatches show
+    the colour actually in use, and the picker flips above its swatch near
+    the window bottom.
+  - **One colour for everything**: a single swatch paints every element,
+    skipping structural roles (card background, border, chips, graph/disk/WiFi
+    backgrounds) so the dashboard stays readable.
 - **One icon per category** (Bar tab checkbox): with sensor icons on, each category's glyph shows only once — on the FIRST bar segment of that category — instead of in front of every segment. Unmapped hwmon sensors count as their own "Fans"/"Temps" icon categories for this; the split is icon logic only and changes nothing else.
 
 - `barSensorIcons` setting (default off) with a Bar-tab checkbox: puts a
@@ -35,6 +54,14 @@ semantic versioning. Development builds toward the next release carry an
 - Ranges-tab helper text rewritten in plain, compact language (intro,
   threshold note, both reset tooltips): about a third of the original
   length, no jargon.
+- Ranges tab: the per-sensor list is two-column like the other tabs.
+- Bar display modes: "Icon+Value" removed as redundant with Value mode plus
+  the per-segment sensor icons; the Bar tab's top options reorganised into
+  two compact rows.
+- Window/Other tab: the hidden sample-rate field sits on the refresh/graph
+  range row.
+- The per-core CPU sparklines scale with the main CPU usage range (min/max
+  and manual floor) instead of a fixed 0–100.
 
 ### Fixed
 
@@ -42,6 +69,8 @@ semantic versioning. Development builds toward the next release carry an
   latest sample in `onOpenedChanged`, so the first open no longer shows an
   empty table until the next sample tick lands (the loop streams procs from
   shell start; only the rows were never built while closed).
+- Case diagrams: the colour-collapse helper (`tone()`) now resolves in both
+  diagram layouts, so one-colour and theme colours apply to the case diagram.
 
 ## [1.4.0] - 2026-12-23
 
