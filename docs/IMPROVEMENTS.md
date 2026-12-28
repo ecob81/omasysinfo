@@ -56,12 +56,10 @@ Remaining candidates: split SettingsPopup per tab (`RangesTab.qml`,
 `WindowTab.qml`, …) using the same `property var host` pattern. Only do
 this if Panel/SettingsPopup churn continues; otherwise skip.
 
-### A4. ⬜ Sampler additions (new sensors — only if the user wants them)
-- `amd-smi` fallback for the GPU market name (ROCm-SMI is deprecated and
-  prints a banner; currently suppressed at fd level).
-- Battery/laptop sensors via `/sys/class/power_supply` (charge %, power
-  draw, health) as flat-catalogue sensors, following the existing
-  `sensor()` pattern. Note: new sensors are a feature — confirm first.
+### ~~A4. Sampler additions~~ — dropped (user decision, 2026-12-28)
+Was: `amd-smi` fallback for the GPU market name; battery/laptop sensors via
+`/sys/class/power_supply`. Removed from the plan — revisit only if a
+concrete need arises.
 
 ### A5. ✅ Tests & CI
 Existing: `tests/test_sampler.py` (3/3, black-box CLI). Added:
@@ -508,8 +506,8 @@ the sample cadence, no blink; tooltip still hides on pointer exit. ✔
 5. ~~A6 README portability notes~~ — done 2026-12-28 (sudo list +
    AMD-first defaults; Aquaero/degradation were already covered). A7
    publishing: 1.5.0 tagged/released and main pushed; remaining is
-   screenshots/GIF for the README (needs the user). A3/A4 optional, only
-   on request.
+   screenshots/GIF for the README (needs the user). A3 optional, only on
+   request; A4 dropped 2026-12-28.
 Done so far: B1, B2 (2026-12-21); A5, B4, B7 and the A8 trim (2026-12-22);
 the A8 Icon-mode tooltip summary (2026-12-22); C6 live bar tooltip
 (2026-12-23); C7/C8 appearance system + theme adaptivity (2026-12-24 →

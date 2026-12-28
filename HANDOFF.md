@@ -3916,4 +3916,5 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
 - User decision: alerts are notification-only. The "Alert: …" banner at the
   top of the system tab was removed; desktop notification at the crossing,
   red bar while latched, and the bar tooltip's alert line remain.
-- Remaining open items: A7 screenshots/GIF (needs the user), A3/A4 optional.
+- Remaining open items: A7 screenshots/GIF (needs the user), A3 optional;
+  A4 dropped (user decision).
