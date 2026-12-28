@@ -54,6 +54,28 @@ def test_manifest_schema_matches_qml():
         "barWidget.defaults keys not in schema: %s" % extra_defaults
 
 
+def test_alert_behaviour_settings():
+    """Red-text / notification toggles: in manifest, gated in Panel, toggled in Ranges tab."""
+    manifest = json.loads((ROOT / "manifest.json").read_text())
+    schema = {s["key"]: s for s in manifest["barWidget"]["schema"]}
+    for key in ("alertRedText", "alertNotify", "alertNotifyPersistent"):
+        assert key in schema, key
+        assert schema[key]["type"] == "bool", key
+        assert key in manifest["barWidget"]["defaults"], key
+    panel = (ROOT / "Panel.qml").read_text()
+    assert 'setting("alertRedText", true)' in panel
+    assert 'setting("alertNotify", true)' in panel
+    assert 'setting("alertNotifyPersistent", true)' in panel
+    assert "if (!root.alertNotify) return" in panel
+    assert panel.count("active: root.alertAny && root.alertRedText") == 2
+    assert '"-t", root.alertNotifyPersistent ? "0" : "5000"' in panel
+    ranges = (ROOT / "settings" / "RangesTab.qml").read_text()
+    for label in ("Top bar text turns red during an alert",
+                  "Desktop notifications for alerts",
+                  "Notifications stay on screen until dismissed"):
+        assert label in ranges, label
+
+
 def test_ranges_use_fixed_defaults_not_sampler_max():
     # Range defaults come from the fixed per-kind table; nothing reads the
     # sampler's old per-sensor max field.

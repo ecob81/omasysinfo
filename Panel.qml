@@ -121,6 +121,11 @@ Panel {
   // BELOW the bound).
   readonly property int alertTempPct: setting("alertTempPct", 80)
   readonly property int alertFanRpm: setting("alertFanRpm", 0)
+  // Alert presentation toggles (Ranges tab): red bar text, desktop
+  // notifications, and whether those notifications persist until dismissed.
+  readonly property bool alertRedText: setting("alertRedText", true)
+  readonly property bool alertNotify: setting("alertNotify", true)
+  readonly property bool alertNotifyPersistent: setting("alertNotifyPersistent", true)
   // Sampling cadence while the dashboard is hidden. Both bar modes record
   // identically (Icon and Value); 0 pauses sampling entirely while hidden.
   // The sampler spawns subprocesses (nvidia-smi & co) per run, so this is
@@ -2445,6 +2450,7 @@ Panel {
   // R5-5: when alertBusy was set — the hung-notify-send watchdog's clock.
   property real alertBusyAt: 0
   function sendAlert(title, body) {
+    if (!root.alertNotify) return
     root.alertQueue = root.alertQueue.concat([[title, body]])
     // R5-5: cap the queue (keep the newest 20) so a hung notify-send can't
     // grow it without bound.
@@ -2458,7 +2464,10 @@ Panel {
     root.alertQueue = root.alertQueue.slice(1)
     root.alertBusy = true
     root.alertBusyAt = Date.now()
-    alertProc.command = ["notify-send", "-u", "critical", "-a", "omasysinfo", a[0], a[1]]
+    // -t 0 = stay until dismissed (FDO expire-time 0); 5 s = transient.
+    alertProc.command = ["notify-send", "-u", "critical",
+                         "-t", root.alertNotifyPersistent ? "0" : "5000",
+                         "-a", "omasysinfo", a[0], a[1]]
     alertProc.running = true
   }
   Timer {
@@ -3234,7 +3243,7 @@ Panel {
       onTooltipHoveredChanged: {
         if (tooltipHovered) root.tipHoverAt = Date.now()
       }
-      active: root.alertAny
+      active: root.alertAny && root.alertRedText
       onPressed: function(b) {
         if (b === Qt.RightButton) root.samplerRequestTick()
         else {
@@ -3253,7 +3262,7 @@ Panel {
         id: segment
         bar: root.bar
         keepSpace: true
-        active: root.alertAny
+        active: root.alertAny && root.alertRedText
         // Value in its gradual range colour; the static label keeps the theme
         // foreground (white) like the dashboard rows. WidgetButton renders
         // AutoText (local patch patches/WidgetButton-richtext-labels.patch),

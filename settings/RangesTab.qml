@@ -170,6 +170,88 @@ Column {
 
   Text {
     textFormat: Text.PlainText
+    text: "ALERT BEHAVIOUR"
+    color: host.uiAccent
+    font.family: host.bar.fontFamily
+    font.pixelSize: Style.font.subtitle
+    font.bold: true
+  }
+  Row {
+    spacing: Style.space(8)
+    Rectangle {
+      anchors.verticalCenter: parent.verticalCenter
+      width: Style.space(14)
+      height: Style.space(14)
+      radius: Style.space(3)
+      color: host.alertRedText ? host.uiAccent : "transparent"
+      border.width: 1.5
+      border.color: host.alertRedText ? host.uiAccent : host.uiMuted
+      MouseArea {
+        anchors.fill: parent
+        onClicked: host.persistSettings({ alertRedText: !host.alertRedText })
+      }
+    }
+    Text {
+      textFormat: Text.PlainText
+      anchors.verticalCenter: parent.verticalCenter
+      text: "Top bar text turns red during an alert"
+      color: host.uiForeground
+      font.family: host.bar.fontFamily
+      font.pixelSize: Style.font.body
+    }
+  }
+  Row {
+    spacing: Style.space(8)
+    Rectangle {
+      anchors.verticalCenter: parent.verticalCenter
+      width: Style.space(14)
+      height: Style.space(14)
+      radius: Style.space(3)
+      color: host.alertNotify ? host.uiAccent : "transparent"
+      border.width: 1.5
+      border.color: host.alertNotify ? host.uiAccent : host.uiMuted
+      MouseArea {
+        anchors.fill: parent
+        onClicked: host.persistSettings({ alertNotify: !host.alertNotify })
+      }
+    }
+    Text {
+      textFormat: Text.PlainText
+      anchors.verticalCenter: parent.verticalCenter
+      text: "Desktop notifications for alerts"
+      color: host.uiForeground
+      font.family: host.bar.fontFamily
+      font.pixelSize: Style.font.body
+    }
+  }
+  Row {
+    spacing: Style.space(8)
+    visible: host.alertNotify
+    Rectangle {
+      anchors.verticalCenter: parent.verticalCenter
+      width: Style.space(14)
+      height: Style.space(14)
+      radius: Style.space(3)
+      color: host.alertNotifyPersistent ? host.uiAccent : "transparent"
+      border.width: 1.5
+      border.color: host.alertNotifyPersistent ? host.uiAccent : host.uiMuted
+      MouseArea {
+        anchors.fill: parent
+        onClicked: host.persistSettings({ alertNotifyPersistent: !host.alertNotifyPersistent })
+      }
+    }
+    Text {
+      textFormat: Text.PlainText
+      anchors.verticalCenter: parent.verticalCenter
+      text: "Notifications stay on screen until dismissed"
+      color: host.uiForeground
+      font.family: host.bar.fontFamily
+      font.pixelSize: Style.font.body
+    }
+  }
+
+  Text {
+    textFormat: Text.PlainText
     text: "GRADUAL COLOURING"
     color: host.uiAccent
     font.family: host.bar.fontFamily

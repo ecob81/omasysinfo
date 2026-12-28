@@ -37,7 +37,10 @@
       "alertFanRpm": 0,
       "hiddenSampleRate": 5,
       "appearanceMode": "plugin",
-      "appearanceTheme": ""
+      "appearanceTheme": "",
+      "alertRedText": true,
+      "alertNotify": true,
+      "alertNotifyPersistent": true
     },
     "schema": [
       {
@@ -288,7 +291,7 @@
         "type": "int",
         "label": "Temp alarm (% of range)",
         "defaultValue": 80,
-        "description": "Notify when a main temperature source (CPU/GPU/RAM/Extra Sensors) rises above this percentage of its Ranges-tab max \u2014 an early warning below the 100% alert; 0 disables. Edit via the Ranges tab."
+        "description": "Notify when a main temperature source (CPU/GPU/RAM/Extra Sensors) rises above this percentage of its Ranges-tab max — an early warning below the 100% alert; 0 disables. Edit via the Ranges tab."
       },
       {
         "key": "alertFanRpm",
@@ -298,11 +301,32 @@
         "description": "Notify when a fan drops BELOW this RPM (inverted low-speed alarm); 0 disables. Only fans seen spinning are checked, so dead headers and zero-RPM-idle fans stay silent. Edit via the Ranges tab."
       },
       {
+        "key": "alertRedText",
+        "type": "bool",
+        "label": "Red bar text on alert",
+        "defaultValue": true,
+        "description": "Turn all top bar text red while any alert is active. Edit via the Ranges tab."
+      },
+      {
+        "key": "alertNotify",
+        "type": "bool",
+        "label": "Alert notifications",
+        "defaultValue": true,
+        "description": "Send a desktop notification when an alert threshold is reached. Edit via the Ranges tab."
+      },
+      {
+        "key": "alertNotifyPersistent",
+        "type": "bool",
+        "label": "Persistent notifications",
+        "defaultValue": true,
+        "description": "Keep alert notifications on screen until dismissed instead of auto-fading after a few seconds. Edit via the Ranges tab."
+      },
+      {
         "key": "hiddenSampleRate",
         "type": "int",
         "label": "Hidden sample rate (seconds)",
         "defaultValue": 5,
-        "description": "Sampling cadence while the dashboard is hidden. 0 pauses sampling entirely. 0-600. Guardrail (R4-G): this controls recording while hidden \u2014 keep the default at 5, never 0. Edit via the settings popup."
+        "description": "Sampling cadence while the dashboard is hidden. 0 pauses sampling entirely. 0-600. Guardrail (R4-G): this controls recording while hidden — keep the default at 5, never 0. Edit via the settings popup."
       },
       {
         "key": "infoNames",

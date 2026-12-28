@@ -15,6 +15,12 @@ semantic versioning. Development builds toward the next release carry an
   Call sites now use `host: procSec.host`.
 
 ### Changed
+- Alert presentation is now configurable (three Ranges-tab checkboxes +
+  manifest keys, all defaulting to the previous behaviour): `alertRedText`
+  (top bar text turns red during an alert), `alertNotify` (desktop
+  notifications on/off — alerts still latch for the red bar/tooltip when
+  off), `alertNotifyPersistent` (notifications stay until dismissed via
+  `-t 0`, or fade after 5 s).
 - Main-window tab bar stays visible when a single tab remains (it used to
   hide itself when the process list was merged into the main window and
   the CASE tab was unticked) — user decision.
