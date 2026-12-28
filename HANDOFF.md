@@ -3824,3 +3824,7 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
 - DiskBg role for disk card tint (was GraphBg); WifiGraphBg overrides
   GraphBg, else follows it. Role test adjusted (+1 non-palColor prop).
 - Deployed, restart clean.
+
+## Hidden sample rate row merge (2026-12-28)
+- SettingsPopup: hiddenSampleRate Column merged into the refresh/graph-range
+  Row; pause note is full-width below.

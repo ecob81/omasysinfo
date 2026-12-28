@@ -658,3 +658,8 @@ touching the WiFi graph background. Changes:
   #24283b, label notes the layering).
 - Audited every role's usage against its label; all others wired as labelled.
 - Tests updated (12/12 static, 9/9 sampler); deployed + restart clean.
+
+**Hidden sample rate on the rate row (2026-12-28):** the Window/Other tab's
+"Hidden sample rate" field moved onto the same row as Refresh rate and Graph
+range; its "0 pauses sampling" note is now a full-width line below the row.
+Deployed; restart clean.

@@ -463,10 +463,6 @@ KeyboardPanel {
                   }
                 }
               }
-            }
-            Row {
-              width: parent.width
-              spacing: Style.space(16)
               Column {
                 spacing: Style.space(2)
                 Text {
@@ -492,14 +488,17 @@ KeyboardPanel {
                     host.persistSettings({ hiddenSampleRate: v })
                   }
                 }
-                Text {
-                  textFormat: Text.PlainText
-                  text: "0 pauses sampling while the dashboard is hidden"
-                  color: host.uiMuted
-                  font.family: host.bar.fontFamily
-                  font.pixelSize: Style.font.bodySmall
-                }
               }
+
+            }
+            Text {
+              width: parent.width
+              wrapMode: Text.WordWrap
+              textFormat: Text.PlainText
+              text: "0 pauses sampling while the dashboard is hidden"
+              color: host.uiMuted
+              font.family: host.bar.fontFamily
+              font.pixelSize: Style.font.bodySmall
             }
             // C5: All/None over the readings; sections keep their own ticks.
             Row {
