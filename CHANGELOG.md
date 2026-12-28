@@ -15,6 +15,10 @@ semantic versioning. Development builds toward the next release carry an
   Call sites now use `host: procSec.host`.
 
 ### Changed
+- Settings popup split (A3): `SettingsPopup.qml` is now a ~216-line shell;
+  the tab bodies moved to `settings/SensorsTab.qml`, `WindowTab.qml`,
+  `BarTab.qml`, `RangesTab.qml` and `CaseTab.qml` (which also owns
+  `caseSensorRows`). Appearance was already `appearance/AppearanceTab.qml`.
 - Extracted the graph canvases into a shared `GraphCanvas.qml` (B6): all
   29 dashboard graphs (CPU/RAM/GPU/VRAM temperatures and usage, extra
   sensor slots, two-way disk/WiFi, per-core sparklines) are instances;

@@ -50,11 +50,14 @@ installed themes; per-role overrides + one-colour mode on top. Chrome
 Verified live across Ristretto, Catppuccin Latte, Matte Black, grey and
 plugin default (HANDOFF 2026-12-26/28 entries); tests 12/12 static.
 
-### A3. ⬜ Continue QML modularisation (optional, incremental)
-Done so far: SettingsPopup.qml, ProcTable.qml, CaseDiagram(+Ridge).qml.
-Remaining candidates: split SettingsPopup per tab (`RangesTab.qml`,
-`WindowTab.qml`, …) using the same `property var host` pattern. Only do
-this if Panel/SettingsPopup churn continues; otherwise skip.
+### ~~A3. Continue QML modularisation~~ — done (2026-12-28, user request)
+SettingsPopup.qml (1,922 lines) split into a ~216-line shell plus
+`settings/{SensorsTab,WindowTab,BarTab,RangesTab,CaseTab}.qml` using the
+`property var host` pattern; `caseSensorRows` moved into CaseTab.qml.
+Appearance was already `appearance/AppearanceTab.qml`. Verified: qmllint
+clean, 12/12 tests (the case-tab checkbox test now reads the tab files),
+clean restart, 0 log errors. Panel.qml (~5,440) remains the only large
+file; further splits only if churn demands.
 
 ### ~~A4. Sampler additions~~ — dropped (user decision, 2026-12-28)
 Was: `amd-smi` fallback for the GPU market name; battery/laptop sensors via

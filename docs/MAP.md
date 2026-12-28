@@ -13,7 +13,12 @@ files. Line numbers below are approximate anchors as of 2026-12-21 — verify wi
 | `GraphCanvas.qml` | Shared graph canvas (B6, 2026-12-28): series bindings (`pts`/`negPts`/`overlayPts`/`overlay2Pts` from `host.hist` + resolved keys), repaint wiring, `paintGraph()` call. Instantiate with `host: root` + resolved buffer keys (`root.boundKey(...)` or literals like `"cpu.core" + index`) — `boundKey()` is not idempotent, so the component never applies it. Override the series bindings per instance when needed (visibility gating, active-key picking). Colour defaults are `transparent` on purpose: `paintGraph`'s `||` fallbacks need them falsy, and opaque black is truthy in QML JS (0xAARRGGBB). |
 | `ProcTable.qml` | PROCESSES section, extracted 2026-12-21 (~620 lines): process table, filter field, sort headers, right-click kill menu. Host-property pattern: `property var host: null`, instantiated as `ProcTable { id: procTableSec; host: root }` in Panel.qml; inner ids (`procSec`, `procTable`, `procMenu`…) stay private, panel-facing refs go through `procTableSec.*` (e.g. `filterInput` alias) or `host.*`. The three scrollable columns are `ProcScrollColumn` instances. |
 | `ProcScrollColumn.qml` | Shared scrollable process-table column (Program/Command/User), extracted 2026-12-28 (B5): horizontal Flickable + hover mini-scrollbar + rows Repeater, parameterised by `host` + `field`. Instantiate with `host: procSec.host` — a bare `host: host` self-shadows the instance's own property (null) and silently kills the model binding. Inside a Row, bind `height` explicitly (a plain Item stays 0-height otherwise). |
-| `SettingsPopup.qml` | Modal settings panel (4 tabs): Sensors (raw), Window (bindings/names + display/AI settings), Bar (bar sensors/names), Ranges (ranges/colours/alert thresholds). |
+| `SettingsPopup.qml` | Modal settings panel shell (~216 lines): grey tab band, Flickable, Escape catcher, tab routing. Tab bodies live in `settings/` (see below). |
+| `settings/SensorsTab.qml` | Tab 1: raw sensor discovery (enable/disable + values, All/None). |
+| `settings/WindowTab.qml` | Tab 2: dashboard bindings/names + display & AI settings (memory-pressure toggle, case-diagram tab, process list in main window, refresh rate, graph range, Local/Cloud AI, AI agent). |
+| `settings/BarTab.qml` | Tab 3: bar sensors and names. |
+| `settings/RangesTab.qml` | Tab 4: sensor ranges & colours + disk/RAM alert threshold fields. |
+| `settings/CaseTab.qml` | Tab 6: case diagram layout choice + `caseSensorRows` assignment rows. (Tab 5, Appearance, is `appearance/AppearanceTab.qml`.) |
 | `CaseDiagram.qml` | CASE-tab schematic. Canvas drawing in 760×616 logical space; layout constants block `var L = {…}` inside `onPaint` (~line 250), helper functions, then one pure `paint*` function per section (cases, radiators, board, loops, pumps, thermometers). Geometry was verified pixel-identical after its refactor — change `LAYOUT`/the relevant paint function only, and re-verify geometry after edits. |
 | `FlatDropdown.qml` | Borderless sensor-selector dropdown used by settings rows. |
 | `UsageBar.qml` | Usage bar with full-track gradient clipped to fill. |
@@ -57,12 +62,12 @@ Find exact lines with `rg -n '// ----' Panel.qml` or `scripts/outline.sh Panel.q
 
 ## SettingsPopup.qml section index
 
-Four tabs (model at l.28–31): Sensors, Window, Bar, Ranges.
-
-- **133** — Tab 1: raw sensors (enable/disable + values)
-- **260** — Tab 2: dashboard bindings and names, plus display/AI settings (memory-pressure toggle, case-diagram tab, process list in main window, refresh rate, graph range, Local/Cloud AI, AI agent)
-- **783** — Tab 3: bar sensors and names
-- **990** — Tab 4: sensor ranges & colours (per-stat manual ranges, alert colours) and the disk/RAM alert threshold fields (~1040/1065)
+The popup shell is small (~216 lines): `settingsTabs` model (~l.28), tab
+band + Repeater (~l.60), `settingsFlicker`/`settingsContentScope` (~l.130),
+then six tab instances wired by `visible: settingsPanel.settingsTabIndex === N`
+(0 Sensors, 1 Window, 2 Bar, 3 Ranges, 4 Appearance, 5 Case). Tab bodies are
+separate files under `settings/` (A3, 2026-12-28), each taking `host` =
+Panel.qml root; `CaseTab.qml` also owns `caseSensorRows`.
 
 ## Working rules
 

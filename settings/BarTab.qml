@@ -1,0 +1,355 @@
+import QtQuick
+import QtQuick.Controls as Controls
+import QtQuick.Layouts
+import qs.Commons
+import qs.Ui
+
+// Bar tab content for the settings popup (host = Panel.qml root).
+// Extracted from SettingsPopup.qml (A3, 2026-12-28).
+Column {
+  property var host: null
+  width: parent.width
+  spacing: Style.space(6)
+
+  // Spacer: the Bar tab has no description line, so keep the same
+  // ~10px gap above its first control as the other tabs.
+  Item { width: 1; height: Style.space(10) }
+
+  // Bar display mode (C3): Value / Icon, laid out on the same
+  // two-column grid as the ticks below so "Icon only" sits on the
+  // right-hand column. ("Icon+Value" was removed as redundant —
+  // Value + per-sensor icons covers it.)
+  Row {
+    width: parent.width
+    spacing: Style.space(16)
+    Repeater {
+      model: [
+        { mode: "Value", label: "Live values in bar" },
+        { mode: "Icon", label: "Icon only" }
+      ]
+      delegate: Row {
+        width: (parent.width - Style.space(16)) / 2
+        spacing: Style.space(8)
+        Rectangle {
+          anchors.verticalCenter: parent.verticalCenter
+          width: Style.space(14)
+          height: Style.space(14)
+          radius: Style.space(3)
+          color: host.barMode === modelData.mode ? host.uiAccent : "transparent"
+          border.width: 1.5
+          border.color: host.barMode === modelData.mode ? host.uiAccent : host.uiMuted
+          MouseArea {
+            anchors.fill: parent
+            onClicked: host.persistSettings({ barMode: modelData.mode })
+          }
+        }
+        Text {
+          textFormat: Text.PlainText
+          elide: Text.ElideRight
+          width: parent.width - parent.spacing - Style.space(14)
+          anchors.verticalCenter: parent.verticalCenter
+          text: modelData.label
+          color: host.uiForeground
+          font.family: host.bar.fontFamily
+          font.pixelSize: Style.font.body
+        }
+      }
+    }
+  }
+
+  // Behaviour ticks in two columns like the other tabs: display
+  // options on the left, the icon options on the right (icons must
+  // be on for the per-category refinement to apply).
+  Row {
+    width: parent.width
+    spacing: Style.space(16)
+    Column {
+      width: (parent.width - Style.space(16)) / 2
+      spacing: Style.space(4)
+Row {
+width: parent.width
+spacing: Style.space(8)
+Rectangle {
+  anchors.verticalCenter: parent.verticalCenter
+  width: Style.space(14)
+  height: Style.space(14)
+  radius: Style.space(3)
+  color: host.barTooltips ? host.uiAccent : "transparent"
+  border.width: 1.5
+  border.color: host.barTooltips ? host.uiAccent : host.uiMuted
+  MouseArea {
+    anchors.fill: parent
+    onClicked: host.persistSettings({ barTooltips: !host.barTooltips })
+  }
+}
+Text {
+  textFormat: Text.PlainText
+  elide: Text.ElideRight
+  anchors.verticalCenter: parent.verticalCenter
+  text: "Bar tooltips"
+  color: host.uiForeground
+  font.family: host.bar.fontFamily
+  font.pixelSize: Style.font.body
+}
+}
+Row {
+width: parent.width
+spacing: Style.space(8)
+Rectangle {
+  anchors.verticalCenter: parent.verticalCenter
+  width: Style.space(14)
+  height: Style.space(14)
+  radius: Style.space(3)
+  color: host.barLabels ? host.uiAccent : "transparent"
+  border.width: 1.5
+  border.color: host.barLabels ? host.uiAccent : host.uiMuted
+  MouseArea {
+    anchors.fill: parent
+    onClicked: host.persistSettings({ barLabels: !host.barLabels })
+  }
+}
+Text {
+  textFormat: Text.PlainText
+  elide: Text.ElideRight
+  anchors.verticalCenter: parent.verticalCenter
+  text: "Show sensor labels"
+  color: host.uiForeground
+  font.family: host.bar.fontFamily
+  font.pixelSize: Style.font.body
+}
+}
+    }
+    Column {
+      width: (parent.width - Style.space(16)) / 2
+      spacing: Style.space(4)
+Row {
+width: parent.width
+spacing: Style.space(8)
+Rectangle {
+  anchors.verticalCenter: parent.verticalCenter
+  width: Style.space(14)
+  height: Style.space(14)
+  radius: Style.space(3)
+  color: host.barSensorIcons ? host.uiAccent : "transparent"
+  border.width: 1.5
+  border.color: host.barSensorIcons ? host.uiAccent : host.uiMuted
+  MouseArea {
+    anchors.fill: parent
+    onClicked: host.persistSettings({ barSensorIcons: !host.barSensorIcons })
+  }
+}
+Text {
+  textFormat: Text.PlainText
+  elide: Text.ElideRight
+  anchors.verticalCenter: parent.verticalCenter
+  text: "Sensor icons"
+  color: host.uiForeground
+  font.family: host.bar.fontFamily
+  font.pixelSize: Style.font.body
+}
+}
+Row {
+width: parent.width
+spacing: Style.space(8)
+Rectangle {
+  anchors.verticalCenter: parent.verticalCenter
+  width: Style.space(14)
+  height: Style.space(14)
+  radius: Style.space(3)
+  color: host.barIconsPerCategory ? host.uiAccent : "transparent"
+  border.width: 1.5
+  border.color: host.barIconsPerCategory ? host.uiAccent : host.uiMuted
+  MouseArea {
+    anchors.fill: parent
+    onClicked: {
+            var on = !host.barIconsPerCategory
+            // Icons off turns the per-category refinement off too.
+            if (on && !host.barSensorIcons)
+              host.persistSettings({ barIconsPerCategory: true, barSensorIcons: true })
+            else
+              host.persistSettings({ barIconsPerCategory: on })
+          }
+  }
+}
+Text {
+  textFormat: Text.PlainText
+  elide: Text.ElideRight
+  anchors.verticalCenter: parent.verticalCenter
+  text: "One icon per category"
+  color: host.uiForeground
+  font.family: host.bar.fontFamily
+  font.pixelSize: Style.font.body
+}
+}
+    }
+  }
+
+  // C5: All/None — every sensor in the bar, or none.
+  Row {
+    width: parent.width
+    spacing: Style.space(10)
+    Repeater {
+      model: ["All", "None"]
+      delegate: Text {
+        textFormat: Text.PlainText
+        text: modelData
+        color: host.uiAccent
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: host.setAllBarSensors(modelData === "All")
+        }
+      }
+    }
+  }
+  Row {
+    width: parent.width
+    spacing: Style.space(16)
+    Repeater {
+      model: host.barColumnSplit
+      delegate: Column {
+        width: (parent.width - Style.space(16)) / 2
+        spacing: Style.space(0)
+        Repeater {
+          model: modelData
+          delegate: Column {
+            width: parent.width
+            spacing: Style.space(1)
+            Item {
+              visible: index > 0
+              width: parent.width
+              height: index > 0 ? Style.space(12) : 0
+              Rectangle {
+                y: Style.space(6)
+                width: parent.width - Style.space(10)
+                height: Style.space(2)
+                anchors.horizontalCenter: parent.horizontalCenter
+                color: host.uiMuted
+                opacity: 0.4
+              }
+            }
+      Text {
+        textFormat: Text.PlainText
+        height: Style.space(14)
+        verticalAlignment: Text.AlignVCenter
+        text: modelData.name
+        color: host.uiMuted
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        font.bold: true
+      }
+      Repeater {
+        model: modelData.sensors
+        delegate: Item {
+          width: parent.width
+          height: Style.space(20)
+          property bool isChecked: host.barSensors.indexOf(modelData.key) >= 0
+          // Position among the VISIBLE (enabled) bar sensors — the
+          // arrows move past disabled entries, so they gate on this.
+          property int visIndex: host.activeBarSensors.indexOf(modelData.key)
+
+          Row {
+            anchors.fill: parent
+            spacing: Style.space(8)
+
+            Rectangle {
+              id: barCheck
+              anchors.verticalCenter: parent.verticalCenter
+              width: Style.space(14)
+              height: Style.space(14)
+              radius: Style.space(3)
+              color: isChecked ? host.uiAccent : "transparent"
+              border.width: 1.5
+              border.color: isChecked ? host.uiAccent : host.uiMuted
+              MouseArea {
+                anchors.fill: parent
+                onClicked: host.toggleBarSensor(modelData.key)
+              }
+            }
+            Row {
+              id: barArrows
+              anchors.verticalCenter: parent.verticalCenter
+              spacing: Style.space(4)
+              opacity: isChecked ? 1 : 0
+
+              Item {
+                width: Style.space(18)
+                height: Style.space(18)
+                Rectangle {
+                  anchors.fill: parent
+                  radius: Style.space(3)
+                  border.width: 1
+                  border.color: host.uiMuted
+                  color: "transparent"
+                }
+                Text {
+                  anchors.centerIn: parent
+                  text: "\u2193"
+                  color: visIndex >= 0 && visIndex < host.activeBarSensors.length - 1
+                    ? host.uiForeground : host.uiMuted
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.bodySmall
+                }
+                MouseArea {
+                  anchors.fill: parent
+                  enabled: isChecked && visIndex >= 0 && visIndex < host.activeBarSensors.length - 1
+                  onClicked: host.moveBarSensor(modelData.key, 1)
+                }
+              }
+              Item {
+                width: Style.space(18)
+                height: Style.space(18)
+                Rectangle {
+                  anchors.fill: parent
+                  radius: Style.space(3)
+                  border.width: 1
+                  border.color: host.uiMuted
+                  color: "transparent"
+                }
+                Text {
+                  anchors.centerIn: parent
+                  text: "\u2191"
+                  color: visIndex > 0 ? host.uiForeground : host.uiMuted
+                  font.family: host.bar.fontFamily
+                  font.pixelSize: Style.font.bodySmall
+                }
+                MouseArea {
+                  anchors.fill: parent
+                  enabled: isChecked && visIndex > 0
+                  onClicked: host.moveBarSensor(modelData.key, -1)
+                }
+              }
+            }
+            Text {
+              width: Math.max(0, parent.width - barCheck.width - barArrows.width
+                - barNameField.width - Style.space(8) * 3)
+              anchors.verticalCenter: parent.verticalCenter
+              textFormat: Text.PlainText
+              text: modelData.name
+              elide: Text.ElideRight
+              color: host.uiForeground
+              font.family: host.bar.fontFamily
+              font.pixelSize: Style.font.body
+            }
+            TextField {
+              foreground: host.uiForeground
+              accent: host.uiAccent
+              id: barNameField
+              width: Style.space(96)
+              verticalPadding: Style.space(1)
+              anchors.verticalCenter: parent.verticalCenter
+              text: host.barNames[modelData.key] || ""
+              placeholderText: modelData.short
+              onEditingFinished: host.setBarName(modelData.key, text)
+            }
+          }
+        }
+      }
+    }
+  }
+  }
+  }
+  }
+}

@@ -3918,3 +3918,21 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
   red bar while latched, and the bar tooltip's alert line remain.
 - Remaining open items: A7 screenshots/GIF (needs the user), A3 optional;
   A4 dropped (user decision).
+
+## 2026-12-28 (A3 — settings popup split)
+
+- SettingsPopup.qml 1,922 → 216 lines (shell: tab band, Flickable, Escape
+  catcher, routing). Tab bodies moved to settings/SensorsTab.qml,
+  WindowTab.qml, BarTab.qml, RangesTab.qml, CaseTab.qml (caseSensorRows
+  lives in CaseTab now). Appearance tab was already AppearanceTab.qml.
+- Pre-extraction checks that made it safe: tab bodies referenced only
+  `host.*`, `settingsPanel.settingsTabIndex` (stayed as call-site visible
+  bindings) and `caseSensorRows`; no popup-root functions, no Process/
+  Quickshell.Io; both Connections blocks target `host`.
+- Extraction gotcha: slicing the tab body without the `Column {` line and
+  then split()ing on it produced truncated files — build the file as
+  header + root line + dedented body instead.
+- Test test_show_case_diagram_checkbox_lives_in_case_tab updated to read
+  the tab files (popup keeps the ordering markers).
+- Deployed settings/ subdir; md5s verified; clean restart; 0 log errors.
+- A4 dropped (user decision) — see IMPROVEMENTS. A7 (screenshots) parked.

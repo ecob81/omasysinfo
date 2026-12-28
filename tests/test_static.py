@@ -312,8 +312,10 @@ def test_show_case_diagram_checkbox_lives_in_case_tab():
     bar_start = popup.index("settingsTabIndex === 2")
     case_start = popup.index("settingsTabIndex === 5")
     assert window_start < bar_start < case_start
-    window_tab = popup[window_start:bar_start]
-    case_tab = popup[case_start:]
+    # Tab bodies live in per-tab files since A3 (settings/); the checkbox
+    # must be on the Case tab, not the Window tab.
+    window_tab = (ROOT / "settings/WindowTab.qml").read_text()
+    case_tab = (ROOT / "settings/CaseTab.qml").read_text()
     assert "showCaseDiagram" not in window_tab, "checkbox still in Window tab"
     assert 'text: "Show case diagram tab (CASE)"' in case_tab
     assert "The CASE tab is hidden — tick" in case_tab

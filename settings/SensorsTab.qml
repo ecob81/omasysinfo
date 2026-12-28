@@ -1,0 +1,153 @@
+import QtQuick
+import QtQuick.Controls as Controls
+import QtQuick.Layouts
+import qs.Commons
+import qs.Ui
+
+// Sensors tab content for the settings popup (host = Panel.qml root).
+// Extracted from SettingsPopup.qml (A3, 2026-12-28).
+Column {
+  property var host: null
+  width: parent.width
+  spacing: Style.space(6)
+
+  Text {
+    width: parent.width
+    topPadding: Style.space(10)
+    wrapMode: Text.WordWrap
+    textFormat: Text.PlainText
+    text: "Everything found on this machine. Unchecked sensors are hidden from the Window and Bar tabs."
+    color: host.uiMuted
+    font.family: host.bar.fontFamily
+    font.pixelSize: Style.font.bodySmall
+  }
+
+  // C5: All/None — tick every sensor on, or off.
+  Row {
+    width: parent.width
+    spacing: Style.space(10)
+    Repeater {
+      model: ["All", "None"]
+      delegate: Text {
+        textFormat: Text.PlainText
+        text: modelData
+        color: host.uiAccent
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: host.setAllSensors(modelData === "All")
+        }
+      }
+    }
+  }
+  Row {
+    width: parent.width
+    spacing: Style.space(16)
+    Repeater {
+      model: host.sensorColumnSplit
+      delegate: Column {
+        width: (parent.width - Style.space(16)) / 2
+        spacing: Style.space(0)
+        Repeater {
+          model: modelData
+          delegate: Column {
+            width: parent.width
+            spacing: Style.space(1)
+            Item {
+              visible: index > 0
+              width: parent.width
+              height: index > 0 ? Style.space(12) : 0
+              Rectangle {
+                y: Style.space(6)
+                width: parent.width - Style.space(10)
+                height: Style.space(2)
+                anchors.horizontalCenter: parent.horizontalCenter
+                color: host.uiMuted
+                opacity: 0.4
+              }
+            }
+      Row {
+        width: parent.width
+        height: Style.space(20)
+        spacing: Style.space(8)
+        Rectangle {
+          id: categoryCheck
+          anchors.verticalCenter: parent.verticalCenter
+          width: Style.space(14)
+          height: Style.space(14)
+          radius: Style.space(3)
+          color: host.categoryAllEnabled(modelData.name) ? host.uiAccent : "transparent"
+          border.width: 1.5
+          border.color: host.categoryAllEnabled(modelData.name) ? host.uiAccent : host.uiMuted
+          MouseArea {
+            anchors.fill: parent
+            onClicked: host.toggleCategory(modelData.name)
+          }
+        }
+        Text {
+          textFormat: Text.PlainText
+          anchors.verticalCenter: parent.verticalCenter
+          text: modelData.name
+          color: host.uiMuted
+          font.family: host.bar.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          font.bold: true
+        }
+      }
+      Repeater {
+        model: modelData.sensors
+        delegate: Item {
+          width: parent.width
+          height: Style.space(20)
+          property bool enabledState: host.sensorEnabled(modelData.key)
+
+          Row {
+            anchors.fill: parent
+            spacing: Style.space(8)
+            Rectangle {
+              id: rawCheck
+              anchors.verticalCenter: parent.verticalCenter
+              width: Style.space(14)
+              height: Style.space(14)
+              radius: Style.space(3)
+              color: enabledState ? host.uiAccent : "transparent"
+              border.width: 1.5
+              border.color: enabledState ? host.uiAccent : host.uiMuted
+              MouseArea {
+                anchors.fill: parent
+                onClicked: host.toggleSensorEnabled(modelData.key)
+              }
+            }
+            Text {
+              width: Math.max(0, parent.width - rawCheck.width
+                - rawValue.width - Style.space(16))
+              anchors.verticalCenter: parent.verticalCenter
+              textFormat: Text.PlainText
+              text: modelData.name
+              elide: Text.ElideRight
+              color: host.uiForeground
+              font.family: host.bar.fontFamily
+              font.pixelSize: Style.font.body
+            }
+            Text {
+              id: rawValue
+              width: Style.space(86)
+              horizontalAlignment: Text.AlignRight
+              anchors.verticalCenter: parent.verticalCenter
+              textFormat: Text.PlainText
+              text: host.sensorDisplay(modelData.key)
+              color: host.uiMuted
+              font.family: host.bar.fontFamily
+              font.pixelSize: Style.font.bodySmall
+            }
+          }
+        }
+      }
+    }
+  }
+  }
+  }
+  }
+}
