@@ -19,6 +19,12 @@ per-process GPU load and VRAM), WiFi stats and an AI-inference section.
   `iomem=relaxed`. Without it the VRAM temperature stays blank on GeForce
   cards; everything else works unchanged. See
   [`docs/nvidia-gddr6x-vram-temperature.md`](docs/nvidia-gddr6x-vram-temperature.md).
+- Optional privileged reads — the sampler runs `sudo -n` for four things:
+  the RAPL power counter (`/sys/class/powercap/intel-rapl:0/energy_uj`, CPU
+  package power), `dmidecode -t memory` (RAM spec lines), `nvidia-smi pmon`
+  (per-process GPU load on NVIDIA), and the `vram-temp` helper above.
+  Without passwordless sudo for these, the affected numbers simply show a
+  dash; nothing else needs root.
 
 Section icons are Nerd Font glyphs drawn with your theme's font, so they
 render wherever the theme font has them.
@@ -73,6 +79,11 @@ Settings persist in `shell.json` with a backup at
 
 ## Notes
 
+- CPU defaults favour AMD: temperature is read from `k10temp` first,
+  `coretemp` next (`zenpower` also counts as a CPU chip). CPU package power
+  comes from the RAPL powercap counter — read directly when it is
+  user-readable, otherwise via `sudo -n` — and shows a dash on machines
+  without one.
 - GPU metrics work on AMD (amdgpu sysfs) and NVIDIA (nvidia-smi); the panel
   falls back automatically. Per-process GPU load comes from the kernel's DRM
   engine counters (fdinfo) on AMD. On NVIDIA, VRAM comes from `nvidia-smi`

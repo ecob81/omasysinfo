@@ -80,11 +80,13 @@ errors — as warnings with exit 0, so the gate counts `[syntax]` lines),
 **Extended 2026-12-22:** the qmllint gate also covers `DiagramHelpers.js`
 (R10-7 — `JS_FILES` list in `test_static.py`).
 
-### A6. ⬜ README portability section
-Document the machine assumptions: AMD-first defaults (k10temp/amdgpu),
-Aquaero dependency for Extra Sensors/fans, `sudo -n` requirements (RAPL,
-dmidecode, vram-temp, nvidia pmon), `iomem=relaxed` for the GDDR6X
-helper, and how the plugin degrades without each (nulls → dashes).
+### A6. ✅ README portability section (2026-12-28)
+Added: Requirements bullet listing the four `sudo -n` reads (RAPL power
+counter, `dmidecode -t memory`, `nvidia-smi pmon`, `vram-temp` helper) and
+their dash-degradation; Notes bullet for the AMD-first CPU defaults
+(`k10temp` → `coretemp`, `zenpower` recognised) and the RAPL power path.
+Already covered beforehand: `iomem=relaxed`/vram-temp (Requirements),
+amdgpu↔nvidia-smi fallback and graceful degradation (Notes).
 
 ### A7. ⬜ Publishing
 GitHub release + tagged zip (A1); screenshots/GIF of the dashboard in the
@@ -495,12 +497,11 @@ the sample cadence, no blink; tooltip still hides on pointer exit. ✔
    2026-12-24 → 2026-12-28 (see the A2 entry and the status notes below).
 4. B6 as the last streamlining session (B3 skipped 2026-12-28: not worth
    the small balance risk; B5 done 2026-12-28 via ProcScrollColumn).
-5. A6 README portability notes (partially covered by Requirements/Notes —
-   still missing the RAPL/dmidecode sudo list and the AMD-first default
-   note); A7 publishing — 1.4.0 is tagged/released but the repo carries
-   39 unpushed commits and a large [Unreleased] changelog (appearance
-   system, bar icons, All/None), so a 1.5.0 release is due; README still
-   has no screenshots/GIF. A4 only on request.
+5. ~~A6 README portability notes~~ — done 2026-12-28 (sudo list +
+   AMD-first defaults; Aquaero/degradation were already covered). A7
+   publishing: 1.5.0 tagged/released and main pushed; remaining is
+   screenshots/GIF for the README (needs the user). A3/A4 optional, only
+   on request.
 Done so far: B1, B2 (2026-12-21); A5, B4, B7 and the A8 trim (2026-12-22);
 the A8 Icon-mode tooltip summary (2026-12-22); C6 live bar tooltip
 (2026-12-23); C7/C8 appearance system + theme adaptivity (2026-12-24 →

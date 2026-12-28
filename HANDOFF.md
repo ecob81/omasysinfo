@@ -3893,3 +3893,8 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
      plain Item's `height` stays 0 (positioners default to implicit size,
      bare Items do not). Fix: bind `height` too — same explicit binding the
      original wrapper Item carried.
+- A6 done the same evening (docs commit): README gained the `sudo -n`
+  reads list (RAPL, dmidecode, nvidia-smi pmon, vram-temp) and the
+  AMD-first CPU defaults note; MAP.md gained the ProcScrollColumn row
+  (overdue since f49e2ef) and the ProcTable line count. Remaining open
+  items: B6 (GraphCanvas), A7 screenshots/GIF (user), A3/A4 optional.
