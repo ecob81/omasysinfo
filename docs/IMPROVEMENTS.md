@@ -170,14 +170,21 @@ drag handle) was extracted into `ProcScrollColumn.qml` (`host` + `field`
 props, instantiated 3×). ProcTable.qml 932 → 620 lines, behaviour
 unchanged, qmllint clean, 12/12 static tests.
 
-### B6. ⬜ Extract a shared `GraphCanvas` component
-~60 canvases each re-declare `pts`/`maxValue`/`lineColor`/
-`onPtsChanged: requestPaint()`/`onPaint:`. A component with `key`,
-`maxValue`, `color` properties removes several hundred lines and makes
-per-canvas repaint control trivial (enables revisiting the skipped
-R4-O5 later). Own task; touches every graph at once — do one graph type
-first (e.g. two-way disk graphs), then convert the rest in batches with
-visual diffs.
+### B6. ✅ Extract a shared `GraphCanvas` component
+**Done 2026-12-28** (actual census: 29 canvases, not ~60). `GraphCanvas.qml`
+(51 lines) owns the per-canvas boilerplate: series-point bindings derived
+from `host` + resolved buffer keys (`key`/`negKey`/`overlayKey`/`overlay2Key`/
+`rngKey`), change→`requestPaint()` wiring, and the `paintGraph()` call.
+`paintGraph()` stays on the Panel root. Keys are resolved by the caller —
+`boundKey()` is not idempotent for sensor keys. Callers keep geometry,
+`lineColor`, and may override the series bindings when a canvas needs extra
+logic (disk/WiFi pick their active key and gate `negPts` on visibility;
+CPU/GPU/VRAM graphs gate their overlays). Colour defaults are `transparent`
+so `paintGraph`'s falsy fallbacks still apply — opaque black would be
+truthy (QML colours convert to 0xAARRGGBB in JS) and paint a black fill.
+Converted in batches with a visual check after each: two-way disk/WiFi,
+the 16 per-core sparklines (now one Repeater delegate), then the remaining
+11. Panel.qml ~5,850 → 5,438 lines; 12/12 static tests pass.
 
 ### B7. ✅ Repo tidy-up
 **Done 2026-12-22:** all backups consolidated into `/home/ecob/omasysinfo-backups/`
@@ -495,8 +502,9 @@ the sample cadence, no blink; tooltip still hides on pointer exit. ✔
    2026-12-23 (C1, C2, C6 also done).
 3. ~~A2 theme adaptivity~~ — done via the appearance system (C7/C8),
    2026-12-24 → 2026-12-28 (see the A2 entry and the status notes below).
-4. B6 as the last streamlining session (B3 skipped 2026-12-28: not worth
-   the small balance risk; B5 done 2026-12-28 via ProcScrollColumn).
+4. ~~B6 as the last streamlining session~~ — done 2026-12-28 (GraphCanvas
+   extraction, all 29 graphs; B3 skipped: not worth the small balance risk;
+   B5 done via ProcScrollColumn). Streamlining complete.
 5. ~~A6 README portability notes~~ — done 2026-12-28 (sudo list +
    AMD-first defaults; Aquaero/degradation were already covered). A7
    publishing: 1.5.0 tagged/released and main pushed; remaining is
@@ -505,7 +513,8 @@ the sample cadence, no blink; tooltip still hides on pointer exit. ✔
 Done so far: B1, B2 (2026-12-21); A5, B4, B7 and the A8 trim (2026-12-22);
 the A8 Icon-mode tooltip summary (2026-12-22); C6 live bar tooltip
 (2026-12-23); C7/C8 appearance system + theme adaptivity (2026-12-24 →
-2026-12-28, see the status notes below).
+2026-12-28, see the status notes below); B5 ProcScrollColumn and B6
+GraphCanvas (2026-12-28).
 
 **C7/C8 status note (2026-12-24):** both are shipped and live. The three
 appearance files now live in `appearance/` (AppearanceTab.qml,

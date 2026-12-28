@@ -245,7 +245,8 @@ def test_appearance_roles_independent_per_sensor():
     disk_fn = re.search(r"function diskStatColor\(target\) \{.*?\n  \}", panel, re.S).group(0)
     assert "palDiskBar" in disk_fn and "palLoadGraph" not in disk_fn
     assert "startColor: root.palDiskBar" in panel
-    assert "root.coreStatColor(0, root.palCpuPct)" in panel
+    # Per-core sparklines are one Repeater delegate since B6 — index-based.
+    assert "root.coreStatColor(index, root.palCpuPct)" in panel
 
     # Temperature readouts use their own per-sensor role.
     for target, prop in (
@@ -269,7 +270,8 @@ def test_appearance_roles_independent_per_sensor():
 
     # AI and process-table elements use their own roles, WiFi graph its own bg.
     assert "color: root.palAiVram" in panel
-    assert "property color bgFill: root.palWifiGraphBg" in panel
+    # bgFill is a GraphCanvas instance override since the B6 extraction.
+    assert "bgFill: root.palWifiGraphBg" in panel
     proc = (ROOT / "ProcTable.qml").read_text()
     assert "host.palProcTitle" in proc and "host.palProcHeader" in proc
     assert "host.palExtraTitle" not in proc and "host.palTemp" not in proc

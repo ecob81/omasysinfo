@@ -3898,3 +3898,22 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
   AMD-first CPU defaults note; MAP.md gained the ProcScrollColumn row
   (overdue since f49e2ef) and the ProcTable line count. Remaining open
   items: B6 (GraphCanvas), A7 screenshots/GIF (user), A3/A4 optional.
+
+## 2026-12-28 (B6 + alert-banner change)
+
+- B6 done: `GraphCanvas.qml` extracted; all 29 dashboard graphs converted
+  in batches (two-way disk/WiFi first, then the 16 per-core sparklines as
+  one Repeater delegate, then the remaining 11). Panel.qml 5,854 → 5,438.
+  Two pitfalls found and recorded in MAP.md: (1) `boundKey()` is not
+  idempotent for sensor keys — the component takes caller-resolved keys;
+  (2) colour defaults must be `transparent`, not `#000000` — QML colours
+  convert to 0xAARRGGBB in JS, so opaque black is truthy and `paintGraph`'s
+  `canvas.bgFill || root.palGraphBg` fallback painted black (caught live by
+  the user on the disk graph, fixed same session).
+- Two static tests pinned literal strings from the old canvas blocks
+  (`property color bgFill: root.palWifiGraphBg`, `coreStatColor(0, …)`) —
+  updated to the new forms.
+- User decision: alerts are notification-only. The "Alert: …" banner at the
+  top of the system tab was removed; desktop notification at the crossing,
+  red bar while latched, and the bar tooltip's alert line remain.
+- Remaining open items: A7 screenshots/GIF (needs the user), A3/A4 optional.

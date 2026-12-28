@@ -8,6 +8,24 @@ semantic versioning. Development builds toward the next release carry an
 
 ## [Unreleased]
 
+### Fixed
+- Process table: the Program/Command/User columns could render empty —
+  `host: host` on the three ProcScrollColumn instances self-shadowed the
+  instance's own property (null), silently killing the model binding.
+  Call sites now use `host: procSec.host`.
+
+### Changed
+- Extracted the graph canvases into a shared `GraphCanvas.qml` (B6): all
+  29 dashboard graphs (CPU/RAM/GPU/VRAM temperatures and usage, extra
+  sensor slots, two-way disk/WiFi, per-core sparklines) are instances;
+  Panel.qml shrank ~5,850 → ~5,440 lines. The 16 hand-written per-core
+  sparkline blocks collapsed into one Repeater delegate sized by
+  `coreCount()`.
+- Alerts are notification-only: the "Alert: …" banner at the top of the
+  system tab is gone. Threshold crossings still fire a desktop
+  notification, the bar still highlights red while the alert is latched,
+  and the cause remains in the bar tooltip.
+
 ## [1.5.0] - 2026-12-28
 
 ### Added

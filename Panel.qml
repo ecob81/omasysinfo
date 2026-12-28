@@ -3688,22 +3688,10 @@ Panel {
             wrapMode: Text.WordWrap
           }
 
-          // Persistent alert cause: stays while the latched alert holds, so
-          // the red bars always name their cause (the notify-send that first
-          // flagged the alert is transient).
-          Text {
-            id: alertBanner
-            width: parent.width
-            visible: root.alertAny && root.alertSummary !== ""
-            text: "Alert: " + root.alertSummary
-            // Sensor renames are user text: render them literally, never as
-            // markup (R10-2 — a rename like "<b>x</b>" must not vanish).
-            textFormat: Text.PlainText
-            color: root.uiUrgent
-            font.family: root.bar.fontFamily
-            font.pixelSize: Style.font.body
-            wrapMode: Text.WordWrap
-          }
+          // Alert causes: desktop notification at the crossing (sendAlert),
+          // red bar highlight while latched, and the bar tooltip's
+          // "Alert: …" line on hover. No in-tab banner (user decision
+          // 2026-12-28 — notifications only).
 
 
           // ---------- CPU + SYSTEM MEMORY (side by side) ----------
@@ -3812,35 +3800,31 @@ Panel {
               Row {
                 width: parent.width
                 spacing: Style.space(8)
-                Canvas {
+                GraphCanvas {
                   id: gCpuUsage
+                  host: root
                   visible: root.windowTargetVisible("cpu-usage")
                   width: (parent.width - Style.space(8)) / 2
                   height: root.sectionGraphH
-                  renderStrategy: Canvas.Cooperative
-                  property var pts: root.hist[root.boundKey("cpu-usage")] || []
-                  property real maxValue: root.targetMax("cpu-usage")
-                  property color lineColor: root.palCpuPct
+                  key: root.boundKey("cpu-usage")
+                  overlayKey: root.boundKey("cpu-power")
+                  maxValue: root.targetMax("cpu-usage")
+                  lineColor: root.palCpuPct
                   // Power overlay: amber line on its own held-max scale.
-                  property var overlayPts: root.windowTargetVisible("cpu-power")
+                  overlayPts: root.windowTargetVisible("cpu-power")
                     ? (root.hist[root.boundKey("cpu-power")] || []) : []
-                  property real overlayMax: root.targetMax("cpu-power")
-                  property color overlayColor: root.palCpuPower
-                  onPtsChanged: requestPaint()
-                  onOverlayPtsChanged: requestPaint()
-                  onPaint: root.paintGraph(gCpuUsage, root.boundKey("cpu-usage"), root.boundKey("cpu-power"))
+                  overlayMax: root.targetMax("cpu-power")
+                  overlayColor: root.palCpuPower
                 }
-                Canvas {
+                GraphCanvas {
                   id: gCpuTemp
+                  host: root
                   visible: root.windowTargetVisible("cpu-temp")
                   width: (parent.width - Style.space(8)) / 2
                   height: root.sectionGraphH
-                  renderStrategy: Canvas.Cooperative
-                  property var pts: root.hist[root.boundKey("cpu-temp")] || []
-                  property real maxValue: 100
-                  property color lineColor: root.palCpuTemp
-                  onPtsChanged: requestPaint()
-                  onPaint: root.paintGraph(gCpuTemp, root.boundKey("cpu-temp"))
+                  key: root.boundKey("cpu-temp")
+                  maxValue: 100
+                  lineColor: root.palCpuTemp
                 }
               }
               // Per-physical-core load: one small sparkline per core (half graph
@@ -3854,406 +3838,32 @@ Panel {
                   y: 6
                   width: parent.width
                   spacing: Style.space(4)
-                Column {
-                  visible: coreVisible(0)
-                  width: root.coreCount() > 1 ? (parent.width - Style.space(4) * (root.coreCount() - 1)) / root.coreCount() : parent.width
-                  spacing: root.textGraphGap
-                  Text {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignLeft
-                    textFormat: Text.PlainText
-                    text: root.coreText(0)
-                    color: root.coreStatColor(0, root.palCpuPct)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.caption
+                  Repeater {
+                    model: root.coreCount()
+                    delegate: Column {
+                      visible: root.coreVisible(index)
+                      width: root.coreCount() > 1 ? (parent.width - Style.space(4) * (root.coreCount() - 1)) / root.coreCount() : parent.width
+                      spacing: root.textGraphGap
+                      Text {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignLeft
+                        textFormat: Text.PlainText
+                        text: root.coreText(index)
+                        color: root.coreStatColor(index, root.palCpuPct)
+                        font.family: root.bar.fontFamily
+                        font.pixelSize: Style.font.caption
+                      }
+                      GraphCanvas {
+                        host: root
+                        width: parent.width
+                        height: root.sectionGraphH / 2
+                        key: "cpu.core" + index
+                        rngKey: root.boundKey("cpu-usage")
+                        maxValue: 100
+                        lineColor: root.palCpuPct
+                      }
+                    }
                   }
-                  Canvas {
-                    id: gCore0
-                    width: parent.width
-                    height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist["cpu.core0"] || []
-                    property real maxValue: 100
-                    property color lineColor: root.palCpuPct
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore0, "cpu.core0", null, null, root.boundKey("cpu-usage"))
-                  }
-                }
-                Column {
-                  visible: coreVisible(1)
-                  width: root.coreCount() > 1 ? (parent.width - Style.space(4) * (root.coreCount() - 1)) / root.coreCount() : parent.width
-                  spacing: root.textGraphGap
-                  Text {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignLeft
-                    textFormat: Text.PlainText
-                    text: root.coreText(1)
-                    color: root.coreStatColor(1, root.palCpuPct)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.caption
-                  }
-                  Canvas {
-                    id: gCore1
-                    width: parent.width
-                    height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist["cpu.core1"] || []
-                    property real maxValue: 100
-                    property color lineColor: root.palCpuPct
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore1, "cpu.core1", null, null, root.boundKey("cpu-usage"))
-                  }
-                }
-                Column {
-                  visible: coreVisible(2)
-                  width: root.coreCount() > 1 ? (parent.width - Style.space(4) * (root.coreCount() - 1)) / root.coreCount() : parent.width
-                  spacing: root.textGraphGap
-                  Text {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignLeft
-                    textFormat: Text.PlainText
-                    text: root.coreText(2)
-                    color: root.coreStatColor(2, root.palCpuPct)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.caption
-                  }
-                  Canvas {
-                    id: gCore2
-                    width: parent.width
-                    height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist["cpu.core2"] || []
-                    property real maxValue: 100
-                    property color lineColor: root.palCpuPct
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore2, "cpu.core2", null, null, root.boundKey("cpu-usage"))
-                  }
-                }
-                Column {
-                  visible: coreVisible(3)
-                  width: root.coreCount() > 1 ? (parent.width - Style.space(4) * (root.coreCount() - 1)) / root.coreCount() : parent.width
-                  spacing: root.textGraphGap
-                  Text {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignLeft
-                    textFormat: Text.PlainText
-                    text: root.coreText(3)
-                    color: root.coreStatColor(3, root.palCpuPct)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.caption
-                  }
-                  Canvas {
-                    id: gCore3
-                    width: parent.width
-                    height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist["cpu.core3"] || []
-                    property real maxValue: 100
-                    property color lineColor: root.palCpuPct
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore3, "cpu.core3", null, null, root.boundKey("cpu-usage"))
-                  }
-                }
-                Column {
-                  visible: coreVisible(4)
-                  width: root.coreCount() > 1 ? (parent.width - Style.space(4) * (root.coreCount() - 1)) / root.coreCount() : parent.width
-                  spacing: root.textGraphGap
-                  Text {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignLeft
-                    textFormat: Text.PlainText
-                    text: root.coreText(4)
-                    color: root.coreStatColor(4, root.palCpuPct)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.caption
-                  }
-                  Canvas {
-                    id: gCore4
-                    width: parent.width
-                    height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist["cpu.core4"] || []
-                    property real maxValue: 100
-                    property color lineColor: root.palCpuPct
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore4, "cpu.core4", null, null, root.boundKey("cpu-usage"))
-                  }
-                }
-                Column {
-                  visible: coreVisible(5)
-                  width: root.coreCount() > 1 ? (parent.width - Style.space(4) * (root.coreCount() - 1)) / root.coreCount() : parent.width
-                  spacing: root.textGraphGap
-                  Text {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignLeft
-                    textFormat: Text.PlainText
-                    text: root.coreText(5)
-                    color: root.coreStatColor(5, root.palCpuPct)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.caption
-                  }
-                  Canvas {
-                    id: gCore5
-                    width: parent.width
-                    height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist["cpu.core5"] || []
-                    property real maxValue: 100
-                    property color lineColor: root.palCpuPct
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore5, "cpu.core5", null, null, root.boundKey("cpu-usage"))
-                  }
-                }
-                Column {
-                  visible: coreVisible(6)
-                  width: root.coreCount() > 1 ? (parent.width - Style.space(4) * (root.coreCount() - 1)) / root.coreCount() : parent.width
-                  spacing: root.textGraphGap
-                  Text {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignLeft
-                    textFormat: Text.PlainText
-                    text: root.coreText(6)
-                    color: root.coreStatColor(6, root.palCpuPct)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.caption
-                  }
-                  Canvas {
-                    id: gCore6
-                    width: parent.width
-                    height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist["cpu.core6"] || []
-                    property real maxValue: 100
-                    property color lineColor: root.palCpuPct
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore6, "cpu.core6", null, null, root.boundKey("cpu-usage"))
-                  }
-                }
-                Column {
-                  visible: coreVisible(7)
-                  width: root.coreCount() > 1 ? (parent.width - Style.space(4) * (root.coreCount() - 1)) / root.coreCount() : parent.width
-                  spacing: root.textGraphGap
-                  Text {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignLeft
-                    textFormat: Text.PlainText
-                    text: root.coreText(7)
-                    color: root.coreStatColor(7, root.palCpuPct)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.caption
-                  }
-                  Canvas {
-                    id: gCore7
-                    width: parent.width
-                    height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist["cpu.core7"] || []
-                    property real maxValue: 100
-                    property color lineColor: root.palCpuPct
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore7, "cpu.core7", null, null, root.boundKey("cpu-usage"))
-                  }
-                }
-                Column {
-                  visible: coreVisible(8)
-                  width: root.coreCount() > 1 ? (parent.width - Style.space(4) * (root.coreCount() - 1)) / root.coreCount() : parent.width
-                  spacing: root.textGraphGap
-                  Text {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignLeft
-                    textFormat: Text.PlainText
-                    text: root.coreText(8)
-                    color: root.coreStatColor(8, root.palCpuPct)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.caption
-                  }
-                  Canvas {
-                    id: gCore8
-                    width: parent.width
-                    height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist["cpu.core8"] || []
-                    property real maxValue: 100
-                    property color lineColor: root.palCpuPct
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore8, "cpu.core8", null, null, root.boundKey("cpu-usage"))
-                  }
-                }
-                Column {
-                  visible: coreVisible(9)
-                  width: root.coreCount() > 1 ? (parent.width - Style.space(4) * (root.coreCount() - 1)) / root.coreCount() : parent.width
-                  spacing: root.textGraphGap
-                  Text {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignLeft
-                    textFormat: Text.PlainText
-                    text: root.coreText(9)
-                    color: root.coreStatColor(9, root.palCpuPct)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.caption
-                  }
-                  Canvas {
-                    id: gCore9
-                    width: parent.width
-                    height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist["cpu.core9"] || []
-                    property real maxValue: 100
-                    property color lineColor: root.palCpuPct
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore9, "cpu.core9", null, null, root.boundKey("cpu-usage"))
-                  }
-                }
-                Column {
-                  visible: coreVisible(10)
-                  width: root.coreCount() > 1 ? (parent.width - Style.space(4) * (root.coreCount() - 1)) / root.coreCount() : parent.width
-                  spacing: root.textGraphGap
-                  Text {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignLeft
-                    textFormat: Text.PlainText
-                    text: root.coreText(10)
-                    color: root.coreStatColor(10, root.palCpuPct)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.caption
-                  }
-                  Canvas {
-                    id: gCore10
-                    width: parent.width
-                    height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist["cpu.core10"] || []
-                    property real maxValue: 100
-                    property color lineColor: root.palCpuPct
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore10, "cpu.core10", null, null, root.boundKey("cpu-usage"))
-                  }
-                }
-                Column {
-                  visible: coreVisible(11)
-                  width: root.coreCount() > 1 ? (parent.width - Style.space(4) * (root.coreCount() - 1)) / root.coreCount() : parent.width
-                  spacing: root.textGraphGap
-                  Text {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignLeft
-                    textFormat: Text.PlainText
-                    text: root.coreText(11)
-                    color: root.coreStatColor(11, root.palCpuPct)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.caption
-                  }
-                  Canvas {
-                    id: gCore11
-                    width: parent.width
-                    height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist["cpu.core11"] || []
-                    property real maxValue: 100
-                    property color lineColor: root.palCpuPct
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore11, "cpu.core11", null, null, root.boundKey("cpu-usage"))
-                  }
-                }
-                Column {
-                  visible: coreVisible(12)
-                  width: root.coreCount() > 1 ? (parent.width - Style.space(4) * (root.coreCount() - 1)) / root.coreCount() : parent.width
-                  spacing: root.textGraphGap
-                  Text {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignLeft
-                    textFormat: Text.PlainText
-                    text: root.coreText(12)
-                    color: root.coreStatColor(12, root.palCpuPct)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.caption
-                  }
-                  Canvas {
-                    id: gCore12
-                    width: parent.width
-                    height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist["cpu.core12"] || []
-                    property real maxValue: 100
-                    property color lineColor: root.palCpuPct
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore12, "cpu.core12", null, null, root.boundKey("cpu-usage"))
-                  }
-                }
-                Column {
-                  visible: coreVisible(13)
-                  width: root.coreCount() > 1 ? (parent.width - Style.space(4) * (root.coreCount() - 1)) / root.coreCount() : parent.width
-                  spacing: root.textGraphGap
-                  Text {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignLeft
-                    textFormat: Text.PlainText
-                    text: root.coreText(13)
-                    color: root.coreStatColor(13, root.palCpuPct)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.caption
-                  }
-                  Canvas {
-                    id: gCore13
-                    width: parent.width
-                    height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist["cpu.core13"] || []
-                    property real maxValue: 100
-                    property color lineColor: root.palCpuPct
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore13, "cpu.core13", null, null, root.boundKey("cpu-usage"))
-                  }
-                }
-                Column {
-                  visible: coreVisible(14)
-                  width: root.coreCount() > 1 ? (parent.width - Style.space(4) * (root.coreCount() - 1)) / root.coreCount() : parent.width
-                  spacing: root.textGraphGap
-                  Text {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignLeft
-                    textFormat: Text.PlainText
-                    text: root.coreText(14)
-                    color: root.coreStatColor(14, root.palCpuPct)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.caption
-                  }
-                  Canvas {
-                    id: gCore14
-                    width: parent.width
-                    height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist["cpu.core14"] || []
-                    property real maxValue: 100
-                    property color lineColor: root.palCpuPct
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore14, "cpu.core14", null, null, root.boundKey("cpu-usage"))
-                  }
-                }
-                Column {
-                  visible: coreVisible(15)
-                  width: root.coreCount() > 1 ? (parent.width - Style.space(4) * (root.coreCount() - 1)) / root.coreCount() : parent.width
-                  spacing: root.textGraphGap
-                  Text {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignLeft
-                    textFormat: Text.PlainText
-                    text: root.coreText(15)
-                    color: root.coreStatColor(15, root.palCpuPct)
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.caption
-                  }
-                  Canvas {
-                    id: gCore15
-                    width: parent.width
-                    height: root.sectionGraphH / 2
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist["cpu.core15"] || []
-                    property real maxValue: 100
-                    property color lineColor: root.palCpuPct
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore15, "cpu.core15", null, null, root.boundKey("cpu-usage"))
-                  }
-                }
               }
               }
             }
@@ -4352,17 +3962,15 @@ Panel {
                     font.pixelSize: Style.font.body
                   }
                   // RAM usage over time — same graph system as the CPU column.
-                  Canvas {
+                  GraphCanvas {
                     id: gRamUsed
+                    host: root
                     visible: root.windowTargetVisible("ram-used")
                     width: parent.width
                     height: root.sectionGraphH
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("ram-used")] || []
-                    property real maxValue: root.targetMax("ram-used")
-                    property color lineColor: root.palRamUsed
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gRamUsed, root.boundKey("ram-used"))
+                    key: root.boundKey("ram-used")
+                    maxValue: root.targetMax("ram-used")
+                    lineColor: root.palRamUsed
                   }
                 }
                 Column {
@@ -4381,16 +3989,14 @@ Panel {
                     font.pixelSize: Style.font.body
                   }
                   // DIMM temperature over time on a fixed 0-100 °C scale.
-                  Canvas {
+                  GraphCanvas {
                     id: gRamTemp
+                    host: root
                     width: parent.width
                     height: root.sectionGraphH
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("ram-temp")] || []
-                    property real maxValue: 100
-                    property color lineColor: root.palRamTemp
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gRamTemp, root.boundKey("ram-temp"))
+                    key: root.boundKey("ram-temp")
+                    maxValue: 100
+                    lineColor: root.palRamTemp
                   }
                 }
                 Column {
@@ -4407,16 +4013,13 @@ Panel {
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }
-                  Canvas {
+                  GraphCanvas {
                     id: gRamPsi
+                    host: root
                     width: parent.width
                     height: root.sectionGraphH
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("ram-psi")] || []
-                    property real maxValue: 0
-                    property color lineColor: root.palRamPsi
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gRamPsi, root.boundKey("ram-psi"))
+                    key: root.boundKey("ram-psi")
+                    lineColor: root.palRamPsi
                   }
                 }
               }
@@ -4584,35 +4187,31 @@ Panel {
                   visible: root.windowSectionEnabled("GPU")
                   width: parent.width
                   spacing: Style.space(8)
-                  Canvas {
+                  GraphCanvas {
                     id: gGpuBusy
+                    host: root
                     visible: root.windowTargetVisible("gpu-busy")
                     width: (parent.width - Style.space(8)) / 2
                     height: root.sectionGraphH
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("gpu-busy")] || []
-                    property real maxValue: root.targetMax("gpu-busy")
-                    property color lineColor: root.palGpuPct
+                    key: root.boundKey("gpu-busy")
+                    overlayKey: root.boundKey("gpu-power")
+                    maxValue: root.targetMax("gpu-busy")
+                    lineColor: root.palGpuPct
                     // Power overlay: amber line on its own held-max scale.
-                    property var overlayPts: root.windowTargetVisible("gpu-power")
+                    overlayPts: root.windowTargetVisible("gpu-power")
                       ? (root.hist[root.boundKey("gpu-power")] || []) : []
-                    property real overlayMax: root.targetMax("gpu-power")
-                    property color overlayColor: root.palGpuPower
-                    onPtsChanged: requestPaint()
-                    onOverlayPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gGpuBusy, root.boundKey("gpu-busy"), root.boundKey("gpu-power"))
+                    overlayMax: root.targetMax("gpu-power")
+                    overlayColor: root.palGpuPower
                   }
-                  Canvas {
+                  GraphCanvas {
                     id: gGpuTemp
+                    host: root
                     visible: root.windowTargetVisible("gpu-temp")
                     width: (parent.width - Style.space(8)) / 2
                     height: root.sectionGraphH
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("gpu-temp")] || []
-                    property real maxValue: 100
-                    property color lineColor: root.palGpuTemp
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gGpuTemp, root.boundKey("gpu-temp"))
+                    key: root.boundKey("gpu-temp")
+                    maxValue: 100
+                    lineColor: root.palGpuTemp
                   }
                 }
                 }
@@ -4700,17 +4299,15 @@ Panel {
                     font.pixelSize: Style.font.body
                   }
                   // Usage over time — same graph system as the CPU/GPU columns.
-                  Canvas {
+                  GraphCanvas {
                     id: gVramUsed
+                    host: root
                     visible: root.windowSectionEnabled("VRAM") && root.windowTargetVisible("vram-used")
                     width: parent.width
                     height: root.sectionGraphH
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.hist[root.boundKey("vram-used")] || []
-                    property real maxValue: root.targetMax("vram-used")
-                    property color lineColor: root.palVramBar
-                    onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gVramUsed, root.boundKey("vram-used"))
+                    key: root.boundKey("vram-used")
+                    maxValue: root.targetMax("vram-used")
+                    lineColor: root.palVramBar
                   }
                 }
                 Column {
@@ -4732,21 +4329,20 @@ Panel {
                     font.pixelSize: Style.font.body
                   }
                   // Mem temp (red) and junction (orange) on a fixed 0-100 °C scale.
-                  Canvas {
+                  GraphCanvas {
                     id: gVramTemp
+                    host: root
                     width: parent.width
                     height: root.sectionGraphH
-                    renderStrategy: Canvas.Cooperative
-                    property var pts: root.windowTargetVisible("vram-temp")
+                    key: root.boundKey("vram-temp")
+                    overlay2Key: root.boundKey("vram-tj")
+                    pts: root.windowTargetVisible("vram-temp")
                       ? (root.hist[root.boundKey("vram-temp")] || []) : []
-                    property real maxValue: 100
-                    property color lineColor: root.palVramTemp
-                    property var overlay2Pts: root.windowTargetVisible("vram-tj")
+                    overlay2Pts: root.windowTargetVisible("vram-tj")
                       ? (root.hist[root.boundKey("vram-tj")] || []) : []
-                    property color overlay2Color: root.palTjOrange
-                    onPtsChanged: requestPaint()
-                    onOverlay2PtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gVramTemp, root.boundKey("vram-temp"), "", root.boundKey("vram-tj"))
+                    maxValue: 100
+                    lineColor: root.palVramTemp
+                    overlay2Color: root.palTjOrange
                   }
                 }
               }
@@ -4902,17 +4498,13 @@ Panel {
                       font.family: root.bar.fontFamily
                       font.pixelSize: Style.font.body
                     }
-                    Canvas {
-                      id: gExtraT
+                    GraphCanvas {
+                      host: root
                       visible: root.extraRowVisible(slotId)
                       width: parent.width
                       height: root.sectionGraphH
-                      renderStrategy: Canvas.Cooperative
-                      property var pts: root.hist[root.boundKey(slotId)] || []
-                      property real maxValue: 0
-                      property color lineColor: root.extraSlotColor(slotId)
-                      onPtsChanged: requestPaint()
-                      onPaint: root.paintGraph(gExtraT, root.boundKey(slotId))
+                      key: root.boundKey(slotId)
+                      lineColor: root.extraSlotColor(slotId)
                     }
                   }
                 }
@@ -4934,17 +4526,13 @@ Panel {
                       font.family: root.bar.fontFamily
                       font.pixelSize: Style.font.body
                     }
-                    Canvas {
-                      id: gExtraF
+                    GraphCanvas {
+                      host: root
                       visible: root.extraRowVisible(slotId)
                       width: parent.width
                       height: root.sectionGraphH
-                      renderStrategy: Canvas.Cooperative
-                      property var pts: root.hist[root.boundKey(slotId)] || []
-                      property real maxValue: 0
-                      property color lineColor: root.extraSlotColor(slotId)
-                      onPtsChanged: requestPaint()
-                      onPaint: root.paintGraph(gExtraF, root.boundKey(slotId))
+                      key: root.boundKey(slotId)
+                      lineColor: root.extraSlotColor(slotId)
                     }
                   }
                 }
@@ -5188,27 +4776,25 @@ Panel {
                           }
                         }
                       }
-                      Canvas {
+                      GraphCanvas {
                         id: gDiskIo
+                        host: root
                         anchors.verticalCenter: parent.verticalCenter
                         visible: root.windowTargetVisible(readTarget) || root.windowTargetVisible(writeTarget)
                         width: Math.max(0, parent.width - diskIoTexts.implicitWidth - Style.space(8))
                         height: diskIoTexts.height
-                        renderStrategy: Canvas.Cooperative
                         // The visible series' key drives pts, range, colour and overlay together:
                         // hiding Read must not leave Write plotted with Read's scale/colour.
                         property string activeKey: root.windowTargetVisible(readTarget)
                           ? root.boundKey(readTarget) : root.boundKey(writeTarget)
-                        property var pts: root.hist[root.activeKey] || []
-                        property var negPts: (root.windowTargetVisible(readTarget) && root.windowTargetVisible(writeTarget))
+                        key: activeKey
+                        negKey: root.boundKey(writeTarget)
+                        pts: root.hist[activeKey] || []
+                        negPts: (root.windowTargetVisible(readTarget) && root.windowTargetVisible(writeTarget))
                           ? (root.hist[root.boundKey(writeTarget)] || []) : []
-                        property real maxValue: 0
-                        property color lineColor: root.windowTargetVisible(readTarget) ? root.palDiskRead : root.palDiskWrite
-                        property color negLineColor: root.palDiskWrite
-                        onPtsChanged: requestPaint()
-                        onNegPtsChanged: requestPaint()
+                        lineColor: root.windowTargetVisible(readTarget) ? root.palDiskRead : root.palDiskWrite
+                        negLineColor: root.palDiskWrite
                         onActiveKeyChanged: requestPaint()
-                        onPaint: root.paintGraph(gDiskIo, root.activeKey, root.boundKey(writeTarget))
                       }
                     }
                   }
@@ -5338,26 +4924,24 @@ Panel {
             Row {
               width: parent.width
               spacing: Style.space(8)
-              Canvas {
+              GraphCanvas {
                 id: gWifiIo
+                host: root
                 visible: root.windowTargetVisible("wifi-down") || root.windowTargetVisible("wifi-up")
                 width: parent.width - 95 * 2 - Style.space(8) * 2 - 13
                 height: parent.height
                 anchors.verticalCenter: parent.verticalCenter
-                renderStrategy: Canvas.Cooperative
                 property string activeKey: root.windowTargetVisible("wifi-down")
                   ? root.boundKey("wifi-down") : root.boundKey("wifi-up")
-                property color bgFill: root.palWifiGraphBg
-                property var pts: root.hist[root.activeKey] || []
-                property var negPts: (root.windowTargetVisible("wifi-down") && root.windowTargetVisible("wifi-up"))
+                key: activeKey
+                negKey: root.boundKey("wifi-up")
+                bgFill: root.palWifiGraphBg
+                pts: root.hist[activeKey] || []
+                negPts: (root.windowTargetVisible("wifi-down") && root.windowTargetVisible("wifi-up"))
                   ? (root.hist[root.boundKey("wifi-up")] || []) : []
-                property real maxValue: 0
-                property color lineColor: root.windowTargetVisible("wifi-down") ? root.palWifiDown : root.palWifiUp
-                property color negLineColor: root.palWifiUp
-                onPtsChanged: requestPaint()
-                onNegPtsChanged: requestPaint()
+                lineColor: root.windowTargetVisible("wifi-down") ? root.palWifiDown : root.palWifiUp
+                negLineColor: root.palWifiUp
                 onActiveKeyChanged: requestPaint()
-                onPaint: root.paintGraph(gWifiIo, root.activeKey, root.boundKey("wifi-up"))
               }
               // Stats as two side-by-side stacks (download | upload), so the
               // block is only three lines tall and the graph can shrink.
