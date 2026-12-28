@@ -705,3 +705,9 @@ swatch set, each row's swatch now seeds from the colour in use
 (effectiveHex), so every non-overridden option shows the one colour instead
 of its base palette value; the picker popup seeds the same way. Rows with
 their own pick still show (and render) that pick.
+
+**Appearance tab compacted (2026-12-28):** to fit without scrolling: intro
+line removed, palette description only shows in Omarchy mode (terse), the
+one-colour hint is inline next to its title, the COLOURS note is one short
+line, root spacing 4px, group dividers 10px, colour rows 18px. Tests pass;
+deployed + restart clean.

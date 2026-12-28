@@ -3847,3 +3847,7 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
 ## One-colour swatch display (2026-12-28)
 - AppearanceTab row defaultValue = effectiveHex, so swatches follow the
   one-colour pick when no override is set.
+
+## Appearance tab compaction (2026-12-28)
+- Intro removed; terse conditional notes; inline one-colour hint; tighter
+  spacing and 18px rows.

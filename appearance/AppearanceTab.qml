@@ -33,7 +33,7 @@ Column {
   property var host: null
 
   width: parent ? parent.width : 0
-  spacing: Style.space(6)
+  spacing: Style.space(4)
 
   readonly property string pluginValue: "__plugin__"
   readonly property string followValue: "__follow__"
@@ -84,18 +84,6 @@ Column {
     return out
   }
 
-  // ---- intro ---------------------------------------------------------------
-  Text {
-    width: parent.width
-    topPadding: Style.space(10)
-    wrapMode: Text.WordWrap
-    textFormat: Text.PlainText
-    text: "Choose how the dashboard and bar are coloured — pick a base palette, then override individual colours if needed."
-    color: host.uiMuted
-    font.family: host.bar.fontFamily
-    font.pixelSize: Style.font.bodySmall
-  }
-
   // ---- base palette --------------------------------------------------------
   Text {
     textFormat: Text.PlainText
@@ -139,21 +127,16 @@ Column {
 
   Text {
     width: parent.width
+    visible: host.appearanceMode === "omarchy"
     wrapMode: Text.WordWrap
     textFormat: Text.PlainText
-    color: host.appearanceMode === "omarchy" && !host.omarchyThemeColors
-      ? host.uiAccent : host.uiMuted
+    color: host.omarchyThemeColors ? host.uiMuted : host.uiAccent
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.bodySmall
-    text: host.appearanceMode === "plugin"
-      ? "Built-in Tokyo Night palette; custom colours below apply on top of it."
-      : (host.appearanceMode === "grey"
-         ? "White / grey monochrome base palette; custom colours below apply on top of it."
-         : (host.omarchyThemeColors
-            ? (host.appearanceTheme === ""
-               ? "Following the active OS theme's colors.toml."
-               : "Pinned to \"" + AT.themeLabel(host.appearanceTheme) + "\" — the active OS theme is ignored.")
-            : "Theme colours not loaded yet — they appear after the next sample."))
+    text: host.omarchyThemeColors
+      ? (host.appearanceTheme === "" ? "Following the active OS theme."
+         : "Pinned to \"" + AT.themeLabel(host.appearanceTheme) + "\".")
+      : "Theme colours not loaded yet — they appear after the next sample."
   }
 
   // One-colour mode: a single swatch paints every element the same colour;
@@ -174,6 +157,7 @@ Column {
       onChanged: function(hex) { host.setAppearanceSingle(hex) }
     }
     Text {
+      id: oneColourTitle
       textFormat: Text.PlainText
       anchors.verticalCenter: parent.verticalCenter
       text: "One colour for everything"
@@ -182,17 +166,17 @@ Column {
       font.pixelSize: Style.font.bodySmall
       font.bold: true
     }
-  }
-  Text {
-    width: parent.width
-    wrapMode: Text.WordWrap
-    textFormat: Text.PlainText
-    text: host.appearanceSingle !== ""
-      ? "Everything except backgrounds and borders is painted with this colour; per-element picks still win."
-      : "Pick a colour to paint everything except backgrounds and borders; clear the swatch to use the base palette."
-    color: host.uiMuted
-    font.family: host.bar.fontFamily
-    font.pixelSize: Style.font.bodySmall
+    Text {
+      textFormat: Text.PlainText
+      elide: Text.ElideRight
+      width: parent.width - singleSwatch.width
+        - oneColourTitle.width - 2 * parent.spacing
+      anchors.verticalCenter: parent.verticalCenter
+      text: host.appearanceSingle !== "" ? "(not backgrounds; picks win)" : "(empty = base palette)"
+      color: host.uiMuted
+      font.family: host.bar.fontFamily
+      font.pixelSize: Style.font.bodySmall
+    }
   }
 
   // ---- colours list --------------------------------------------------------
@@ -235,7 +219,7 @@ Column {
     color: host.uiMuted
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.bodySmall
-    text: "Click a swatch to pick a custom colour; an empty swatch follows the base palette (or the one-colour swatch above). The hex shows the colour in use."
+    text: "Empty swatch = base palette · hex shows the colour in use."
   }
 
   Repeater {
@@ -250,9 +234,9 @@ Column {
       Item {
         visible: index > 0
         width: parent.width
-        height: index > 0 ? Style.space(14) : 0
+        height: index > 0 ? Style.space(10) : 0
         Rectangle {
-          y: Style.space(7)
+          y: Style.space(5)
           width: parent.width - Style.space(10)
           height: Style.space(2)
           anchors.horizontalCenter: parent.horizontalCenter
@@ -287,7 +271,7 @@ Column {
           delegate: Row {
             required property var modelData
             width: root.cellWidth
-            height: Style.space(20)
+            height: Style.space(18)
             spacing: Style.space(6)
 
             Text {
