@@ -105,10 +105,10 @@ Item {
     var r = Math.round(0x7d + (0xf7 - 0x7d) * f)
     var g = Math.round(0xcf + (0x76 - 0xcf) * f)
     var b = Math.round(0xff + (0x8e - 0xff) * f)
-    return root.tone("#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1))
+    return diagram.tone("#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1))
   }
 
-  function dieColor(t) { return root.tone(DH.dieColor(t)) }
+  function dieColor(t) { return diagram.tone(DH.dieColor(t)) }
 
   function rangeStyle(target, value, baseColor, fallbackColor, defLo, defHi) {
     return DH.rangeStyle(host, target, value, baseColor, fallbackColor, defLo, defHi)
@@ -174,22 +174,22 @@ Item {
   }
 
   // Palette: the plugin's hardcoded Tokyo Night tokens (see Panel.qml).
-  readonly property color bg: root.tone("#1a1b26")
-  readonly property color caseLine: root.tone("#414868")
-  readonly property color partFill: root.tone("#24283b")
-  readonly property color partLine: root.tone("#565f89")
-  readonly property color accent: root.tone("#f7768e")     // red accent: pumps + CPU loop
-  readonly property color loopGpu: root.tone("#7dcfff")    // cyan: GPU coolant loop
+  readonly property color bg: diagram.tone("#1a1b26")
+  readonly property color caseLine: diagram.tone("#414868")
+  readonly property color partFill: diagram.tone("#24283b")
+  readonly property color partLine: diagram.tone("#565f89")
+  readonly property color accent: diagram.tone("#f7768e")     // red accent: pumps + CPU loop
+  readonly property color loopGpu: diagram.tone("#7dcfff")    // cyan: GPU coolant loop
   // Fade bases for the Ranges-tab colouring: the cool end of the diagram's
   // heat gradients (same value as the CPU/RAM temperature roles in Panel.qml)
   // for temperature-driven elements, and the panel's fan green (palFan) for fan/pump RPM
   // readouts, so a range-driven diagram matches the window's readout colours.
-  readonly property color coolBlue: root.tone("#7dcfff")
-  readonly property color fanGreen: root.tone("#9ece6a")
-  readonly property color radFill: root.tone("#2f3549")
-  readonly property color fanBlade: root.tone("#7aa2f7")
-  readonly property color label: root.tone("#a9b1d6")
-  readonly property color labelDim: root.tone("#565f89")
+  readonly property color coolBlue: diagram.tone("#7dcfff")
+  readonly property color fanGreen: diagram.tone("#9ece6a")
+  readonly property color radFill: diagram.tone("#2f3549")
+  readonly property color fanBlade: diagram.tone("#7aa2f7")
+  readonly property color label: diagram.tone("#a9b1d6")
+  readonly property color labelDim: diagram.tone("#565f89")
 
   width: parent ? parent.width : logicalWidth
   implicitHeight: width * logicalHeight / logicalWidth

@@ -87,7 +87,7 @@ Item {
   function selSensor(target) { return DH.selSensor(host, target) }
   function selVal(target) { return DH.selVal(host, target) }
 
-  function dieColor(t) { return root.tone(DH.dieColor(t)) }
+  function dieColor(t) { return diagram.tone(DH.dieColor(t)) }
 
   function rangeStyle(target, value, baseColor, fallbackColor, defLo, defHi) {
     return DH.rangeStyle(host, target, value, baseColor, fallbackColor, defLo, defHi)
@@ -149,15 +149,15 @@ Item {
   }
 
   // Palette: the plugin's hardcoded Tokyo Night tokens (same as CaseDiagram).
-  readonly property color bg: root.tone("#1a1b26")
-  readonly property color caseLine: root.tone("#414868")
-  readonly property color partFill: root.tone("#24283b")
-  readonly property color partLine: root.tone("#565f89")
-  readonly property color coolBlue: root.tone("#7dcfff")
-  readonly property color fanGreen: root.tone("#9ece6a")
-  readonly property color fanBlade: root.tone("#7aa2f7")
-  readonly property color label: root.tone("#a9b1d6")
-  readonly property color labelDim: root.tone("#565f89")
+  readonly property color bg: diagram.tone("#1a1b26")
+  readonly property color caseLine: diagram.tone("#414868")
+  readonly property color partFill: diagram.tone("#24283b")
+  readonly property color partLine: diagram.tone("#565f89")
+  readonly property color coolBlue: diagram.tone("#7dcfff")
+  readonly property color fanGreen: diagram.tone("#9ece6a")
+  readonly property color fanBlade: diagram.tone("#7aa2f7")
+  readonly property color label: diagram.tone("#a9b1d6")
+  readonly property color labelDim: diagram.tone("#565f89")
 
   width: parent ? parent.width : logicalWidth
   implicitHeight: width * logicalHeight / logicalWidth
