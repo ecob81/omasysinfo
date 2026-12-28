@@ -3972,3 +3972,16 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
 - New test: test_alert_behaviour_settings (13 tests now). A5 manifest
   consistency still passes (keys added to schema AND defaults AND read in
   Panel).
+
+## 2026-12-28 (bar icons match system-tab colours)
+
+- `barIconColor(key)` (Panel.qml, next to sensorIcon/iconCategory): mirrors
+  sensorIcon()'s vram.* override, then maps category -> the same pal*Icon
+  entry the dashboard section headers use; unmapped -> palExtraIcon.
+- Segment text wraps the glyph in a `<font color>` tag (same rich-text
+  mechanism as the barName label). Consequence: icons no longer blend into
+  the alert red-out — they keep their category colour; only the untagged
+  value text blends. User asked for dashboard-matching colours; flag if
+  they want alert blending back on icons.
+- Icon-mode chip (BarIconButton, single 󰍛) untouched — shell-foreground,
+  widget identity icon, no per-sensor mapping.

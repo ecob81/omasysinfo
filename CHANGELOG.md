@@ -15,6 +15,10 @@ semantic versioning. Development builds toward the next release carry an
   Call sites now use `host: procSec.host`.
 
 ### Changed
+- Bar-segment sensor icons now use the same palette colours as the system
+  tab's section icons (CPU blue, RAM purple, GPU/VRAM green, disk grey-blue,
+  WiFi teal, extra sensors purple) via `barIconColor()`; icons keep their
+  category colour during alert red-out (only the value text blends).
 - Alert presentation is now configurable (three Ranges-tab checkboxes +
   manifest keys, all defaulting to the previous behaviour): `alertRedText`
   (top bar text turns red during an alert), `alertNotify` (desktop

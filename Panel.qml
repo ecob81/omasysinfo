@@ -309,6 +309,24 @@ Panel {
       return map[s.category] || ""
   }
 
+  // Bar-segment icon colour: the same palette entry the system tab uses for
+  // the sensor's section (CPU/RAM/GPU/VRAM/disk/WiFi icons); unmapped hwmon
+  // sensors take the Extra Sensors icon colour. The vram.* override mirrors
+  // sensorIcon() so glyph and colour stay in sync.
+  function barIconColor(key) {
+      var s = root.sensorByKey(key)
+      if (!s) return root.palLabel
+      if (key.indexOf("vram.") === 0) return root.palVramIcon
+      var map = {
+          "CPU": root.palCpuIcon,
+          "GPU": root.palGpuIcon,
+          "Memory": root.palRamIcon,
+          "Disks": root.palDiskIcon,
+          "Network": root.palWifiIcon
+      }
+      return map[s.category] || root.palExtraIcon
+  }
+
   // Icon category of a sensor, for barIconsPerCategory: the five mapped
   // categories keep their identity; unmapped ("extra") hwmon sensors split
   // into "Fans" / "Temps" by kind. This split exists ONLY for icon
@@ -3270,12 +3288,15 @@ Panel {
         // inherits `foreground` below — including the alert active-blend.
         foreground: root.keyStatColor(modelData)
         // Sensor icon prefixes the value when the setting is on ("" when
-        // off, so no stray space); the glyph inherits `foreground`, alert
-        // blend included.
+        // off, so no stray space), coloured to match the system tab's
+        // section icons; it keeps its category colour during alert red-out
+        // (only the untagged value blends).
         text: root.metrics
           ? (root.sensorIcon(modelData) !== ""
               && (!root.barIconsPerCategory || root.isFirstOfIconCategory(modelData))
-              ? root.sensorIcon(modelData) + " " : "")
+              ? '<font color="' + root.hexColor(root.barIconColor(modelData))
+                + '">' + root.sensorIcon(modelData) + '</font> '
+              : "")
             + (root.barLabels
               ? '<font color="' + root.hexColor(root.palLabel)
                 + '">' + root.escXml(root.barName(modelData)) + ' </font>'
