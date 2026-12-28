@@ -127,12 +127,16 @@ keys, names, short, category all unchanged; 121 sensors today).
 **Done 2026-12-21:** tuples now `(name, short)`, category from
 `CHIP_CATEGORY`; 120/120 sensors identical identity before/after.
 
-### B3. 🔶 Replace `balanceGroups`' exhaustive bitmask search with its own greedy branch
+### B3. ❌ Replace `balanceGroups`' exhaustive bitmask search with greedy — skipped (2026-12-28)
 `Panel.qml` enumerates 2^n subsets (≤65,536 × n) to balance two settings
 columns; the `n > 16` path is a greedy bin-pack producing nearly
 identical splits. Delete the bitmask path, keep greedy for all n.
 **Needs user OK:** column balance may differ by one group.
 **Verify:** visually check the Sensors/Window/Bar tabs' two-column layout.
+**Skipped 2026-12-28:** reviewed with the user — the exhaustive search is
+fine at real list sizes (runs only on settings-list changes), so the only
+gain is ~30 lines and one code path, against a small chance of a worse
+column balance. Not worth it; left as-is.
 
 ### B4. ✅ Extract the duplicated diagram helper layer (R8-9 carry-over)
 **Done 2026-12-22:** the shared helpers live in `DiagramHelpers.js`
@@ -148,12 +152,21 @@ kind-pinned king95 slots (R10-1).
 **Verify:** CASE tab renders pixel-identical in king95 and ridge before/
 after; Ranges-tab range/colour changes still update both live.
 
-### B5. ⬜ One Repeater for the process table (R4-O3 option b)
+### B5. ✅ One Repeater for the process table — done differently (2026-12-28)
 Eight `Repeater { model: host.procRows }` column blocks → one Repeater
 with an 8-column row layout; removes the shared-signature cache
 workaround (~200 lines). Own task; most bug-prone area.
 **Verify:** sort/filter/select/right-click-kill/keyboard all behave; the
 R4-O3 signature cache can be deleted once delegates are stable.
+**Done 2026-12-28, different shape:** the row-major Repeater was rejected
+on inspection — it would break the per-column horizontal scrolling
+(Program/Command/User each scroll as a whole column) and would not remove
+the procRows signature cache either (still needed to avoid rebuilding
+delegates every tick). Instead the three scrollable columns' near-identical
+~120-line mini-scrollbar machinery (Flickable + hover detector + top bar +
+drag handle) was extracted into `ProcScrollColumn.qml` (`host` + `field`
+props, instantiated 3×). ProcTable.qml 932 → 620 lines, behaviour
+unchanged, qmllint clean, 12/12 static tests.
 
 ### B6. ⬜ Extract a shared `GraphCanvas` component
 ~60 canvases each re-declare `pts`/`maxValue`/`lineColor`/
@@ -480,8 +493,8 @@ the sample cadence, no blink; tooltip still hides on pointer exit. ✔
    2026-12-23 (C1, C2, C6 also done).
 3. ~~A2 theme adaptivity~~ — done via the appearance system (C7/C8),
    2026-12-24 → 2026-12-28 (see the A2 entry and the status notes below).
-4. B3 (with user OK), then B5, B6 as separate sessions — the remaining
-   streamlining work.
+4. B6 as the last streamlining session (B3 skipped 2026-12-28: not worth
+   the small balance risk; B5 done 2026-12-28 via ProcScrollColumn).
 5. A6 README portability notes (partially covered by Requirements/Notes —
    still missing the RAPL/dmidecode sudo list and the AMD-first default
    note); A7 publishing — 1.4.0 is tagged/released but the repo carries

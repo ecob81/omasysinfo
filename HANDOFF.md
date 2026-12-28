@@ -3863,3 +3863,22 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
   The "16 per-core graphs" in the 12-17 note was wrong — the code has 16
   canvas slots (max), `coreVisible()` hides the rest, so any core count
   (6/8/12/16…) works. QML slot count is the only ceiling.
+
+
+## Process-table streamlining: B3 skipped, B5 done via ProcScrollColumn (2026-12-28)
+- B3 (balanceGroups greedy) skipped after review: the exhaustive search is
+  fine at real list sizes (runs only on settings-list changes); the only
+  gain would be ~30 lines against a small chance of a worse column balance.
+- B5's row-major Repeater rejected on inspection: it would break the
+  per-column horizontal scrolling (Program/Command/User each scroll as a
+  whole column) and would NOT remove the procRows signature cache (still
+  needed to avoid rebuilding delegates every tick).
+- What shipped instead: the three scrollable columns' near-identical
+  ~120-line mini-scrollbar machinery (Flickable + column HoverHandler +
+  top bar + drag handle) extracted into ProcScrollColumn.qml (`host` +
+  `field` props; instantiated 3x in ProcTable.qml). ProcTable.qml
+  932 -> 620 lines. Behaviour unchanged; qmllint clean; 12/12 static
+  tests (the ProcText-count test updated: 6 plain columns + 1 shared
+  delegate covering the 3 scrollable ones).
+- Released 1.5.0 earlier the same day (tag v1.5.0, GitHub release with
+  omasysinfo-1.5.0.zip); main pushed through 0911fe7.
