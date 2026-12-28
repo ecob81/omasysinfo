@@ -3936,3 +3936,18 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
   the tab files (popup keeps the ordering markers).
 - Deployed settings/ subdir; md5s verified; clean restart; 0 log errors.
 - A4 dropped (user decision) — see IMPROVEMENTS. A7 (screenshots) parked.
+
+## 2026-12-28 (A3 hotfix — import ".." in settings/ tabs)
+
+- Plugin failed to load after the A3 split: "Type SettingsPopup unavailable"
+  -> "Type WindowTab unavailable" -> "FlatDropdown is not a type". Tab
+  files live in settings/, so plugin-root types (FlatDropdown etc.) are
+  no longer same-directory visible. Fix: `import ".."` in all five tab
+  files, same as appearance/AppearanceTab.qml.
+- Two process lessons:
+  1. Log-check greps must include `not a type|unavailable|failed` — and
+     error detail lines are timestamp-less continuations, so grep by
+     content over the whole log, not by timestamp windows.
+  2. qmllint (even with a symlinked qs/ module tree) did NOT catch the
+     missing parent-dir import; only the runtime loader did. For new
+     subdirectories, copy the appearance/ import pattern verbatim.

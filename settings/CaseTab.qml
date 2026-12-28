@@ -3,6 +3,7 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import qs.Commons
 import qs.Ui
+import ".."
 
 // Case tab content for the settings popup (host = Panel.qml root).
 // Extracted from SettingsPopup.qml (A3, 2026-12-28).
