@@ -15,6 +15,11 @@ semantic versioning. Development builds toward the next release carry an
   Call sites now use `host: procSec.host`.
 
 ### Changed
+- Unified alarm colour: one "Alarm red" setting (the `Urgent` role, relabelled;
+  the separate "Graph redline colour" role removed) now drives the alert
+  red-out, graph redline, range heat blend, >=90% warnings and error text.
+  While an alert is latched it overrides the gradual value colour and the
+  shell's bar.urgent default; bar icons keep their category colours.
 - Bar-segment sensor icons now use the same palette colours as the system
   tab's section icons (CPU blue, RAM purple, GPU/VRAM green, disk grey-blue,
   WiFi teal, extra sensors purple) via `barIconColor()`; icons keep their

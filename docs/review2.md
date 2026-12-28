@@ -25,6 +25,15 @@ without re-doing the investigation.
 ## A. Polish / bug-smash findings (this pass)
 
 ### A1. One-colour mode vs the alert red (medium, design)
+
+> **RESOLVED by user decision (2026-12-28):** not exempt-from-override —
+> full unification. One "Alarm red" setting (the `Urgent` role, relabelled)
+> drives the alert red-out, graph redline, range heat blend, >=90% warnings
+> and error text, and overrides other colour settings while an alert is
+> latched (bar blends set `activeColor: palUrgent`). The `GraphHot` role was
+> removed; its consumers use `palUrgent`. Icons keep category colours during
+> alerts (explicit font tags beat the blend). Pinned by
+> `test_unified_alarm_colour`.
 - **Where:** `Panel.qml` `palColor()`, `uiUrgent` (= `palColor("Urgent", …)`),
   bar-red Loader at ~line 3246 gated on `alertRedText`.
 - **Issue:** the "Urgent red" chrome role is now user-overridable, and the

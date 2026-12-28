@@ -85,6 +85,30 @@ def test_ranges_use_fixed_defaults_not_sampler_max():
         "Panel.qml still reads the sampler max"
 
 
+def test_unified_alarm_colour():
+    # One alarm colour drives everything alarm-ish (user decision
+    # 2026-12-28): the GraphHot role is gone; the redline fade and the
+    # range heat blend use palUrgent, and both bar alert blends set
+    # activeColor to it so the alarm colour overrides the gradual value
+    # colour and the shell's bar.urgent default. Icons keep category
+    # colours (explicit font tags beat the blend).
+    panel = (ROOT / "Panel.qml").read_text()
+    theme = (ROOT / "appearance" / "AppearanceTheme.js").read_text()
+    assert "palGraphHot" not in panel, \
+        "palGraphHot still referenced — alarm colour is not unified"
+    assert "GraphHot" not in theme, "GraphHot role still in the theme"
+    assert "blendColor(base, root.palUrgent" in panel, \
+        "range heat blend does not use the alarm colour"
+    assert "addColorStop(1, root.palUrgent)" in panel, \
+        "graph redline does not fade to the alarm colour"
+    assert panel.count("activeColor: root.palUrgent") == 2, \
+        "chip and value segment must both blend alerts to the alarm colour"
+    assert 'label: "Alarm red (alerts, redline, heat)"' in theme, \
+        "Urgent row is not labelled as the alarm colour"
+    # The alert red-out gating stays behind the user's toggle.
+    assert panel.count("active: root.alertAny && root.alertRedText") == 2
+
+
 def test_disabled_sensors_hidden_everywhere():
     # Unticked Sensors-tab sensors must disappear from every surface, not
     # just the main-window rows: boundKey() filters them centrally, Ranges

@@ -32,7 +32,7 @@ files. Line numbers below are approximate anchors as of 2026-12-21 — verify wi
 | `docs/review2.md` | 2026-12-28 polish + portability findings (alert-colour design, RAPL/absolute-path/CPU-temp portability, patch detection); worklist with per-item instructions. |
 | `docs/IMPROVEMENTS.md` | Improvement & streamlining plan (product ideas + same-behaviour code reductions), with per-task instructions and status. |
 | `RangeColorPicker.qml` | Full-spectrum colour picker for the Ranges tab (hue slider + SV square + presets + Default + hex field); ready, wiring instructions in `docs/IMPROVEMENTS.md` C7. |
-| `AppearanceTheme.js` | Appearance-system data: 43 colour roles (one per `pal*` slot), UI groups/sections, chrome palettes, and the Omarchy-theme → palette derivation; used by `AppearanceTab.qml` and `Panel.qml`. |
+| `AppearanceTheme.js` | Appearance-system data: 42 colour roles (one per `pal*` slot; `Urgent` is the single "Alarm red" — alerts, redline, heat blend), UI groups/sections, chrome palettes, and the Omarchy-theme → palette derivation; used by `AppearanceTab.qml` and `Panel.qml`. |
 | `AppearanceTab.qml` | Settings "Appearance" tab content: base-palette modes, theme dropdown, grouped per-role colour pickers with resolved swatches/hex. |
 | `scripts/outline.sh` | Lists headings, QML sections/properties/functions, Python defs/classes and Markdown headings with line numbers. |
 | `README.md` / `CHANGELOG.md` | User-facing overview / release notes. |

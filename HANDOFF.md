@@ -3985,3 +3985,24 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
   they want alert blending back on icons.
 - Icon-mode chip (BarIconButton, single 󰍛) untouched — shell-foreground,
   widget identity icon, no per-sensor mapping.
+
+## 2026-12-28 (unified alarm colour — review2 A1 resolved by decision)
+
+- User decision: ONE alarm colour for everything alarm-ish, overriding other
+  colour settings while active. Kept role id "Urgent" (existing overrides keep
+  working), relabelled picker row "Alarm red (alerts, redline, heat)".
+- Removed the "GraphHot" role (row, one-colour case, one-colour map entry) and
+  palGraphHot property; consumers repointed to palUrgent: redline fade
+  (addColorStop) and range heat blend (fadeColor >62%).
+- Alert red-out: chip + value segment now set `activeColor: root.palUrgent`
+  (WidgetButton property; BarIconButton inherits it). Previously the blend
+  went to the SHELL's bar.urgent — the plugin's overrides never applied
+  (that was review2 A1). Icons/labels carry explicit font tags, which beat
+  the blend, so icons keep category colours during alerts (user confirmed).
+- >=90% levelColor, graph overlays, error text, gradient ends already used
+  uiUrgent — unified automatically.
+- UsageWarn (amber, 75%) deliberately NOT merged — it's a warning, not an
+  alarm; separate role stays.
+- Test: test_unified_alarm_colour (14/14 static, 9/9 sampler). Deployed,
+  clean restart, 0 log errors. review2.md A1 marked resolved; MAP role count
+  43->42.

@@ -87,7 +87,6 @@ var ROLES = [
   { id: "Rule",        fallback: "#2f3549", label: "Section divider rules", section: "Shared" },
   { id: "Label",       fallback: "#a9b1d6", label: "Readout labels (the text before values)", section: "Shared" },
   { id: "GraphBg",     fallback: "#24283b", label: "Graph background", section: "Shared" },
-  { id: "GraphHot",    fallback: "#f7768e", label: "Graph redline colour", section: "Shared" },
   { id: "UsageWarn",   fallback: "#e0af68", label: "Usage warning (75%)", section: "Shared" },
   // Chrome: the card and controls around the content. Structural picks
   // (background/border/chips) do not follow the one-colour swatch.
@@ -95,7 +94,7 @@ var ROLES = [
   { id: "CardFg",      fallback: "#a9b1d6", label: "Card foreground (default text)", section: "Chrome" },
   { id: "Muted",       fallback: "#414868", label: "Muted text", section: "Chrome" },
   { id: "Accent",      fallback: "#7aa2f7", label: "Accent", section: "Chrome" },
-  { id: "Urgent",      fallback: "#f7768e", label: "Urgent red", section: "Chrome" },
+  { id: "Urgent",      fallback: "#f7768e", label: "Alarm red (alerts, redline, heat)", section: "Chrome" },
   { id: "Brand",       fallback: "#7aa2f7", label: "Logo & header brand", section: "Chrome" },
   { id: "Border",      fallback: "#7aa2f7", label: "Card border", section: "Chrome" },
   { id: "ChipFill",    fallback: "#3b4261", label: "Chip fill", section: "Chrome" },
@@ -200,7 +199,6 @@ function derivePalette(colors, overrides) {
       case "Rule":        derived = mutedFg; break
       case "Label":       derived = fg; break
       case "GraphBg":     derived = selection || bgLight; break
-      case "GraphHot":    derived = red; break
       case "UsageWarn":   derived = yellow; break
       case "CpuSummary":  derived = fg; break
       case "GpuSummary":  derived = fg; break
@@ -261,7 +259,7 @@ var GREYSCALE = {
   ProcTitle: "#ffffff", ProcHeader: "#c8c8c8",
   ProcText: "#d0d0d0", CaseIcon: "#ffffff",
   ProcIcon: "#ffffff",
-  Label: "#d0d0d0", Rule: "#555555", GraphBg: "#303030", GraphHot: "#808080",
+  Label: "#d0d0d0", Rule: "#555555", GraphBg: "#303030",
   UsageWarn: "#a0a0a0",
   CpuSummary: "#d0d0d0", GpuSummary: "#d0d0d0", RamSpec: "#d0d0d0",
   VramTotal: "#d0d0d0", WifiEssid: "#d0d0d0", WifiLink: "#d0d0d0",

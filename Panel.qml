@@ -1513,7 +1513,8 @@ Panel {
   // ---- Gradual stat colouring -------------------------------------------
   // Mirror the graph's redline on the numeric readouts: hold the base colour
   // through the lower 62% of the sensor's manual range, then blend toward
-  // palGraphHot (red), full red at 100%. With no range set (or no numeric
+  // the alarm colour (palUrgent), full alarm red at 100%. With no range
+  // set (or no numeric
   // value) the readout keeps its base colour, so nothing moves until a range
   // is configured. Colours are QML `color` values; results are "#rrggbb".
   function hex2(n) { var s = Math.round(n).toString(16); return s.length < 2 ? "0" + s : s }
@@ -1547,7 +1548,7 @@ Panel {
   }
 
   // Shared base→red fade used by statColor and coreStatColor: holds the base
-  // through the lower 62% of the range, blends to palGraphHot by 100%.
+  // through the lower 62% of the range, blends to the alarm colour by 100%.
   function fadeColor(base, val, rng) {
     if (val === null || val === undefined || isNaN(val)) return root.hexColor(base)
     if (!rng) return root.hexColor(base)
@@ -1557,7 +1558,7 @@ Panel {
     if (frac < 0) frac = 0
     if (frac > 1) frac = 1
     if (frac <= 0.62) return root.hexColor(base)
-    return root.blendColor(base, root.palGraphHot, (frac - 0.62) / 0.38)
+    return root.blendColor(base, root.palUrgent, (frac - 0.62) / 0.38)
   }
 
   // Per-core % has no sensor of its own — it follows the main CPU (cpu-usage)
@@ -1947,6 +1948,9 @@ Panel {
   readonly property color palCardFg:     root.palColor("CardFg", root.uiChrome.foreground)
   readonly property color palMuted:      root.palColor("Muted", root.uiChrome.muted)
   readonly property color palAccent:     root.palColor("Accent", root.uiChrome.accent)
+  // The single alarm colour (user decision 2026-12-28): alert red-out, graph
+  // redline, range heat blend, >=90% warnings and error text all derive
+  // from this one picker row ("Alarm red").
   readonly property color palUrgent:     root.palColor("Urgent", root.uiChrome.urgent)
   readonly property color palBrand:      root.palColor("Brand", root.uiChrome.brand)
   readonly property color palBorder:     root.palColor("Border", root.uiChrome.border)
@@ -2039,9 +2043,6 @@ Panel {
   readonly property color palRule:       root.palColor("Rule", "#2f3549")
   readonly property color palGraphBg:    root.palColor("GraphBg", "#24283b")
   readonly property color palDiskBg:     root.palColor("DiskBg", "#24283b")
-  // Hot endpoint of the graph redline gradient: the top third of every main
-  // series fades to this so a trace climbing toward max reads red.
-  readonly property color palGraphHot:   root.palColor("GraphHot", "#f7768e")
   readonly property color palUsageWarn:  root.palColor("UsageWarn", "#e0af68")
   property string errorText: ""
   // Samples and graph points run on independent timers: every completed
@@ -2690,14 +2691,14 @@ Panel {
         x1 = x
       }
       // Redline heat: keep the series colour through the lower ~62% of its
-      // span, then fade to palGraphHot in the top third, so a trace climbing
+      // span, then fade to the alarm colour in the top third, so a trace climbing
       // toward the scale max reads red. Positional (y-based), so it tracks the
       // plotted height; the fill stays flat to avoid a permanent red band.
       if (heat && root.graphRedline && span > 0) {
         var g = ctx.createLinearGradient(0, base, 0, up ? base - span : base + span)
         g.addColorStop(0, Util.alpha(color, 1))
         g.addColorStop(0.62, Util.alpha(color, 1))
-        g.addColorStop(1, root.palGraphHot)
+        g.addColorStop(1, root.palUrgent)
         ctx.strokeStyle = g
       } else {
         ctx.strokeStyle = Util.alpha(color, 1)
@@ -3262,6 +3263,7 @@ Panel {
         if (tooltipHovered) root.tipHoverAt = Date.now()
       }
       active: root.alertAny && root.alertRedText
+      activeColor: root.palUrgent
       onPressed: function(b) {
         if (b === Qt.RightButton) root.samplerRequestTick()
         else {
@@ -3281,11 +3283,14 @@ Panel {
         bar: root.bar
         keepSpace: true
         active: root.alertAny && root.alertRedText
+        // Alert red-out blends to the unified alarm colour, overriding the
+        // gradual value colour and the shell's bar.urgent default.
+        activeColor: root.palUrgent
         // Value in its gradual range colour; the static label keeps the theme
         // foreground (white) like the dashboard rows. WidgetButton renders
         // AutoText (local patch patches/WidgetButton-richtext-labels.patch),
-        // so the label carries an explicit colour tag and the untagged value
-        // inherits `foreground` below — including the alert active-blend.
+        // so the label and icon carry explicit colour tags; the untagged
+        // value inherits `foreground` (and the alarm blend when active).
         foreground: root.keyStatColor(modelData)
         // Sensor icon prefixes the value when the setting is on ("" when
         // off, so no stray space), coloured to match the system tab's
