@@ -3851,3 +3851,15 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
 ## Appearance tab compaction (2026-12-28)
 - Intro removed; terse conditional notes; inline one-colour hint; tighter
   spacing and 18px rows.
+
+## Per-core graphs follow the main CPU range (2026-12-28)
+- paintGraph gained an optional 5th arg `rngKey`: scale from another
+  sensor's range while keeping the canvas's own buffer key (width/stride
+  stay correct). All 16 per-core sparklines now pass
+  `boundKey("cpu-usage")`, so the main CPU range's min/max (and manual
+  floor) apply to every core graph; no range set → unchanged 0–100.
+- Core count: this machine is 8 physical cores (7800X3D, 16 threads);
+  the sampler averages threads per physical core and emits 8 entries.
+  The "16 per-core graphs" in the 12-17 note was wrong — the code has 16
+  canvas slots (max), `coreVisible()` hides the rest, so any core count
+  (6/8/12/16…) works. QML slot count is the only ceiling.

@@ -2570,7 +2570,7 @@ Panel {
     return Math.max(m, prev)
   }
 
-  function paintGraph(canvas, key, extraKey, extraKey2) {
+  function paintGraph(canvas, key, extraKey, extraKey2, rngKey) {
     var ctx = canvas.getContext("2d")
     // Widths are recorded under the buffer keys (the ones pushGraphPoints
     // fills at), not this canvas's display key — otherwise the fill stride
@@ -2605,7 +2605,10 @@ Panel {
     // saved range, the fixed per-kind default range (defaultRangeOf) gives
     // the graph the same scale its readout/colour fade uses; canvas.maxValue
     // and peak+hold remain only as a last resort when no sensor key is known.
-    var rng = key ? (root.rangeOf(key) || root.defaultRangeOf(key)) : null
+    // rngKey lets a canvas scale from another sensor's range while keeping its
+    // own buffer key (per-core sparklines follow the main cpu-usage range).
+    var rk = rngKey || key
+    var rng = rk ? (root.rangeOf(rk) || root.defaultRangeOf(rk)) : null
     var posMax
     if (rng && rng.max > 0) posMax = rng.max
     else if (canvas.maxValue > 0) posMax = canvas.maxValue
@@ -3873,7 +3876,7 @@ Panel {
                     property real maxValue: 100
                     property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore0, "cpu.core0")
+                    onPaint: root.paintGraph(gCore0, "cpu.core0", null, null, root.boundKey("cpu-usage"))
                   }
                 }
                 Column {
@@ -3898,7 +3901,7 @@ Panel {
                     property real maxValue: 100
                     property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore1, "cpu.core1")
+                    onPaint: root.paintGraph(gCore1, "cpu.core1", null, null, root.boundKey("cpu-usage"))
                   }
                 }
                 Column {
@@ -3923,7 +3926,7 @@ Panel {
                     property real maxValue: 100
                     property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore2, "cpu.core2")
+                    onPaint: root.paintGraph(gCore2, "cpu.core2", null, null, root.boundKey("cpu-usage"))
                   }
                 }
                 Column {
@@ -3948,7 +3951,7 @@ Panel {
                     property real maxValue: 100
                     property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore3, "cpu.core3")
+                    onPaint: root.paintGraph(gCore3, "cpu.core3", null, null, root.boundKey("cpu-usage"))
                   }
                 }
                 Column {
@@ -3973,7 +3976,7 @@ Panel {
                     property real maxValue: 100
                     property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore4, "cpu.core4")
+                    onPaint: root.paintGraph(gCore4, "cpu.core4", null, null, root.boundKey("cpu-usage"))
                   }
                 }
                 Column {
@@ -3998,7 +4001,7 @@ Panel {
                     property real maxValue: 100
                     property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore5, "cpu.core5")
+                    onPaint: root.paintGraph(gCore5, "cpu.core5", null, null, root.boundKey("cpu-usage"))
                   }
                 }
                 Column {
@@ -4023,7 +4026,7 @@ Panel {
                     property real maxValue: 100
                     property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore6, "cpu.core6")
+                    onPaint: root.paintGraph(gCore6, "cpu.core6", null, null, root.boundKey("cpu-usage"))
                   }
                 }
                 Column {
@@ -4048,7 +4051,7 @@ Panel {
                     property real maxValue: 100
                     property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore7, "cpu.core7")
+                    onPaint: root.paintGraph(gCore7, "cpu.core7", null, null, root.boundKey("cpu-usage"))
                   }
                 }
                 Column {
@@ -4073,7 +4076,7 @@ Panel {
                     property real maxValue: 100
                     property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore8, "cpu.core8")
+                    onPaint: root.paintGraph(gCore8, "cpu.core8", null, null, root.boundKey("cpu-usage"))
                   }
                 }
                 Column {
@@ -4098,7 +4101,7 @@ Panel {
                     property real maxValue: 100
                     property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore9, "cpu.core9")
+                    onPaint: root.paintGraph(gCore9, "cpu.core9", null, null, root.boundKey("cpu-usage"))
                   }
                 }
                 Column {
@@ -4123,7 +4126,7 @@ Panel {
                     property real maxValue: 100
                     property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore10, "cpu.core10")
+                    onPaint: root.paintGraph(gCore10, "cpu.core10", null, null, root.boundKey("cpu-usage"))
                   }
                 }
                 Column {
@@ -4148,7 +4151,7 @@ Panel {
                     property real maxValue: 100
                     property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore11, "cpu.core11")
+                    onPaint: root.paintGraph(gCore11, "cpu.core11", null, null, root.boundKey("cpu-usage"))
                   }
                 }
                 Column {
@@ -4173,7 +4176,7 @@ Panel {
                     property real maxValue: 100
                     property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore12, "cpu.core12")
+                    onPaint: root.paintGraph(gCore12, "cpu.core12", null, null, root.boundKey("cpu-usage"))
                   }
                 }
                 Column {
@@ -4198,7 +4201,7 @@ Panel {
                     property real maxValue: 100
                     property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore13, "cpu.core13")
+                    onPaint: root.paintGraph(gCore13, "cpu.core13", null, null, root.boundKey("cpu-usage"))
                   }
                 }
                 Column {
@@ -4223,7 +4226,7 @@ Panel {
                     property real maxValue: 100
                     property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore14, "cpu.core14")
+                    onPaint: root.paintGraph(gCore14, "cpu.core14", null, null, root.boundKey("cpu-usage"))
                   }
                 }
                 Column {
@@ -4248,7 +4251,7 @@ Panel {
                     property real maxValue: 100
                     property color lineColor: root.palCpuPct
                     onPtsChanged: requestPaint()
-                    onPaint: root.paintGraph(gCore15, "cpu.core15")
+                    onPaint: root.paintGraph(gCore15, "cpu.core15", null, null, root.boundKey("cpu-usage"))
                   }
                 }
               }
