@@ -29,6 +29,7 @@ files. Line numbers below are approximate anchors as of 2026-12-21 — verify wi
 | `contrib/vram-temp/` | Optional NVIDIA GDDR6/GDDR6X VRAM-temperature helper + installer. Docs: `docs/nvidia-gddr6x-vram-temperature.md`. |
 | `docs/nvidia-gddr6x-vram-temperature.md` | Setup/security/troubleshooting for that helper; only relevant when touching `vram-temp`/VRAM memory temperature. |
 | `docs/CODE-REVIEW.md` | 2026-12-20 read-only code review findings, ordered S1 (critical) → S4 (docs); use as the fix worklist. |
+| `docs/review2.md` | 2026-12-28 polish + portability findings (alert-colour design, RAPL/absolute-path/CPU-temp portability, patch detection); worklist with per-item instructions. |
 | `docs/IMPROVEMENTS.md` | Improvement & streamlining plan (product ideas + same-behaviour code reductions), with per-task instructions and status. |
 | `RangeColorPicker.qml` | Full-spectrum colour picker for the Ranges tab (hue slider + SV square + presets + Default + hex field); ready, wiring instructions in `docs/IMPROVEMENTS.md` C7. |
 | `AppearanceTheme.js` | Appearance-system data: 43 colour roles (one per `pal*` slot), UI groups/sections, chrome palettes, and the Omarchy-theme → palette derivation; used by `AppearanceTab.qml` and `Panel.qml`. |
