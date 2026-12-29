@@ -18,7 +18,7 @@ Column {
     topPadding: Style.space(10)
     wrapMode: Text.WordWrap
     textFormat: Text.PlainText
-    text: "Choose a min and max per sensor — graphs and colours follow this range. Empty fields use the sensor's default range (shown as placeholders). The tick before each name keeps gradual hot-fade colouring on; the tick after the unit is Auto max, which chases the highest value seen."
+    text: "Choose a min and max per sensor — graphs and colours follow this range. Empty fields use the sensor's default range (shown as placeholders). The tick before each name keeps gradual hot-fade colouring on; Auto-range everything makes every sensor's max chase the highest value seen."
     color: host.uiMuted
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.bodySmall
@@ -285,7 +285,7 @@ Column {
     }
   }
 
-  // C5: All/None for the Gradual and Auto tick columns.
+  // C5: All/None for the Gradual tick column.
   Row {
     width: parent.width
     spacing: Style.space(14)
@@ -312,28 +312,34 @@ Column {
         }
       }
     }
-    Text {
-      textFormat: Text.PlainText
+  }
+
+  // Master auto-range switch (replaces the per-sensor Auto ticks,
+  // 2026-12-29): every sensor's max chases the session peak while on.
+  Row {
+    width: parent.width
+    spacing: Style.space(8)
+    Rectangle {
       anchors.verticalCenter: parent.verticalCenter
-      text: "Auto:"
-      color: host.uiMuted
+      width: Style.space(14)
+      height: Style.space(14)
+      radius: Style.space(3)
+      color: host.autoRangeAll ? host.uiAccent : "transparent"
+      border.width: 1.5
+      border.color: host.autoRangeAll ? host.uiAccent : host.uiMuted
+      MouseArea {
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+        onClicked: host.setAutoRangeAll(!host.autoRangeAll)
+      }
+    }
+    Text {
+      anchors.verticalCenter: parent.verticalCenter
+      textFormat: Text.PlainText
+      text: "Auto-range everything — every sensor's max chases the highest value seen"
+      color: host.uiForeground
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.bodySmall
-    }
-    Repeater {
-      model: ["All", "None"]
-      delegate: Text {
-        textFormat: Text.PlainText
-        text: modelData
-        color: host.uiAccent
-        font.family: host.bar.fontFamily
-        font.pixelSize: Style.font.bodySmall
-        MouseArea {
-          anchors.fill: parent
-          cursorShape: Qt.PointingHandCursor
-          onClicked: host.setAllAutoRanges(modelData === "All")
-        }
-      }
     }
   }
 
@@ -409,8 +415,8 @@ Column {
         }
       }
       // Two-column grid, like the other settings tabs: each row
-      // keeps gradual tick, name, min/max, unit and the Auto-max
-      // tick, at half the card width.
+      // keeps gradual tick, name, min/max and unit, at half the
+      // card width.
       GridLayout {
         width: parent.width
         columns: 2
@@ -454,9 +460,9 @@ Column {
             }
           }
           Text {
-            // Row fixed parts: gradual tick, min/max, unit, the
-            // Auto label + tick and the row spacings (see below).
-            width: parent.width - Style.space(226)
+            // Row fixed parts: gradual tick, min/max, unit and the
+            // row spacings (the Auto ticks became the master switch).
+            width: parent.width - Style.space(172)
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
             elide: Text.ElideRight
@@ -478,8 +484,7 @@ Column {
             text: { var r = host.rangeOf(modelData.key); return r ? String(r.min) : "" }
             placeholderText: String(host.defaultRangeOf(modelData.key).min)
             // Only apply on a REAL edit: onEditingFinished also
-            // fires when the popup closes and the field loses focus,
-            // and setSensorRange would strip the row's Auto tick.
+            // fires when the popup closes and the field loses focus.
             // Empty text = "use the default": drop the saved range.
             onEditingFinished: {
               var cur = host.rangeOf(modelData.key)
@@ -499,9 +504,9 @@ Column {
               if (!isNaN(v) && !(saved !== null && v === saved.min)) {
                 // A blank Max field means "use the default", not NaN:
                 // fall back to the current (or default) max so editing
-                // only Min saves a range instead of deleting it (and
-                // stripping the Auto tick) via setSensorRange's
-                // !(hi > lo) branch. Mirrors the Max field's fallback.
+                // only Min saves a range instead of deleting it via
+                // setSensorRange's !(hi > lo) branch. Mirrors the Max
+                // field's fallback.
                 var maxV = parseFloat(rangeMaxF.text)
                 if (isNaN(maxV)) maxV = cur ? cur.max : host.defaultRangeOf(modelData.key).max
                 host.setSensorRange(modelData.key, v, maxV)
@@ -553,38 +558,10 @@ Column {
             font.family: host.bar.fontFamily
             font.pixelSize: Style.font.bodySmall
           }
-          Row {
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: Style.space(4)
-            // Auto-max tick: while on, the max field chases the
-            // highest value seen (explained by the AUTO note above).
-            Text {
-              anchors.verticalCenter: parent.verticalCenter
-              textFormat: Text.PlainText
-              width: Style.space(30)
-              text: "Auto"
-              color: host.autoOn(rangeRow.sensorKey) ? host.uiAccent : host.uiMuted
-              font.family: host.bar.fontFamily
-              font.pixelSize: Style.font.bodySmall
-            }
-            Rectangle {
-              anchors.verticalCenter: parent.verticalCenter
-              width: Style.space(14)
-              height: Style.space(14)
-              radius: Style.space(3)
-              color: host.autoOn(rangeRow.sensorKey) ? host.uiAccent : "transparent"
-              border.width: 1.5
-              border.color: host.autoOn(rangeRow.sensorKey) ? host.uiAccent : host.uiMuted
-              MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: host.setAutoRange(rangeRow.sensorKey, !host.autoOn(rangeRow.sensorKey))
-              }
-            }
-          }
           // Colour pickers moved to the Appearance tab
-          // (docs/IMPROVEMENTS.md C8) — this row keeps only
-          // the gradual tick, min/max, unit and Auto.
+          // (docs/IMPROVEMENTS.md C8) — this row keeps only the
+          // gradual tick, min/max and unit (the per-sensor Auto
+          // ticks became the master switch, 2026-12-29).
         }
       }
       }

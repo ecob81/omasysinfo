@@ -4040,3 +4040,22 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
 - NOTE: fans and temps share the Extra Sensors gradient (one section). If the
   user wants them split, the mapping needs the sensor's kind
   (sensorByKey(key).kind) and a sub-row in the Extra Sensors group.
+
+## 2026-12-29 — Master auto-range switch (replaces per-sensor Auto ticks)
+
+- Per-sensor "Auto" label+tick removed from each Ranges row; the Auto All/None
+  buttons replaced by one checkbox: "Auto-range everything".
+- New `autoRangeAll` bool setting; `autoOn(key)` now returns it globally.
+  Legacy `autoRanges` array only seeds the switch on first load (non-empty ->
+  checked). `setAutoRangeAll(enabled)` replaces `setAllAutoRanges`; the
+  per-key `setAutoRange` (with its commit-peak-on-untick behaviour) is gone —
+  unchecking the master simply falls back to manual/default ranges.
+- `clearSensorRange` / manual `setSensorRange` no longer touch any auto list;
+  `resetSensorRanges` clears sensorRanges + autoRangeAll + legacy autoRanges.
+- Note: with the master on, rangeOf reports the session peak as max, so typed
+  max edits are visually superseded until the switch is off (saved min still
+  respected).
+- manifest: autoRangeAll schema entry (bool); autoRanges relabelled legacy;
+  graphRedline description fixed (was "top third", now section gradient).
+- Test: test_auto_range_master (16/16 static, 9/9 sampler). qmllint clean,
+  deployed (3 md5 pairs), clean restart, 0 log errors.

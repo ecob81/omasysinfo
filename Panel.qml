@@ -1256,8 +1256,8 @@ Panel {
     root.persistSettings({ gradualColorOff: enabled ? [] : root.allSensorKeys() })
   }
 
-  function setAllAutoRanges(enabled) {
-    root.persistSettings({ autoRanges: enabled ? root.allSensorKeys() : [] })
+  function setAutoRangeAll(enabled) {
+    root.persistSettings({ autoRangeAll: !!enabled })
   }
   // ---- Bar sensor selection ----------------------------------------------
   readonly property var barNames: objectFrom(setting("barNames", ({})))
@@ -1403,64 +1403,27 @@ Panel {
   }
   // Sensor keys whose range max is auto-tracked: while ticked, the max is
   // the session peak (highest value since shell start) — tracked for EVERY
-  // sensor each sample, so ticking mid-session immediately reflects the max
-  // seen so far, not just the values after the tick. In memory only, no
-  // config writes; a restart starts fresh. Unticking commits the peak into
-  // the sensor's saved range (fixes it) and stops the row using it.
-  // arrayFrom: container-backed settings arrays break indexOf/slice (R2-15).
-  readonly property var autoRanges: arrayFrom(setting("autoRanges", []))
+  // sensor each sample, so switching mid-session immediately reflects the max
+  // seen so far, not just the values after the switch. In memory only, no
+  // config writes; a restart starts fresh.
+  // Master auto-range switch (replaces the old per-sensor Auto ticks,
+  // 2026-12-29): when on, EVERY sensor's max is its session peak. The legacy
+  // autoRanges array only seeds the switch on first load; the Ranges tab
+  // toggles autoRangeAll.
+  readonly property bool autoRangeAll: {
+    var v = setting("autoRangeAll", null)
+    if (v !== null && v !== undefined) return v !== false
+    return arrayFrom(setting("autoRanges", [])).length > 0
+  }
   function autoOn(key) {
-    var arr = root.autoRanges
-    return !!(arr && arr.indexOf && arr.indexOf(key) >= 0)
+    return root.autoRangeAll
   }
   // Empty min/max fields: drop the saved range so the row falls back to its
-  // default (the placeholder). Like a manual edit, switches Auto off.
+  // default (the placeholder).
   function clearSensorRange(key) {
     var m = copyObj(root.sensorRanges)
     delete m[key]
-    var vals = { sensorRanges: m }
-    var arr = (root.autoRanges || []).slice()
-    var i = arr.indexOf(key)
-    if (i >= 0) {
-      arr.splice(i, 1)
-      vals.autoRanges = arr
-    }
-    root.persistSettings(vals)
-  }
-  function setAutoRange(key, on) {
-    var arr = (root.autoRanges || []).slice()
-    var i = arr.indexOf(key)
-    if (on && i < 0) arr.push(key)
-    else if (!on && i >= 0) arr.splice(i, 1)
-    var vals = { autoRanges: arr }
-    if (on) {
-      // R2-11: ticking Auto clears the sensor's saved range (user decision
-      // 2026-12-20) — the tracker works from the session peak, so a saved
-      // max would make the fields and the behaviour disagree. A range
-      // without a max can't be stored, so the whole range goes back to
-      // defaults; unticking later commits the session peak as the new max.
-      var m = copyObj(root.sensorRanges)
-      if (m[key] !== undefined) {
-        delete m[key]
-        vals.sensorRanges = m
-      }
-    }
-    if (!on) {
-      // Fix the value: commit the session peak into the saved range so it
-      // sticks. Tracking itself keeps running for all sensors (negligible).
-      // R3-4 (user decision 2026-12-20): unticking before any sample has
-      // arrived commits nothing, and the range cleared on tick stays cleared
-      // — accepted deliberately, not restored.
-      var peak = root.sessionPeaks[key]
-      if (peak !== undefined && peak !== null && Number(peak) > 0) {
-        var m = copyObj(root.sensorRanges)
-        var r = m[key]
-        var lo = (r && r.min !== undefined && r.min !== null) ? Number(r.min) : 0
-        m[key] = { min: lo, max: Number(peak) }
-        vals.sensorRanges = m
-      }
-    }
-    root.persistSettings(vals)
+    root.persistSettings({ sensorRanges: m })
   }
   // Session peak map: highest value per sensor since shell start, in-memory
   // only. Reassigned as a fresh object when anything ratchets so bindings
@@ -1500,28 +1463,20 @@ Panel {
     var lo = Number(min), hi = Number(max)
     if (hi > lo) m[key] = { min: lo, max: hi }
     else delete m[key]                       // empty/invalid = back to default
-    // A manual edit wins over auto-tracking: fix the value and stop the
-    // tracker for this key so it doesn't ratchet the field away again.
-    var vals = { sensorRanges: m }
-    var arr = root.autoRanges
-    if (arr && arr.indexOf && arr.indexOf(key) >= 0) {
-      arr = arr.slice()
-      arr.splice(arr.indexOf(key), 1)
-      vals.autoRanges = arr
-    }
-    root.persistSettings(vals)
+    root.persistSettings({ sensorRanges: m })
   }
-  // Reset clears the saved ranges AND the Auto-tracking list (R2-4): leaving
-  // autoRanges behind kept the ticks on and the tracker ratcheting maxima.
-  function resetSensorRanges() { root.persistSettings({ sensorRanges: {}, autoRanges: [] }) }
+  // Reset clears the saved ranges AND the master auto-range switch (R2-4);
+  // the legacy autoRanges list is cleared too so it can't reseed anything.
+  function resetSensorRanges() { root.persistSettings({ sensorRanges: {}, autoRangeAll: false, autoRanges: [] }) }
 
   // ---- Gradual stat colouring -------------------------------------------
-  // Mirror the graph's redline on the numeric readouts: hold the base colour
-  // through the lower 62% of the sensor's manual range, then blend toward
-  // the alarm colour (palUrgent), full alarm red at 100%. With no range
-  // set (or no numeric
-  // value) the readout keeps its base colour, so nothing moves until a range
-  // is configured. Colours are QML `color` values; results are "#rrggbb".
+  // Mirror the graph's redline on the numeric readouts: the section range
+  // gradient (base held 0-70 %, then the section's three configurable stops
+  // across 70-80 / 80-90 / 90-100 % — see gradientColor). Unmapped targets
+  // keep the legacy hold-62 %-then-alarm-red fade. With no range set (or no
+  // numeric value) the readout keeps its base colour, so nothing moves until
+  // a range is configured. Colours are QML `color` values; results are
+  // "#rrggbb".
   function hex2(n) { var s = Math.round(n).toString(16); return s.length < 2 ? "0" + s : s }
   function hexColor(c) { return "#" + hex2(255 * c.r) + hex2(255 * c.g) + hex2(255 * c.b) }
   function blendColor(c1, c2, t) {
@@ -1530,8 +1485,8 @@ Panel {
                 + hex2(255 * (c1.b + (c2.b - c1.b) * t))
   }
   // Colour for a target's readout value, matching its graph line: baseColor
-  // by default, then gradual base→red by the value's position within the
-  // effective range — base held through the lower 62%, full red at 100%. The
+  // by default, then the section range gradient by the value's position in
+  // the effective range (base held 0-70 %, stops across 70-100 %). The
   // effective range is the manual one when set, else the sensor's default
   // scale (defaultRangeOf), so the fade works out of the box; gradualOff
   // keeps the flat base colour.

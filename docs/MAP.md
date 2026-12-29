@@ -17,7 +17,7 @@ files. Line numbers below are approximate anchors as of 2026-12-21 — verify wi
 | `settings/SensorsTab.qml` | Tab 1: raw sensor discovery (enable/disable + values, All/None). |
 | `settings/WindowTab.qml` | Tab 2: dashboard bindings/names + display & AI settings (memory-pressure toggle, case-diagram tab, process list in main window, refresh rate, graph range, Local/Cloud AI, AI agent). |
 | `settings/BarTab.qml` | Tab 3: bar sensors and names. |
-| `settings/RangesTab.qml` | Tab 4: sensor ranges & colours, per-section range-gradient colour selectors (3 stops under each section header), disk/RAM alert threshold fields, and the alert-behaviour checkboxes (red text / notifications / persistent). |
+| `settings/RangesTab.qml` | Tab 4: sensor ranges & colours, the master auto-range-everything switch, per-section range-gradient colour selectors (3 stops under each section header), disk/RAM alert threshold fields, and the alert-behaviour checkboxes (red text / notifications / persistent). |
 | `settings/CaseTab.qml` | Tab 6: case diagram layout choice + `caseSensorRows` assignment rows. (Tab 5, Appearance, is `appearance/AppearanceTab.qml`.) |
 | `CaseDiagram.qml` | CASE-tab schematic. Canvas drawing in 760×616 logical space; layout constants block `var L = {…}` inside `onPaint` (~line 250), helper functions, then one pure `paint*` function per section (cases, radiators, board, loops, pumps, thermometers). Geometry was verified pixel-identical after its refactor — change `LAYOUT`/the relevant paint function only, and re-verify geometry after edits. |
 | `FlatDropdown.qml` | Borderless sensor-selector dropdown used by settings rows. |

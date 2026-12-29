@@ -25,6 +25,10 @@ semantic versioning. Development builds toward the next release carry an
   Call sites now use `host: procSec.host`.
 
 ### Changed
+- Replaced the per-sensor Auto-max ticks with one master switch, "Auto-range
+  everything" (new `autoRangeAll` bool setting): when on, every sensor's max
+  chases the session peak; when off, sensors use their manual/default ranges.
+  The legacy `autoRanges` array only seeds the switch on first load.
 - Unified alarm colour: one "Alarm red" setting (the `Urgent` role, relabelled;
   the separate "Graph redline colour" role removed) now drives the alert
   red-out, graph redline, range heat blend, >=90% warnings and error text.

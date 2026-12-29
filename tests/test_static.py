@@ -491,6 +491,22 @@ def test_range_gradients():
     manifest = json.loads((ROOT / "manifest.json").read_text())
     schema = {s["key"]: s for s in manifest["barWidget"]["schema"]}
     assert schema["rangeGradientStops"]["type"] == "object"
+def test_auto_range_master():
+    # Per-sensor Auto ticks replaced by one master switch (autoRangeAll).
+    panel = (ROOT / "Panel.qml").read_text()
+    assert "readonly property bool autoRangeAll:" in panel
+    assert "function setAutoRangeAll(enabled)" in panel
+    assert "function setAutoRange(key, on)" not in panel
+    assert "setAllAutoRanges" not in panel
+    assert "function autoOn(key) {\n    return root.autoRangeAll" in panel
+    tab = (ROOT / "settings/RangesTab.qml").read_text()
+    assert 'host.setAutoRangeAll(!host.autoRangeAll)' in tab
+    assert "Auto-range everything" in tab
+    assert 'text: "Auto"' not in tab          # per-row tick gone
+    assert "host.setAutoRange(" not in tab   # per-sensor toggle gone
+    manifest = json.loads((ROOT / "manifest.json").read_text())
+    schema = {s["key"]: s for s in manifest["barWidget"]["schema"]}
+    assert schema["autoRangeAll"]["type"] == "bool"
 def main():
     tests = [(n, f) for n, f in sorted(globals().items())
              if n.startswith("test_") and callable(f)]

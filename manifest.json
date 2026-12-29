@@ -232,7 +232,7 @@
         "type": "bool",
         "label": "Red fade at graph top",
         "defaultValue": true,
-        "description": "Fade graph lines toward red in the top third so a trace climbing toward its range max reads hot. Off uses the plain line colour. Edit via the Window tab."
+        "description": "Fade graph lines toward their section's range-gradient colours in the top bands so a trace climbing toward its range max reads hot. Off uses the plain line colour. Edit via the Window tab."
       },
       {
         "key": "appearanceMode",
@@ -349,8 +349,15 @@
       {
         "key": "autoRanges",
         "type": "string[]",
-        "label": "Auto-tracked ranges",
-        "description": "Sensor keys whose max auto-tracks the session peak. Edit via the Ranges tab (Auto)."
+        "label": "Auto-tracked ranges (legacy)",
+        "description": "Legacy per-sensor auto-tracked ranges, superseded by autoRangeAll; only seeds the master switch on first load."
+      },
+      {
+        "key": "autoRangeAll",
+        "type": "bool",
+        "label": "Auto-range everything",
+        "defaultValue": false,
+        "description": "Master switch: every sensor's max chases the session peak (highest value seen). Edit via the Ranges tab."
       },
       {
         "key": "appearanceTheme",
