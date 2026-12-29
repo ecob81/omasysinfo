@@ -3,6 +3,23 @@
 Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
 (CPU/RAM/GPU/disk/WiFi/AI sections + a process table) that opens from the bar.
 
+## 2026-12-29: Colours tab — Min/Max layout (separators, titles, 2-column grid)
+
+- Colours sub-tab reorganised to mirror the Min/Max tab exactly: global
+  ALL SECTIONS + ALL rows full width on top, then per section — the tight
+  separator rule + section title (host.sectionTitle), full-width section
+  ALL + BASE rows, and the section's sensors in a two-column GridLayout
+  (cellW = (width - space(16)) / 2, the Min/Max cell width), each cell =
+  label + 3 pickers. A 1/2/3 stop-caption row sits over the first
+  section's grid, aligned to the picker columns by construction.
+- Picker wiring consolidated into three helpers at the top of
+  settings/RangesTab.qml — stopValue / stopDefault / commitStop — so the
+  value cascade and the five setters live in one place. Layout-only
+  change; no behaviour difference.
+- Tests updated (5 picker instances, helper + setter pins) — 18/18 green.
+  Deployed settings/RangesTab.qml (md5-verified), restart-shell clean,
+  log clean. docs/MAP.md updated.
+
 ## 2026-12-29: ALL pickers upgraded to 3 stops + column-aligned Colours tab
 
 - Every "ALL" colour picker now has three gradient stops like everything
