@@ -4327,3 +4327,18 @@ QDBus warning).
 Lesson for future Row layouts: any invisible spacer Item needs an explicit
 height (or use a Rectangle/visible element) or the Row won't reserve its
 width.
+
+## 2026-12-29: Ranges tab split into Ranges / Colours / Alerts sub-tabs
+The Ranges tab became three sub-tabs (RangesTab.qml now has an internal
+sub-tab bar driven by `rangesTab.subTab`): **Ranges** (RANGES heading, Reset
+ranges, the auto-range-everything switch, and the section groups reduced to
+MIN/MAX sensor rows), **Colours** (GRADUAL COLOURING checkbox + Gradual
+All/None, the BANDS fields, and a RANGE COLOURS heading with each section's
+three stop pickers grouped under its name), and **Alerts** (AlertsTab
+embedded as-is). The per-section RANGE COLOURS pickers left the section-group
+delegate (they now live only on the Colours sub-tab); the Colours delegate
+captures the section name in `secName` because the inner `Repeater { model: 3 }`
+shadows `modelData`. SettingsPopup.qml dropped its top-level Alerts tab and
+instance; Appearance moved `settingsTabIndex === 5`→`4`, Case `6`→`5`. Tests:
+the case-tab index assert and the alerts-tab test updated (alerts now asserted
+as a Ranges sub-tab). Deployed, log clean, 18/18 + 9/9.

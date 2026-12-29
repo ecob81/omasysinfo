@@ -8,6 +8,14 @@ semantic versioning. Development builds toward the next release carry an
 
 ## [Unreleased]
 
+### Changed
+- Ranges tab reorganised into three sub-tabs (2026-12-29): **Ranges** (min/max
+  per sensor + the auto-range switch), **Colours** (gradual-colouring checkbox,
+  BANDS fields, and the per-section RANGE COLOURS pickers, now grouped under
+  each section name) and **Alerts** (the old top-level Alerts tab, moved in as
+  a sub-tab). SettingsPopup's standalone Alerts tab is removed; Appearance and
+  Case shift up one index.
+
 ### Added
 - Per-section range gradients: each Ranges-tab section (CPU, RAM, GPU, VRAM,
   Disks, WiFi, Extra Sensors) gets three colour selectors for the range fade —
