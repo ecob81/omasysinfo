@@ -1489,6 +1489,12 @@ Panel {
   // the trace down to transparent at the baseline (instead of the flat
   // 13% alpha band). Toggle via the Colours tab.
   readonly property bool fillFade: setting("fillFade", false) === true
+  // Line fade: whether the graph LINE follows the range-gradient colours
+  // (2026-12-29). On = the line climbs base → range stops (default, as
+  // before); off = the line stays flat while the fill can still show the
+  // gradient (Fill fade). Independent of the fill and of the per-sensor
+  // gradual tick. Toggle via the Colours tab.
+  readonly property bool lineFade: setting("lineFade", true) === true
   // One validated 3-stop array out of anything (array / comma string / null).
   function stops3(v) {
     var a = Array.isArray(v) ? v : String(v || "").split(",")
@@ -1529,6 +1535,9 @@ Panel {
   }
   function setFillFade(on) {
     root.persistSettings({ fillFade: on === true })
+  }
+  function setLineFade(on) {
+    root.persistSettings({ lineFade: on === true })
   }
   // Manual max/min for a sensor key, or null when unset. Auto-tracked keys
   // report the session peak (highest value since shell start, tracked for
@@ -2934,11 +2943,12 @@ Panel {
       // colour at any point matches the text's gradientColor at that level.
       // The fill reuses the SAME stops (2026-12-29): Fill fade on ramps the
       // fill from transparent at the baseline into those colours at the trace;
-      // off draws a flat band of the gradient's base colour.
+      // off draws a flat band of the gradient's base colour. The Line fade
+      // toggle (2026-12-29) independently gates the STROKE: off keeps the
+      // line flat while the fill still shows the gradient.
       var heatOn = heat && !root.gradualOff(rk) && span > 0
-      var gStops = null   // [{pos, color}] shared by the line stroke + fill
+      var gStops = null   // [{pos, color}] range stops; fill + (optional) line
       if (heatOn) {
-        var g = ctx.createLinearGradient(0, base, 0, up ? base - span : base + span)
         if (heatSection) {
           // Section gradient: base held to band 1, then the three stops.
           var hs = root.sensorStopsFor(rk, heatSection)
@@ -2958,6 +2968,9 @@ Panel {
             { pos: 1, color: root.palUrgent }
           ]
         }
+      }
+      if (gStops && root.lineFade) {
+        var g = ctx.createLinearGradient(0, base, 0, up ? base - span : base + span)
         for (var si = 0; si < gStops.length; si++)
           g.addColorStop(gStops[si].pos, Util.alpha(gStops[si].color, 1))
         ctx.strokeStyle = g

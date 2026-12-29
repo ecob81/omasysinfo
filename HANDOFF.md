@@ -3,6 +3,15 @@
 Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
 (CPU/RAM/GPU/disk/WiFi/AI sections + a process table) that opens from the bar.
 
+## 2026-12-29: Line fade toggle (line range-colouring on/off)
+
+- New Colours-tab On/Off toggle "Line fade" (`lineFade`, default on) directly
+  below Fill fade: gates ONLY the graph line's range-gradient stroke
+  (`if (gStops && root.lineFade)` in `series()`). Off = flat line while the
+  fill can still show the gradient (Fill fade on) — the "fill shows colour,
+  line stays plain" case. `gStops` is still built whenever range colouring
+  is active (gradual tick on), so the fill keeps working with Line fade off.
+
 ## 2026-12-29: Graph fill follows the range gradient
 
 - The graph fill used to stay a flat base colour regardless of the RANGE

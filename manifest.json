@@ -380,6 +380,13 @@
         "description": "Fade the graph fill from the line colour at the trace down to transparent at the baseline (off = flat translucent band). Edit via the Ranges tab (Colours)."
       },
       {
+        "key": "lineFade",
+        "type": "bool",
+        "label": "Line fade",
+        "defaultValue": true,
+        "description": "Colour the graph line with the range gradient. Off keeps the line flat while the fill can still show the gradient (Fill fade). Edit via the Ranges tab (Colours)."
+      },
+      {
         "key": "customThemes",
         "type": "object",
         "label": "Custom themes",

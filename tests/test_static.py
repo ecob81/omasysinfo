@@ -551,6 +551,11 @@ def test_range_gradients():
     # Fill fade ramps into the range gradient (gStops), so the fill shifts
     # through the stop colours with the value (2026-12-29).
     assert "if (root.fillFade && gStops) {" in panel
+    # Line fade toggle (2026-12-29): gates the LINE's range gradient only —
+    # off keeps the line flat while the fill can still show the gradient.
+    assert 'text: "Line fade:"' in tab
+    assert 'host.setLineFade(modelData === "On")' in tab
+    assert "if (gStops && root.lineFade) {" in panel
     assert 'text: "RANGE COLOURS"' in tab
     # The old global "Red fade at graph top" checkbox is gone (graph now
     # follows the per-sensor gradual tick).
@@ -563,6 +568,8 @@ def test_range_gradients():
     assert schema["sectionAllStops"]["type"] == "object"
     assert "allStops" not in schema
     assert schema["fillFade"]["type"] == "bool"
+    assert schema["lineFade"]["type"] == "bool"
+    assert schema["lineFade"]["defaultValue"] is True
     # global configurable band positions
     assert "readonly property var rangeGradientBands:" in panel
     assert "function setRangeGradientBands(b1, b2, b3)" in panel

@@ -475,6 +475,36 @@ Column {
       }
     }
 
+    // Line fade toggle (2026-12-29): whether the graph LINE follows the
+    // range-gradient colours. Off keeps the line flat while Fill fade can
+    // still show the gradient in the fill. Same two-button pattern.
+    Row {
+      width: parent.width
+      spacing: Style.space(14)
+      Text {
+        textFormat: Text.PlainText
+        anchors.verticalCenter: parent.verticalCenter
+        text: "Line fade:"
+        color: host.uiMuted
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+      }
+      Repeater {
+        model: ["On", "Off"]
+        delegate: Button {
+          text: modelData
+          fontFamily: host.bar.fontFamily
+          fontSize: Style.font.bodySmall
+          foreground: host.uiForeground
+          accent: host.uiAccent
+          tooltipText: modelData === "On"
+                       ? "Colour the graph line with the range gradient"
+                       : "Keep the graph line flat (the fill can still show the gradient)"
+          onClicked: host.setLineFade(modelData === "On")
+        }
+      }
+    }
+
     // Global gradient band positions (one setting for every section and
     // surface): the base colour is held 0-band1 %, colour 1 runs to band2 %,
     // colour 2 to band3 % and colour 3 to 100 %, with each colour change
