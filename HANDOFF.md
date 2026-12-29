@@ -331,11 +331,11 @@ DONE + verified (qmllint clean, deployed, shell loads with 0 runtime errors):
     used/total). The RAM spec line (`ram.spec`) was kept but reworded to
     `DDR5-6000 MT/s · 2×16G` (G, not GiB) per user; the VRAM summary total
     was removed from `vramSummaryLine` (mclk part kept).
-  - NOT wired (direct metrics / literal keys, not boundKey targets): ram-temp,
-    ram PSI, disk rows, aqua fan/temp, per-core %. Add once those sensors are
-    in the Ranges catalog.
-NOT DONE (next): group the 16 per-core graphs under one shared "CPU cores
-(all)" range so the Ranges tab isn't 16 rows of the same setting.
+  - (Resolved 2026-12-29: ram-temp, ram PSI, disk rows, aqua fan/temp and
+    per-core % are all wired via statColor/coreStatColor/diskStatColor and
+    have Ranges-tab controls. The 16 per-core graphs share the cpu-usage
+    range via `rngKey` (B6, 2026-12-28), so the Ranges tab shows one row,
+    not 16 — the old "group per-core ranges" note was already satisfied.)
 
 ## Where things live
 - Active repo: `/home/ecob/Projects/omasysinfo` — HEAD `27da30b` + uncommitted changes below
