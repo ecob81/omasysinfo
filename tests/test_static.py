@@ -186,8 +186,15 @@ def test_colour_and_alarms_use_default_ranges():
             "Case diagram " + fn + " ignores default ranges"
     # Regression (2026-12-29): the diagram's colour fades were dead — fadeColor
     # was called without section/key and returned the flat base colour.
-    assert "host.fadeColor(base, value, rng, section, key)" in helpers
-    assert "host.fadeColor(base, value, { min: defLo, max: defHi }, section, key)" in helpers
+    assert "host.fadeColor(base, value, rng, section, key, dbands)" in helpers
+    assert "host.fadeColor(base, value, { min: defLo, max: defHi }, section, key, dbands)" in helpers
+    # The diagram fades use their own band positions (diagramGradientBands).
+    assert "function gradientColor(base, stops, frac, bands)" in panel
+    assert "function setDiagramGradientBands(b1, b2, b3)" in panel
+    assert 'setting("diagramGradientBands", [])' in panel
+    rtab = (ROOT / "settings" / "RangesTab.qml").read_text()
+    assert "function commitDiagramBands()" in rtab
+    assert "dbandF1" in rtab and "host.diagramGradientBands[0]" in rtab
 
 
 def test_hidden_and_kind_mismatched_sources_never_leak():
@@ -482,22 +489,22 @@ def test_range_gradients():
     # Ranges tab, and readouts + graphs + usage bars all follow it.
     panel = (ROOT / "Panel.qml").read_text()
     assert "function sectionStops(section)" in panel
-    assert "function gradientColor(base, stops, frac)" in panel
+    assert "function gradientColor(base, stops, frac, bands)" in panel
     assert "function targetSection(target)" in panel
     assert "function keySection(key)" in panel
     assert "function setRangeGradientStop(section, idx, hex)" not in panel  # per-section base row removed 2026-12-29
     assert 'readonly property var rangeGradientStops: stopsFrom(setting("rangeGradientStops", {}))' in panel
     assert "function stopsFrom(v)" in panel
     # band-driven interpolation: positions come from rangeGradientBands
-    grad = re.search(r"function gradientColor\(base, stops, frac\) \{.*?\n  \}", panel, re.S).group(0)
+    grad = re.search(r"function gradientColor\(base, stops, frac, bands\) \{.*?\n  \}", panel, re.S).group(0)
     assert "root.rangeGradientBands" in grad
     # theme defaults: amber then alarm red twice
     stops_fn = re.search(r"function sectionStops\(section\) \{.*?\n  \}", panel, re.S).group(0)
     assert "root.palUsageWarn, root.palUrgent, root.palUrgent" in stops_fn
     # fadeColor takes a section + sensor key and delegates to the gradient
     # with the sensor's own stops (per-stop fallthrough to the section's)
-    fade = re.search(r"function fadeColor\(base, val, rng, section, key\) \{.*?\n  \}", panel, re.S).group(0)
-    assert "root.gradientColor(base, root.sensorStopsFor(key, section), frac)" in fade
+    fade = re.search(r"function fadeColor\(base, val, rng, section, key, bands\) \{.*?\n  \}", panel, re.S).group(0)
+    assert "root.gradientColor(base, root.sensorStopsFor(key, section), frac, bands)" in fade
     assert "root.targetSection(target)" in panel  # statColor wiring
     assert 'root.fadeColor(baseColor, cp[i], rng, "CPU", key)' in panel  # per-core
     # graphs: heat fade uses the sensor's own stops (falling back to the
@@ -601,7 +608,7 @@ def test_range_gradients():
     # global configurable band positions
     assert "readonly property var rangeGradientBands:" in panel
     assert "function setRangeGradientBands(b1, b2, b3)" in panel
-    grad = re.search(r"function gradientColor\(base, stops, frac\) \{.*?\n  \}", panel, re.S).group(0)
+    grad = re.search(r"function gradientColor\(base, stops, frac, bands\) \{.*?\n  \}", panel, re.S).group(0)
     assert "root.rangeGradientBands" in grad
     # Regression (2026-12-29): ramp denominators are the full width between
     # stop positions; half-band denominators let t reach 2, extrapolating

@@ -358,7 +358,14 @@
         "type": "number[]",
         "label": "Gradient band positions",
         "defaultValue": [70, 80, 90],
-        "description": "Global range-gradient band starts [%]: base held 0-b1, colour 1 to b2, colour 2 to b3, colour 3 to 100. Edit via the Ranges tab (BANDS)."
+        "description": "Global range-gradient band starts [%]: base held 0-b1, colour 1 to b2, colour 2 to b3, colour 3 to 100. Drives the dashboard readouts, graphs and usage bars (not the case diagram — see diagramGradientBands). Edit via the Ranges tab (BANDS)."
+      },
+      {
+        "key": "diagramGradientBands",
+        "type": "number[]",
+        "label": "Case-diagram band positions",
+        "defaultValue": [70, 80, 90],
+        "description": "Band starts [%] for the case diagram's range fades (blocks, thermometers, fans, coolant). Same shape as rangeGradientBands. Edit via the Ranges tab (DIAGRAM)."
       },
       {
         "key": "sensorStops",

@@ -11,7 +11,10 @@ Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
   controls (now `extraKey`), stale fixed-band comments, case-diagram fades
   dead (`rangeStyle` missing section/key → flat; C6), disk-rate readouts +
   vram-tj overlay flat (C4/C5 — now faded via statColor / heatKey). No open
-  colour items remain.
+  colour items remain. Case diagram now has its own band positions
+  (`diagramGradientBands`, Colours tab DIAGRAM row) — `rangeStyle` passes
+  them to `fadeColor`/`gradientColor` (6th param); global BANDS still drives
+  dashboard/graphs/bars.
 
 - Power overlays (cpu/gpu power lines on the usage graphs) now follow the
   section range gradient by their own value/key (`series()` heatKey param,

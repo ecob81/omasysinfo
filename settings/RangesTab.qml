@@ -25,6 +25,13 @@ Column {
     host.setRangeGradientBands(b1, b2, b3)
   }
 
+  // Persist the three case-diagram band fields (separate setting).
+  function commitDiagramBands() {
+    var b1 = parseFloat(dbandF1.text), b2 = parseFloat(dbandF2.text), b3 = parseFloat(dbandF3.text)
+    if (!isFinite(b1) || !isFinite(b2) || !isFinite(b3)) return
+    host.setDiagramGradientBands(b1, b2, b3)
+  }
+
   // Sensor labels carry their unit ("CPU load %", "RAM used GiB"); the
   // rows show the unit once, after the max field, so strip the
   // trailing unit word here. RAM/VRAM "used" range in % of total,
@@ -507,10 +514,10 @@ Column {
     }
 
     // Global gradient band positions (one setting for every section and
-    // surface): the base colour is held 0-band1 %, colour 1 runs to band2 %,
-    // colour 2 to band3 % and colour 3 to 100 %, with each colour change
-    // centred inside its band. Invalid or out-of-order values fall back to
-    // the 70/80/90 defaults.
+    // surface except the case diagram, which has its own row below): the
+    // base colour is held 0-band1 %, colour 1 runs to band2 %, colour 2 to
+    // band3 % and colour 3 to 100 %, with each colour change centred inside
+    // its band. Invalid or out-of-order values fall back to 70/80/90.
     Row {
       width: parent.width
       spacing: Style.space(6)
@@ -574,10 +581,75 @@ Column {
       }
     }
 
+    // Case-diagram band positions: the diagram's range fades use these
+    // instead of the global BANDS. Same three fields, same validation and
+    // refresh-on-persist pattern (diagramGradientBands).
+    Row {
+      width: parent.width
+      spacing: Style.space(6)
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: "DIAGRAM:"
+        color: host.uiMuted
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+      }
+      TextField {
+        id: dbandF1
+        foreground: host.uiForeground
+        accent: host.uiAccent
+        width: Style.space(46)
+        verticalPadding: Style.space(1)
+        anchors.verticalCenter: parent.verticalCenter
+        text: String(host.diagramGradientBands[0])
+        onEditingFinished: rangesTab.commitDiagramBands()
+      }
+      TextField {
+        id: dbandF2
+        foreground: host.uiForeground
+        accent: host.uiAccent
+        width: Style.space(46)
+        verticalPadding: Style.space(1)
+        anchors.verticalCenter: parent.verticalCenter
+        text: String(host.diagramGradientBands[1])
+        onEditingFinished: rangesTab.commitDiagramBands()
+      }
+      TextField {
+        id: dbandF3
+        foreground: host.uiForeground
+        accent: host.uiAccent
+        width: Style.space(46)
+        verticalPadding: Style.space(1)
+        anchors.verticalCenter: parent.verticalCenter
+        text: String(host.diagramGradientBands[2])
+        onEditingFinished: rangesTab.commitDiagramBands()
+      }
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: "% — case-diagram band starts"
+        color: host.uiMuted
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+      }
+      Connections {
+        target: host
+        function onPaintRevisionChanged() {
+          if (dbandF1.activeFocus || dbandF2.activeFocus || dbandF3.activeFocus) return
+          dbandF1.text = String(host.diagramGradientBands[0])
+          dbandF2.text = String(host.diagramGradientBands[1])
+          dbandF3.text = String(host.diagramGradientBands[2])
+        }
+      }
+    }
+
     // Per-section RANGE COLOURS: each section's three configurable stops
-    // (centred within the bands set above, over each sensor's range). An
-    // empty swatch means the theme default (amber, then alarm red). The 0 %
-    // stop is the sensor's base colour and is not selector-driven.
+    // (centred within the band positions set above — the global BANDS row
+    // drives the dashboard/graphs/bars, the DIAGRAM row the case diagram —
+    // over each sensor's range). An empty swatch means the theme default
+    // (amber, then alarm red). The 0 % stop is the sensor's base colour and
+    // is not selector-driven.
     Text {
       textFormat: Text.PlainText
       topPadding: Style.space(8)

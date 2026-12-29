@@ -222,12 +222,14 @@ function rangeStyle(host, target, value, baseColor, fallbackColor, defLo, defHi)
   }
   // fadeColor needs the target's section + the resolved key to resolve the
   // gradient stops — without them it returns the flat base colour (the
-  // diagram's fades were dead until 2026-12-29).
+  // diagram's fades were dead until 2026-12-29). The diagram fades use its
+  // own band positions (diagramGradientBands), not the global BANDS.
   var section = host.targetSection ? host.targetSection(target) : ""
+  var dbands = host.diagramGradientBands
   if (rng)
-    out.color = host.fadeColor(base, value, rng, section, key)
+    out.color = host.fadeColor(base, value, rng, section, key, dbands)
   else if (defLo !== undefined && defHi !== undefined)
-    out.color = host.fadeColor(base, value, { min: defLo, max: defHi }, section, key)
+    out.color = host.fadeColor(base, value, { min: defLo, max: defHi }, section, key, dbands)
   else
     out.color = host.hexColor(base)
   return out

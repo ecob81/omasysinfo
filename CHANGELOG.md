@@ -29,6 +29,10 @@ semantic versioning. Development builds toward the next release carry an
   Case shift up one index.
 
 ### Added
+- Case diagram has its own configurable band positions (2026-12-29):
+  `diagramGradientBands` (Colours tab, DIAGRAM row under BANDS, default
+  70/80/90) drives the diagram's range fades independently of the global
+  BANDS, which keep driving the dashboard readouts, graphs and usage bars.
 - Per-section range gradients: each Ranges-tab section (CPU, RAM, GPU, VRAM,
   Disks, WiFi, Extra Sensors) gets three colour selectors for the range fade —
   base colour held to the first band, then colour 1/2/3 centred within the

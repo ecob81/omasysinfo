@@ -1091,6 +1091,16 @@ Panel {
     if (b1 <= 0 || b1 >= b2 || b2 >= b3 || b3 >= 100) return [70, 80, 90]
     return [b1, b2, b3]
   }
+  // Case-diagram band positions: the diagram's range fades use these instead
+  // of the global BANDS (Colours tab, row below the global one). Same
+  // validation; defaults [70, 80, 90].
+  readonly property var diagramGradientBands: {
+    var v = arrayFrom(setting("diagramGradientBands", []))
+    var b1 = Number(v[0]), b2 = Number(v[1]), b3 = Number(v[2])
+    if (!isFinite(b1) || !isFinite(b2) || !isFinite(b3)) return [70, 80, 90]
+    if (b1 <= 0 || b1 >= b2 || b2 >= b3 || b3 >= 100) return [70, 80, 90]
+    return [b1, b2, b3]
+  }
   // Built-in display titles; most are just the section name itself.
   readonly property var defaultSectionTitles: ({ "Disks": "DISKS", "Extra Sensors": "EXTRA SENSORS", "Processes": "PROCESSES", "RAM": "SYSTEM MEMORY", "WiFi": "WIFI" })
   // Built-in default title with no override applied — AI tracks the agent
@@ -1723,10 +1733,10 @@ Panel {
   // Ramp denominators are the FULL width between neighbouring stop
   // positions — half a band lets t reach 2, extrapolating the blend past
   // the stop colours into invalid hex (the black readouts of 2026-12-29).
-  function gradientColor(base, stops, frac) {
+  function gradientColor(base, stops, frac, bands) {
     if (frac < 0) frac = 0
     if (frac > 1) frac = 1
-    var b = root.rangeGradientBands
+    var b = (bands && bands.length === 3) ? bands : root.rangeGradientBands
     var b1 = b[0] / 100, b2 = b[1] / 100, b3 = b[2] / 100
     if (frac <= b1) return root.hexColor(base)
     if (frac <= (b1 + b2) / 2)
@@ -1769,6 +1779,10 @@ Panel {
   function setRangeGradientBands(b1, b2, b3) {
     root.persistSettings({ rangeGradientBands: [Number(b1), Number(b2), Number(b3)] })
   }
+  // Persist the case-diagram band positions (separate setting).
+  function setDiagramGradientBands(b1, b2, b3) {
+    root.persistSettings({ diagramGradientBands: [Number(b1), Number(b2), Number(b3)] })
+  }
   // Set one gradient stop for every section at once (the Ranges tab's
   // "ALL SECTIONS" row). Pad each value to 3 stops, drop a section's
   // entry when all its stops are empty, one persist call.
@@ -1790,7 +1804,7 @@ Panel {
   // Range fade used by statColor and coreStatColor: the four-band gradient
   // over the sensor's stops. Unmapped targets (no section) stay flat — the
   // legacy hold-62 %-then-alarm-red redline fade was removed 2026-12-29.
-  function fadeColor(base, val, rng, section, key) {
+  function fadeColor(base, val, rng, section, key, bands) {
     if (val === null || val === undefined || isNaN(val)) return root.hexColor(base)
     if (!rng) return root.hexColor(base)
     var span = rng.max - rng.min
@@ -1799,7 +1813,7 @@ Panel {
     var frac = (val - rng.min) / span
     if (frac < 0) frac = 0
     if (frac > 1) frac = 1
-    return root.gradientColor(base, root.sensorStopsFor(key, section), frac)
+    return root.gradientColor(base, root.sensorStopsFor(key, section), frac, bands)
   }
 
   // Per-core % has no sensor of its own — it follows the main CPU (cpu-usage)
