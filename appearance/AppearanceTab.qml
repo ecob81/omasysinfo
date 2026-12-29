@@ -80,8 +80,8 @@ Column {
     host.saveCustomTheme(n)
     themeNameField.text = ""
   }
-  function commitRename() {
-    if (host.renameCustomTheme(root.renamingTheme, root.renameText)) {
+  function commitRename(fieldText) {
+    if (host.renameCustomTheme(root.renamingTheme, fieldText)) {
       root.renamingTheme = ""
       root.renameError = ""
     } else {
@@ -363,6 +363,7 @@ Column {
         font.pixelSize: Style.font.bodySmall
       }
       TextField {
+        id: renameField
         anchors.verticalCenter: parent.verticalCenter
         width: Style.space(180)
         verticalPadding: Style.space(1)
@@ -381,7 +382,7 @@ Column {
         MouseArea {
           anchors.fill: parent
           cursorShape: Qt.PointingHandCursor
-          onClicked: root.commitRename()
+          onClicked: root.commitRename(renameField.text)
         }
       }
       Text {

@@ -545,7 +545,8 @@ def test_theme_custom():
     assert "root.trySaveTheme(themeNameField.text)" in tab
     assert '"Overwrite \\"' in tab                                    # overwrite confirm
     assert "host.deleteCustomTheme(root.confirmDelete)" in tab
-    assert "host.renameCustomTheme(root.renamingTheme, root.renameText)" in tab
+    assert "host.renameCustomTheme(root.renamingTheme, fieldText)" in tab
+    assert "root.commitRename(renameField.text)" in tab
     assert '"MY THEMES"' in tab
     # rename/delete act on the dropdown selection, no per-theme list
     assert "root.selectedCustom" in tab

@@ -4200,3 +4200,11 @@ countKeys>0 visibility). 8px spacer Item added above the dropdown row.
 
 Small vertical rule (2x12, muted, 0.5 opacity) between Delete and Reset
 colours in the manager row; visible only when both are shown.
+
+## 2026-12-29 — Rename stale-text fix
+
+User: renaming failed with "Name empty, taken..." until clicking out of the
+field and back. Cause: commitRename() read root.renameText, which only syncs
+via onEditingFinished (focus-out); clicking Save does not defocus the field,
+so the stale old name was submitted. Fix: commitRename(fieldText) and the
+Save MouseArea passes renameField.text live. 17/17 + 9/9, deployed, clean.
