@@ -3,29 +3,31 @@
 Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
 (CPU/RAM/GPU/disk/WiFi/AI sections + a process table) that opens from the bar.
 
-## 2026-12-29: Flat colour overrides (sensor > section > all) + fill fade
+## 2026-12-29: Per-sensor 3-stop range colours + ALL overrides + fill fade
 
-- Colours tab: every sensor in the Min/Max list now has its own swatch
-  (per-section block, below that section's 3 gradient stops), each section
-  header gained an "ALL" swatch, and a global "ALL" swatch sits under the
-  ALL SECTIONS row. A picked colour is a FLAT override (user's option B):
-  the sensor's graph line + readout become that colour, replacing the
-  range gradient.
-- Precedence: `sensorColors[key]` > `sectionColors[section]` > `allColor`
-  > normal gradient (base + section stops). Empty at a level = fall
-  through; an individual swatch always wins over both ALLs (user req).
-  Resolved by `flatColorFor(key, section)`; consumed by `statColor`,
-  `diskStatColor` and `paintGraph`'s primary series (flat stroke, heat
-  gradient off; the negative/two-way series keep their own colours).
+- Colours tab: every Min/Max element gets its own THREE gradient stops
+  (row under its section's stop row; empty stop falls back to the
+  section's stop, previewed as the swatch default). Each section header
+  has an "ALL" flat swatch; a global "ALL" flat swatch sits under the
+  ALL SECTIONS row.
+- Precedence: a sensor's own stops are the individual level and beat both
+  ALL pickers (`flatColorFor` returns "" when `hasSensorStops(key)`);
+  otherwise `sectionColors[section]` > `allColor` > normal gradient.
+  Stop resolution: `sensorStopsFor(key, section)` (own stop → section
+  stop → theme default); consumed by `fadeColor` (new `key` param, wired
+  from statColor/coreStatColor/keyStatColor) and paintGraph's heat
+  gradient (`sensorStopsFor(rk, heatSection)`).
 - Fill fade: Colours-tab On/Off toggle (`fillFade`, default off) — the
   area fill under each graph line fades from the line colour at the trace
   (alpha 0.35) to transparent at the baseline, instead of the flat 13%
   band.
-- Usage bars intentionally keep the gradient-stop system (they aggregate
-  whole sections, they are not Min/Max elements).
-- Tests: picker-count pin 2→5; new pins for flatColorFor/setters/fillFade/
-  schema keys — 18/18. Deployed Panel.qml + settings/RangesTab.qml +
-  manifest.json (md5-verified), restart-shell clean, log clean.
+- Usage bars intentionally keep the section gradient (they aggregate whole
+  sections, they are not Min/Max elements).
+- Settings: `sensorStops` (object {key: [c1,c2,c3]}), `sectionColors`,
+  `allColor`, `fillFade`. Tests: picker pins + schema pins updated,
+  fadeColor regex pin follows the new signature — 18/18. Deployed
+  Panel.qml + settings/RangesTab.qml + manifest.json (md5-verified),
+  restart-shell clean, log clean.
 
 ## 2026-12-29: BANDS field never persisted (host.commitBands TypeError)
 
