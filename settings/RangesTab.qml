@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import qs.Commons
 import qs.Ui
 import ".."
+import "../appearance"
 
 // Ranges tab content for the settings popup (host = Panel.qml root).
 // Extracted from SettingsPopup.qml (A3, 2026-12-28).
@@ -340,6 +341,7 @@ Column {
     model: host.rangesGroups || []
     delegate: Column {
       id: rangeGroup
+      readonly property string secName: modelData.name
       readonly property real cellW: (width - Style.space(16)) / 2
       width: parent.width
       spacing: Style.space(1)
@@ -372,6 +374,38 @@ Column {
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
           font.bold: true
+        }
+      }
+      // Range gradient selectors: the section's three configurable stops
+      // (70-80 / 80-90 / 90-100 % of each sensor's range). An empty swatch
+      // means the theme default (amber, then alarm red). The 0 % stop is the
+      // sensor's base colour and is not selector-driven.
+      Row {
+        width: parent.width
+        height: Style.space(26)
+        spacing: Style.space(6)
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          textFormat: Text.PlainText
+          text: "RANGE COLOURS"
+          color: host.uiMuted
+          font.family: host.bar.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          opacity: 0.75
+        }
+        Repeater {
+          model: 3
+          delegate: RangeColorPicker {
+            anchors.verticalCenter: parent.verticalCenter
+            value: ((host.rangeGradientStops[secName] || [])[index]) || ""
+            defaultValue: [host.palUsageWarn, host.palUrgent, host.palUrgent][index]
+            foreground: host.uiForeground
+            muted: host.uiMuted
+            background: host.uiBackground
+            popupBorder: host.uiBorder
+            accent: host.uiAccent
+            onChanged: function(hex) { host.setRangeGradientStop(secName, index, hex) }
+          }
         }
       }
       // Two-column grid, like the other settings tabs: each row

@@ -1,14 +1,16 @@
 import QtQuick
 
 // Usage bar whose gradient is anchored to the full track and clipped to the
-// filled fraction. A short fill stays green; orange and red only appear as
-// the fill approaches the top.
+// filled fraction, following the section range-gradient bands: start colour
+// held to 70 %, then mid (75 %), mid2 (85 %) and end (95 %) — the same
+// 70-80 / 80-90 / 90-100 % bands the readouts and graphs use.
 Item {
   id: root
 
   property real value: 0
   property color startColor: "#9ece6a"
   property color midColor: "#e0af68"
+  property color mid2Color: root.endColor
   property color endColor: "#f7768e"
   property color trackColor: "transparent"
   property real radius: 3
@@ -39,9 +41,10 @@ Item {
       gradient: Gradient {
         orientation: Gradient.Horizontal
         GradientStop { position: 0.0; color: root.startColor }
-        GradientStop { position: 0.6; color: root.startColor }
+        GradientStop { position: 0.70; color: root.startColor }
         GradientStop { position: 0.75; color: root.midColor }
-        GradientStop { position: 0.9; color: root.endColor }
+        GradientStop { position: 0.85; color: root.mid2Color }
+        GradientStop { position: 0.95; color: root.endColor }
         GradientStop { position: 1.0; color: root.endColor }
       }
     }

@@ -17,11 +17,11 @@ files. Line numbers below are approximate anchors as of 2026-12-21 — verify wi
 | `settings/SensorsTab.qml` | Tab 1: raw sensor discovery (enable/disable + values, All/None). |
 | `settings/WindowTab.qml` | Tab 2: dashboard bindings/names + display & AI settings (memory-pressure toggle, case-diagram tab, process list in main window, refresh rate, graph range, Local/Cloud AI, AI agent). |
 | `settings/BarTab.qml` | Tab 3: bar sensors and names. |
-| `settings/RangesTab.qml` | Tab 4: sensor ranges & colours, disk/RAM alert threshold fields, and the alert-behaviour checkboxes (red text / notifications / persistent). |
+| `settings/RangesTab.qml` | Tab 4: sensor ranges & colours, per-section range-gradient colour selectors (3 stops under each section header), disk/RAM alert threshold fields, and the alert-behaviour checkboxes (red text / notifications / persistent). |
 | `settings/CaseTab.qml` | Tab 6: case diagram layout choice + `caseSensorRows` assignment rows. (Tab 5, Appearance, is `appearance/AppearanceTab.qml`.) |
 | `CaseDiagram.qml` | CASE-tab schematic. Canvas drawing in 760×616 logical space; layout constants block `var L = {…}` inside `onPaint` (~line 250), helper functions, then one pure `paint*` function per section (cases, radiators, board, loops, pumps, thermometers). Geometry was verified pixel-identical after its refactor — change `LAYOUT`/the relevant paint function only, and re-verify geometry after edits. |
 | `FlatDropdown.qml` | Borderless sensor-selector dropdown used by settings rows. |
-| `UsageBar.qml` | Usage bar with full-track gradient clipped to fill. |
+| `UsageBar.qml` | Usage bar with full-track gradient clipped to fill; follows the section range-gradient bands (start held to 70 %, mid 75 %, mid2 85 %, end 95 %). |
 | `bin/omasysinfo` | Python 3 stdlib-only sampler; reads `/sys`, `/proc`, hwmon and optional helpers, prints one JSON document. RAM spec line is detected via `sudo -n dmidecode -t memory` (`ram_spec()`), falling back to the `/proc/meminfo` total. Writes rate state under `$XDG_STATE_HOME/omasysinfo/state.json`. Missing sensor = `null`. |
 | `manifest.json` | Plugin manifest + settings schema. Adding a setting needs a schema/default entry here and a matching `setting("key", ...)` read in `Panel.qml`. |
 | `tests/test_sampler.py` | End-to-end sampler CLI tests. Run `python3 tests/test_sampler.py` or `pytest tests/`. |

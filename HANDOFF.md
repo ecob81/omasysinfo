@@ -4006,3 +4006,37 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
 - Test: test_unified_alarm_colour (14/14 static, 9/9 sampler). Deployed,
   clean restart, 0 log errors. review2.md A1 marked resolved; MAP role count
   43->42.
+
+## 2026-12-29 — Per-section range gradients (rangeGradientStops)
+
+- New setting `rangeGradientStops` (object, {section: [c1,c2,c3]}): three
+  configurable colour stops per Ranges-tab section for the range fade.
+  Bands: base colour held 0-70 % of the sensor's manual range, colour 1
+  70-80 %, colour 2 80-90 %, colour 3 90-100 %; transitions centred in each
+  band (75/85/95 %) so the ramp is smooth (UsageBar style).
+- Unset stops fall back to theme defaults: UsageWarn amber, alarm red, alarm
+  red (keeps the unified alarm-red top end from the A1 work).
+- Engine in Panel.qml: sectionStops(section), gradientColor(base, stops,
+  frac), targetSection(target) + keySection(key) mappings, setRangeGradientStop
+  setter; fadeColor(base, val, rng, section) now delegates to the gradient
+  (legacy hold-62%-to-alarm path kept for unmapped targets). statColor passes
+  targetSection(target); coreStatColor passes "CPU"; keyStatColor extra-sensor
+  fallback passes the Extra Sensors section.
+- Graphs: paintGraph computes heatSection = keySection(key); the redline heat
+  stroke gradient uses the section stops (base to 70 %, then 75/85/95 %) when
+  mapped, legacy alarm-red fade otherwise.
+- UsageBar.qml: new mid2Color property; stops moved to 0/0.70/0.75/0.85/0.95/
+  1.0. RAM swap bar follows the RAM gradient, disk bar the Disks gradient
+  (start = base, mid/mid2/end = stops 1-3).
+- UI: RangesTab.qml imports ../appearance (RangeColorPicker); each section
+  header gained a RANGE COLOURS row with 3 pickers (empty swatch = theme
+  default). secName hoisted on the group delegate (inner Repeater's modelData
+  shadows the group's).
+- manifest.json: rangeGradientStops schema entry (object type, no defaults
+  entry — same as sensorRanges/windowSectionNames).
+- Test: test_range_gradients (15/15 static, 9/9 sampler). qmllint clean.
+  Deployed (4 md5 pairs), clean restart via scripts/restart-shell, 0 log
+  errors. CHANGELOG [Unreleased] Added section + MAP rows updated.
+- NOTE: fans and temps share the Extra Sensors gradient (one section). If the
+  user wants them split, the mapping needs the sensor's kind
+  (sensorByKey(key).kind) and a sub-row in the Extra Sensors group.

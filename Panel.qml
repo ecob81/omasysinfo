@@ -950,6 +950,11 @@ Panel {
   // Section titles in the main window. Only overrides are stored, so a
   // section that is never renamed keeps its built-in title.
   readonly property var sectionNames: objectFrom(setting("windowSectionNames", ({})))
+  // Per-section range gradient stops (Ranges tab): { "CPU": [c1, c2, c3] } —
+  // hex strings for the 70-80 / 80-90 / 90-100 % bands of a sensor's range.
+  // Missing or empty entries fall back to the theme defaults (amber, red,
+  // red). The 0 % stop is always the target's base colour.
+  readonly property var rangeGradientStops: objectFrom(setting("rangeGradientStops", {}))
   // Built-in display titles; most are just the section name itself.
   readonly property var defaultSectionTitles: ({ "Disks": "DISKS", "Extra Sensors": "EXTRA SENSORS", "Processes": "PROCESSES", "RAM": "SYSTEM MEMORY", "WiFi": "WIFI" })
   // Built-in default title with no override applied — AI tracks the agent
@@ -1544,12 +1549,76 @@ Panel {
     // position in the effective range instead of a flat 0%.
     var f = root.fracOf(s)
     var val = (pct && f !== null) ? f * 100 : s.value
-    return root.fadeColor(baseColor, val, rng)
+    return root.fadeColor(baseColor, val, rng, root.targetSection(target))
   }
 
-  // Shared base→red fade used by statColor and coreStatColor: holds the base
-  // through the lower 62% of the range, blends to the alarm colour by 100%.
-  function fadeColor(base, val, rng) {
+  // Range gradient engine: four bands over a sensor's manual range —
+  // base colour 0-70 %, then the section's three configurable stops across
+  // 70-80 / 80-90 / 90-100 %. Transitions are centred in each band (75/85/
+  // 95 %) so the ramp is smooth, matching the usage-bar gradient style.
+  // Unset stops fall back to theme defaults: UsageWarn amber, then the alarm
+  // colour twice (keeps the unified alarm-red top end).
+  function sectionStops(section) {
+    var saved = (root.rangeGradientStops && root.rangeGradientStops[section]) || []
+    var d = [root.palUsageWarn, root.palUrgent, root.palUrgent]
+    return [0, 1, 2].map(function (i) {
+      var h = saved[i]
+      return (h && /^#[0-9a-fA-F]{6}$/.test(h)) ? h : d[i]
+    })
+  }
+  function gradientColor(base, stops, frac) {
+    if (frac < 0) frac = 0
+    if (frac > 1) frac = 1
+    if (frac <= 0.70) return root.hexColor(base)
+    if (frac <= 0.75) return root.blendColor(base, stops[0], (frac - 0.70) / 0.05)
+    if (frac <= 0.85) return root.blendColor(stops[0], stops[1], (frac - 0.75) / 0.10)
+    if (frac <= 0.95) return root.blendColor(stops[1], stops[2], (frac - 0.85) / 0.10)
+    return root.hexColor(stops[2])
+  }
+  // Which section a window target belongs to (the gradient selectors are
+  // per Ranges-tab section). Disk targets are dynamic ("disk:<mount>:used").
+  function targetSection(target) {
+    if (!target) return ""
+    if (target.indexOf("disk:") === 0) return "Disks"
+    if (target.indexOf("extra-sensor-") === 0) return "Extra Sensors"
+    if (target.indexOf("cpu-") === 0) return "CPU"
+    if (target.indexOf("vram-") === 0) return "VRAM"
+    if (target.indexOf("ram-") === 0) return "RAM"
+    if (target.indexOf("gpu-") === 0) return "GPU"
+    if (target.indexOf("wifi-") === 0) return "WiFi"
+    return ""
+  }
+  // Same mapping for resolved graph buffer keys (paintGraph gets keys, not
+  // targets): tolerant prefix match; unknown keys get no gradient (legacy).
+  function keySection(key) {
+    if (!key) return ""
+    if (key.indexOf("disk") === 0) return "Disks"
+    if (key.indexOf("extra") === 0) return "Extra Sensors"
+    if (key.indexOf("cpu") === 0) return "CPU"
+    if (key.indexOf("vram") === 0) return "VRAM"
+    if (key.indexOf("ram") === 0 || key.indexOf("mem") === 0
+        || key.indexOf("swap") === 0) return "RAM"
+    if (key.indexOf("gpu") === 0) return "GPU"
+    if (key.indexOf("wifi") === 0 || key.indexOf("wlan") === 0) return "WiFi"
+    return ""
+  }
+  // Persist one gradient stop ("" clears it back to the theme default).
+  function setRangeGradientStop(section, idx, hex) {
+    var g = Object.assign({}, root.rangeGradientStops)
+    var stops = (g[section] || []).slice()
+    while (stops.length < 3) stops.push("")
+    stops[idx] = hex || ""
+    var empty = true
+    for (var i = 0; i < 3; i++) if (stops[i]) empty = false
+    if (empty) delete g[section]
+    else g[section] = stops
+    root.persistSettings({ rangeGradientStops: g })
+  }
+
+  // Range fade used by statColor and coreStatColor: with a section, the
+  // four-band gradient above; without one (unmapped target), the legacy
+  // hold-base-then-alarm-red fade.
+  function fadeColor(base, val, rng, section) {
     if (val === null || val === undefined || isNaN(val)) return root.hexColor(base)
     if (!rng) return root.hexColor(base)
     var span = rng.max - rng.min
@@ -1557,8 +1626,11 @@ Panel {
     var frac = (val - rng.min) / span
     if (frac < 0) frac = 0
     if (frac > 1) frac = 1
-    if (frac <= 0.62) return root.hexColor(base)
-    return root.blendColor(base, root.palUrgent, (frac - 0.62) / 0.38)
+    if (!section) {
+      if (frac <= 0.62) return root.hexColor(base)
+      return root.blendColor(base, root.palUrgent, (frac - 0.62) / 0.38)
+    }
+    return root.gradientColor(base, root.sectionStops(section), frac)
   }
 
   // Per-core % has no sensor of its own — it follows the main CPU (cpu-usage)
@@ -1571,7 +1643,7 @@ Panel {
     if (!cp || i >= cp.length || cp[i] === null) return root.hexColor(baseColor)
     if (root.gradualOff(key)) return root.levelColor(baseColor, cp[i] / 100)
     var rng = root.rangeOf(key) || root.defaultRangeOf(key)
-    return root.fadeColor(baseColor, cp[i], rng)
+    return root.fadeColor(baseColor, cp[i], rng, "CPU")
   }
 
   // Disk used %: gradual fade over the effective range (manual or default);
@@ -1633,7 +1705,7 @@ Panel {
     if (root.gradualOff(key)) return base
     var rng = root.rangeOf(key) || root.defaultRangeOf(key)
     var val = s ? (s.frac !== null && s.frac !== undefined ? s.frac * 100 : s.value) : null
-    return root.fadeColor(base, val, rng)
+    return root.fadeColor(base, val, rng, root.targetSection("extra-sensor-1"))
   }
 
   // Persist a settings change to this widget's inline shell.json entry —
@@ -2657,6 +2729,8 @@ Panel {
     // Two-way graphs keep their zero axis, so posLo stays 0 there.
     var posLo = (!twoWay && rng && rng.min !== 0 && rng.min != null) ? rng.min : 0
 
+    // Section gradient for the redline heat fade (resolved buffer key).
+    var heatSection = root.keySection(key)
     function series(arr, max, color, up, base, noFill, heat, lo) {
       if (arr.length < 2) return
       var span = up ? base - 1 : h - 1 - base
@@ -2696,9 +2770,20 @@ Panel {
       // plotted height; the fill stays flat to avoid a permanent red band.
       if (heat && root.graphRedline && span > 0) {
         var g = ctx.createLinearGradient(0, base, 0, up ? base - span : base + span)
-        g.addColorStop(0, Util.alpha(color, 1))
-        g.addColorStop(0.62, Util.alpha(color, 1))
-        g.addColorStop(1, root.palUrgent)
+        if (heatSection) {
+          // Section gradient: base held to 70 %, then the three stops.
+          var hs = root.sectionStops(heatSection)
+          g.addColorStop(0, Util.alpha(color, 1))
+          g.addColorStop(0.70, Util.alpha(color, 1))
+          g.addColorStop(0.75, Util.alpha(hs[0], 1))
+          g.addColorStop(0.85, Util.alpha(hs[1], 1))
+          g.addColorStop(0.95, Util.alpha(hs[2], 1))
+          g.addColorStop(1, Util.alpha(hs[2], 1))
+        } else {
+          g.addColorStop(0, Util.alpha(color, 1))
+          g.addColorStop(0.62, Util.alpha(color, 1))
+          g.addColorStop(1, root.palUrgent)
+        }
         ctx.strokeStyle = g
       } else {
         ctx.strokeStyle = Util.alpha(color, 1)
@@ -4091,8 +4176,9 @@ Panel {
                     radius: Style.space(3)
                     value: root.swapFrac()
                     startColor: root.palSwapUsed
-                    midColor: root.palUsageWarn
-                    endColor: root.uiUrgent
+                    midColor: root.sectionStops("RAM")[0]
+                    mid2Color: root.sectionStops("RAM")[1]
+                    endColor: root.sectionStops("RAM")[2]
                     trackColor: Style.hoverFillFor(root.uiForeground, root.uiAccent)
                   }
                   Text {
@@ -4746,8 +4832,9 @@ Panel {
                             radius: Style.space(3)
                             value: root.targetFrac(usedTarget)
                             startColor: root.palDiskBar
-                            midColor: root.palUsageWarn
-                            endColor: root.uiUrgent
+                            midColor: root.sectionStops("Disks")[0]
+                            mid2Color: root.sectionStops("Disks")[1]
+                            endColor: root.sectionStops("Disks")[2]
                             trackColor: Style.hoverFillFor(root.uiForeground, root.uiAccent)
                           }
                           Text {

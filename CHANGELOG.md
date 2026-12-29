@@ -8,6 +8,16 @@ semantic versioning. Development builds toward the next release carry an
 
 ## [Unreleased]
 
+### Added
+- Per-section range gradients: each Ranges-tab section (CPU, RAM, GPU, VRAM,
+  Disks, WiFi, Extra Sensors) gets three colour selectors for the range fade —
+  base colour held 0–70 % of the sensor's range, then colour 1 (70–80 %),
+  colour 2 (80–90 %) and colour 3 (90–100 %), with smooth transitions centred
+  in each band. Unset stops fall back to theme defaults (UsageWarn amber, then
+  alarm red). Dashboard readouts, per-core colours, graph redline heat fades
+  and the RAM/disk usage bars all follow the section gradient — no separate
+  selectors. New `rangeGradientStops` object setting; test_range_gradients.
+
 ### Fixed
 - Process table: the Program/Command/User columns could render empty —
   `host: host` on the three ProcScrollColumn instances self-shadowed the

@@ -446,6 +446,51 @@ def test_generic_extra_sensor_slots():
         assert slot in case, "diagram lost " + slot
 
 
+def test_range_gradients():
+    # Per-section range gradient: 4 bands (base 0-70 %, then three
+    # configurable stops across 70-80 / 80-90 / 90-100 %), selectors in the
+    # Ranges tab, and readouts + graphs + usage bars all follow it.
+    panel = (ROOT / "Panel.qml").read_text()
+    assert "function sectionStops(section)" in panel
+    assert "function gradientColor(base, stops, frac)" in panel
+    assert "function targetSection(target)" in panel
+    assert "function keySection(key)" in panel
+    assert "function setRangeGradientStop(section, idx, hex)" in panel
+    assert 'readonly property var rangeGradientStops: objectFrom(setting("rangeGradientStops", {}))' in panel
+    # band centres 70/75/85/95 in the interpolation
+    grad = re.search(r"function gradientColor\(base, stops, frac\) \{.*?\n  \}", panel, re.S).group(0)
+    for b in ("0.70", "0.75", "0.85", "0.95"):
+        assert b in grad, "band centre %s missing" % b
+    # theme defaults: amber then alarm red twice
+    stops_fn = re.search(r"function sectionStops\(section\) \{.*?\n  \}", panel, re.S).group(0)
+    assert "root.palUsageWarn, root.palUrgent, root.palUrgent" in stops_fn
+    # fadeColor takes a section and delegates to the gradient
+    fade = re.search(r"function fadeColor\(base, val, rng, section\) \{.*?\n  \}", panel, re.S).group(0)
+    assert "root.gradientColor(base, root.sectionStops(section), frac)" in fade
+    assert "root.targetSection(target)" in panel  # statColor wiring
+    assert 'root.fadeColor(baseColor, cp[i], rng, "CPU")' in panel  # per-core
+    # graphs: heat fade uses the section stops when mapped
+    assert "var heatSection = root.keySection(key)" in panel
+    assert "root.sectionStops(heatSection)" in panel
+    # usage bars follow the section gradients
+    bar = (ROOT / "UsageBar.qml").read_text()
+    assert "mid2Color" in bar
+    for pos in ("0.70", "0.75", "0.85", "0.95"):
+        assert 'position: %s;' % pos in bar
+    assert 'midColor: root.sectionStops("RAM")[0]' in panel
+    assert 'endColor: root.sectionStops("Disks")[2]' in panel
+    # Ranges tab: three pickers per section, wired to the setter
+    tab = (ROOT / "settings/RangesTab.qml").read_text()
+    assert 'import "../appearance"' in tab
+    assert "readonly property string secName: modelData.name" in tab
+    assert tab.count("RangeColorPicker {") == 1
+    assert "model: 3" in tab
+    assert "host.setRangeGradientStop(secName, index, hex)" in tab
+    assert 'text: "RANGE COLOURS"' in tab
+    # manifest schema entry
+    manifest = json.loads((ROOT / "manifest.json").read_text())
+    schema = {s["key"]: s for s in manifest["barWidget"]["schema"]}
+    assert schema["rangeGradientStops"]["type"] == "object"
 def main():
     tests = [(n, f) for n, f in sorted(globals().items())
              if n.startswith("test_") and callable(f)]
