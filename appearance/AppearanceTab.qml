@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Layouts
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -253,13 +252,13 @@ Column {
     // Save + rename/delete in one row: save controls, then rename and delete
     // (acting on the selected theme) right after them. Saving over an
     // existing theme asks first; the overwrite stage replaces the row.
-    RowLayout {
+    Row {
       width: parent.width
       spacing: Style.space(8)
       visible: root.confirmOverwrite === ""
 
       Text {
-        Layout.alignment: Qt.AlignVCenter
+        anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "Save current colours as:"
         color: host.uiMuted
@@ -267,9 +266,9 @@ Column {
         font.pixelSize: Style.font.bodySmall
       }
       TextField {
-        Layout.alignment: Qt.AlignVCenter
+        anchors.verticalCenter: parent.verticalCenter
         id: themeNameField
-        Layout.preferredWidth: Style.space(180)
+        width: Style.space(180)
         verticalPadding: Style.space(1)
         foreground: host.uiForeground
         accent: host.uiAccent
@@ -278,7 +277,7 @@ Column {
         onEditingFinished: root.trySaveTheme(text)
       }
       Text {
-        Layout.alignment: Qt.AlignVCenter
+        anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "Save"
         color: host.uiAccent
@@ -292,7 +291,7 @@ Column {
       }
 
       Text {
-        Layout.alignment: Qt.AlignVCenter
+        anchors.verticalCenter: parent.verticalCenter
         visible: root.selectedCustom !== ""
         textFormat: Text.PlainText
         text: "Rename"
@@ -310,7 +309,7 @@ Column {
         }
       }
       Text {
-        Layout.alignment: Qt.AlignVCenter
+        anchors.verticalCenter: parent.verticalCenter
         visible: root.selectedCustom !== ""
         textFormat: Text.PlainText
         text: "Delete"
@@ -325,12 +324,12 @@ Column {
       }
     }
     // Rename stage (replaces the row while renaming the selected theme)
-    RowLayout {
+    Row {
       width: parent.width
       spacing: Style.space(8)
       visible: root.renamingSelected
       Text {
-        Layout.alignment: Qt.AlignVCenter
+        anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "Rename to:"
         color: host.uiMuted
@@ -338,8 +337,8 @@ Column {
         font.pixelSize: Style.font.bodySmall
       }
       TextField {
-        Layout.alignment: Qt.AlignVCenter
-        Layout.preferredWidth: Style.space(180)
+        anchors.verticalCenter: parent.verticalCenter
+        width: Style.space(180)
         verticalPadding: Style.space(1)
         foreground: host.uiForeground
         accent: host.uiAccent
@@ -347,7 +346,7 @@ Column {
         onEditingFinished: root.renameText = text
       }
       Text {
-        Layout.alignment: Qt.AlignVCenter
+        anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "Save"
         color: host.uiAccent
@@ -360,7 +359,7 @@ Column {
         }
       }
       Text {
-        Layout.alignment: Qt.AlignVCenter
+        anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "Cancel"
         color: host.uiMuted
