@@ -511,6 +511,13 @@ def test_range_gradients():
     assert "series(ov, ovMax, canvas.overlayColor || root.uiUrgent, true, posBase, true, true, ovLo, extraKey)" in panel
     # Two-way graphs: the negative direction colours by its own sensor key.
     assert "series(negPts, negMax, negCol, false, negBase, false, true, undefined, extraKey)" in panel
+    # C5 regression (2026-12-29): the vram-tj overlay follows the gradient too.
+    assert "series(ov2, ov2Max, canvas.overlay2Color || root.uiUrgent, true, posBase, true, true, ov2Lo, extraKey2)" in panel
+    # C4 regression (2026-12-29): disk rate readouts + bar values fade through
+    # statColor like every other sensor (were flat palDiskRead/palDiskWrite).
+    assert "color: root.statColor(readTarget, root.palDiskRead)" in panel
+    assert "color: root.statColor(writeTarget, root.palDiskWrite)" in panel
+    assert "return root.statColor(t, root.targetBaseColor(t))" in panel
     assert 'key.indexOf("net") === 0) return "WiFi"' in panel  # WiFi net: keys
     gc = (ROOT / "GraphCanvas.qml").read_text()
     assert 'property string section: ""' in gc

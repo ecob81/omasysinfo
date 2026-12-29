@@ -9,8 +9,9 @@ Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
   all verified following the range settings. Fixed: power overlays flat
   (`heatKey`, `21ccfca`), two-way negative direction used the primary sensor's
   controls (now `extraKey`), stale fixed-band comments, case-diagram fades
-  dead (`rangeStyle` missing section/key → flat; C6). Open decisions: C4
-  (disk-rate text flat) and C5 (vram-tj overlay flat).
+  dead (`rangeStyle` missing section/key → flat; C6), disk-rate readouts +
+  vram-tj overlay flat (C4/C5 — now faded via statColor / heatKey). No open
+  colour items remain.
 
 - Power overlays (cpu/gpu power lines on the usage graphs) now follow the
   section range gradient by their own value/key (`series()` heatKey param,

@@ -297,25 +297,24 @@ fix, audited every colour consumer and every sensor's range controls.
   90-100 %" bands; the band positions are configurable (`rangeGradientBands`).
   Reworded to band-agnostic phrasing.
 
-### C4. OPEN: disk rate readouts are flat (low, decide)
+### C4. FIXED: disk rate readouts were flat (decided: fade them)
 
-- **Where:** `Panel.qml` disk read/write text (`palDiskRead`/`palDiskWrite`)
-  and `keyStatColor`'s rate branch.
+- **Where:** `Panel.qml` disk read/write text and `keyStatColor`'s rate branch.
 - **Issue:** rate sensors have a gradual tick and stop pickers in Ranges, but
-  their readout text ignores them (flat base colour). Their graph lines do
-  follow the gradient (per direction, after C2).
-- **Suggested:** decide — route rate text through `statColor` (consistent
-  with every other sensor), or hide the gradual tick/pickers for rate
-  targets (honest controls). Rates are throughput rather than load %, so
-  flat may be intentional.
+  their readout text ignored them (flat base colour); their graph lines did
+  follow the gradient.
+- **Fix (2026-12-29):** readouts and bar-widget values now route through
+  `statColor` (raw value positioned in the sensor's range, Disks-section
+  stops). Regression-pinned.
 
-### C5. OPEN: vram-tj overlay line is flat (low, decide)
+### C5. FIXED: vram-tj overlay line was flat
 
-- **Where:** `Panel.qml` `paintGraph()` ov2 branch (`heat = false`).
-- **Issue:** same class as C1 — the Tj readout fades, but the Tj overlay line
-  on the VRAM graph is flat.
-- **Suggested:** if consistency is wanted, apply the C1 treatment:
-  `series(ov2, ov2Max, …, true, ov2Lo, extraKey2)`.
+- **Where:** `Panel.qml` `paintGraph()` ov2 branch.
+- **Issue:** the Tj readout faded, but the Tj overlay line on the VRAM graph
+  was flat (`heat = false`) — same class as C1.
+- **Fix (2026-12-29):** ov2 now passes `heat = true` + `extraKey2`, so it
+  colours by the Tj sensor's own controls against the VRAM gradient.
+  Regression-pinned.
 
 ### C6. FIXED: case-diagram colour fades were dead (missed in the first pass)
 

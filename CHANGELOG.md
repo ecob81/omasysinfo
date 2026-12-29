@@ -61,6 +61,10 @@ semantic versioning. Development builds toward the next release carry an
   loops) called `fadeColor` without section/key and drew flat. `rangeStyle`
   now passes the target's section + resolved key, so the diagram fades
   through the same Ranges-tab stops as the dashboard.
+- Disk rate readouts (dashboard text + bar-widget values) and the vram-tj
+  graph overlay ignored the range colours (2026-12-29): rates now fade
+  through `statColor` like every other sensor, and the Tj overlay colours by
+  its own sensor key against the VRAM gradient.
 - Graph lines drew in alarm red instead of the per-section range colours for
   sensors whose resolved buffer key matched no section prefix (2026-12-29):
   WiFi throughput keys resolve to `net:<iface>:down/up`, extra-sensor slots

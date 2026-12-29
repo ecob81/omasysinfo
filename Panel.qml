@@ -1865,7 +1865,7 @@ Panel {
       var t = targets[i].id
       if (/^disk:.*:used$/.test(t)) return root.diskStatColor(t)
       if (/^disk:.*:(read|write)$/.test(t))
-        return root.hexColor(root.targetBaseColor(t))
+        return root.statColor(t, root.targetBaseColor(t))
       return root.statColor(t, root.targetBaseColor(t), s && s.frac !== null)
     }
     var base = root.uiForeground
@@ -3033,7 +3033,7 @@ Panel {
       var ov2Rng = extraKey2 ? (root.rangeOf(extraKey2) || root.defaultRangeOf(extraKey2)) : null
       var ov2Max = (ov2Rng && ov2Rng.max > 0) ? ov2Rng.max : (canvas.overlay2Max || 100)
       var ov2Lo = (!twoWay && ov2Rng && ov2Rng.min !== 0 && ov2Rng.min != null) ? ov2Rng.min : 0
-      series(ov2, ov2Max, canvas.overlay2Color || root.uiUrgent, true, posBase, true, false, ov2Lo)
+      series(ov2, ov2Max, canvas.overlay2Color || root.uiUrgent, true, posBase, true, true, ov2Lo, extraKey2)
     }
   }
 
@@ -5092,7 +5092,7 @@ Panel {
                           Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: root.targetText(readTarget)
-                            color: root.palDiskRead
+                            color: root.statColor(readTarget, root.palDiskRead)
                             font.family: root.bar.fontFamily
                             font.pixelSize: Style.font.body
                           }
@@ -5111,7 +5111,7 @@ Panel {
                           Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: root.targetText(writeTarget)
-                            color: root.palDiskWrite
+                            color: root.statColor(writeTarget, root.palDiskWrite)
                             font.family: root.bar.fontFamily
                             font.pixelSize: Style.font.body
                           }
