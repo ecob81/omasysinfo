@@ -70,9 +70,9 @@ def test_alert_behaviour_settings():
     assert panel.count("active: root.alertAny && root.alertRedText") == 2
     assert '"-t", root.alertNotifyPersistent ? "0" : "5000"' in panel
     ranges = (ROOT / "settings" / "RangesTab.qml").read_text()
-    for label in ("Top bar text turns red during an alert",
-                  "Desktop notifications for alerts",
-                  "Notifications stay on screen until dismissed"):
+    for label in ("Red bar text during alerts",
+                  "Desktop notifications",
+                  "Notifications stay until dismissed"):
         assert label in ranges, label
 
 

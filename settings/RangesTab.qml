@@ -25,7 +25,7 @@ Column {
     topPadding: Style.space(10)
     wrapMode: Text.WordWrap
     textFormat: Text.PlainText
-    text: "Choose a min and max per sensor — graphs and colours follow this range. Empty fields use the sensor's default range (shown as placeholders). The tick before each name keeps gradual hot-fade colouring on; Auto-range everything makes every sensor's max chase the highest value seen."
+    text: "Min/max per sensor — graphs and colours follow it. Empty fields use the default range (placeholders)."
     color: host.uiMuted
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.bodySmall
@@ -170,7 +170,7 @@ Column {
     width: parent.width
     wrapMode: Text.WordWrap
     textFormat: Text.PlainText
-    text: "0 turns an alarm off. Temperature (CPU/GPU/RAM/Extra): alerts when the value rises above X% of the sensor's range maximum — an early warning below the 100% alert. Fan: alerts when a spinning fan drops below X RPM."
+    text: "0 turns an alarm off. Temp: alerts above X% of range. Fan: alerts below X RPM."
     color: host.uiMuted
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.bodySmall
@@ -202,7 +202,7 @@ Column {
     Text {
       textFormat: Text.PlainText
       anchors.verticalCenter: parent.verticalCenter
-      text: "Top bar text turns red during an alert"
+      text: "Red bar text during alerts"
       color: host.uiForeground
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
@@ -226,7 +226,7 @@ Column {
     Text {
       textFormat: Text.PlainText
       anchors.verticalCenter: parent.verticalCenter
-      text: "Desktop notifications for alerts"
+      text: "Desktop notifications"
       color: host.uiForeground
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
@@ -251,7 +251,7 @@ Column {
     Text {
       textFormat: Text.PlainText
       anchors.verticalCenter: parent.verticalCenter
-      text: "Notifications stay on screen until dismissed"
+      text: "Notifications stay until dismissed"
       color: host.uiForeground
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
@@ -343,7 +343,7 @@ Column {
     Text {
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
-      text: "Auto-range everything — every sensor's max chases the highest value seen"
+      text: "Auto-range everything — max chases the highest value seen"
       color: host.uiForeground
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.bodySmall
@@ -399,7 +399,7 @@ Column {
     Text {
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
-      text: "% — colour 1 / 2 / 3 band starts (base held to the first)"
+      text: "% — colour 1/2/3 band starts"
       color: host.uiMuted
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.bodySmall

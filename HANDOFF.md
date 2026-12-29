@@ -4228,3 +4228,9 @@ value as-is). 17/17 + 9/9, deployed, 0 log errors.
 User: "Enter a theme name." stuck around after it should have gone. Both
 error labels (save + rename) now clear via onTextChanged on their fields, so
 typing a name dismisses the stale error. 17/17 + 9/9, deployed, 0 log errors.
+
+## 2026-12-29 — Ranges tab text condensed
+
+User: too much text everywhere. Shortened: intro paragraph (one line), alert
+explainer (one line), auto-range label, BANDS suffix, and the three alert
+behaviour checkbox labels. Test labels updated. 17/17 + 9/9, deployed, clean.
