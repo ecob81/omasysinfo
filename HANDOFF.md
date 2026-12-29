@@ -3,6 +3,17 @@
 Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
 (CPU/RAM/GPU/disk/WiFi/AI sections + a process table) that opens from the bar.
 
+## 2026-12-29: Graph fill follows the range gradient
+
+- The graph fill used to stay a flat base colour regardless of the RANGE
+  COLOURS settings (only the line followed the stops). Now the fill reuses
+  the line's exact gradient stops (`gStops` in `series()`): with Fill fade
+  on it ramps from transparent at the baseline into the stop colours at the
+  trace (hugging the curve); with Fill fade off it's a flat band of the
+  gradient's base colour. Sensors with gradual colouring off keep the plain
+  flat fill. Line behaviour is unchanged. Tests repinned for the refactor —
+  18/18. Deployed, restart-shell clean.
+
 ## 2026-12-29: Redundant global "ALL" row removed from the Colours tab
 
 - The very-top "ALL" row (the `allStops` global gradient override) is gone —

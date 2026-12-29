@@ -49,7 +49,7 @@ Find exact lines with `rg -n '// ----' Panel.qml` or `scripts/outline.sh Panel.q
 - **878–1281** — bar sensor selection (`moveBarSensor` etc.), per-sensor manual ranges & colours, gradual stat colouring.
 - **1282–1642** — data helpers, process list logic (sort/filter/selection/key handling, `procKillRow` ~1399, `procFilterClear` ~1410 via `procTableSec.filterInput`).
 - **1643–1826** — threshold alerts, formatting.
-- **1827–2123** — shared graph paint, sampling Timer, settings backup.
+- **1827–2123** — shared graph paint (`series()` builds the line's range gradient into `gStops`; the fill reuses the same stops 2026-12-29 — Fill-fade on = fades from transparent baseline into the stop colours, off = flat band of the base colour), sampling Timer, settings backup.
 - **2124–2222** — bar widgets, settings anchor.
 - **2223–2544** — popup panel root, key catcher (refs `procTableSec.*` ~2248–2266), legend, header row, stay toggle, main tabs, error/waiting state.
 - **2545–3311** — CPU + RAM side by side (`cpuSec`, `ramSec`; per-core graphs `gCore0..15`; RAM graphs/UsageBar).

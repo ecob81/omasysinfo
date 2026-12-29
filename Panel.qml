@@ -2932,24 +2932,34 @@ Panel {
       // off draws a flat line and one that's on climbs base → its range stops.
       // Positional (y-based): the trace height IS the value fraction, so the
       // colour at any point matches the text's gradientColor at that level.
-      // The fill stays flat to avoid a permanent coloured band.
-      if (heat && !root.gradualOff(rk) && span > 0) {
+      // The fill reuses the SAME stops (2026-12-29): Fill fade on ramps the
+      // fill from transparent at the baseline into those colours at the trace;
+      // off draws a flat band of the gradient's base colour.
+      var heatOn = heat && !root.gradualOff(rk) && span > 0
+      var gStops = null   // [{pos, color}] shared by the line stroke + fill
+      if (heatOn) {
         var g = ctx.createLinearGradient(0, base, 0, up ? base - span : base + span)
         if (heatSection) {
           // Section gradient: base held to band 1, then the three stops.
           var hs = root.sensorStopsFor(rk, heatSection)
           var hb = root.rangeGradientBands
-          g.addColorStop(0, Util.alpha(color, 1))
-          g.addColorStop(hb[0] / 100, Util.alpha(color, 1))
-          g.addColorStop((hb[0] + hb[1]) / 200, Util.alpha(hs[0], 1))
-          g.addColorStop((hb[1] + hb[2]) / 200, Util.alpha(hs[1], 1))
-          g.addColorStop((hb[2] + 100) / 200, Util.alpha(hs[2], 1))
-          g.addColorStop(1, Util.alpha(hs[2], 1))
+          gStops = [
+            { pos: 0, color: color },
+            { pos: hb[0] / 100, color: color },
+            { pos: (hb[0] + hb[1]) / 200, color: hs[0] },
+            { pos: (hb[1] + hb[2]) / 200, color: hs[1] },
+            { pos: (hb[2] + 100) / 200, color: hs[2] },
+            { pos: 1, color: hs[2] }
+          ]
         } else {
-          g.addColorStop(0, Util.alpha(color, 1))
-          g.addColorStop(0.62, Util.alpha(color, 1))
-          g.addColorStop(1, root.palUrgent)
+          gStops = [
+            { pos: 0, color: color },
+            { pos: 0.62, color: color },
+            { pos: 1, color: root.palUrgent }
+          ]
         }
+        for (var si = 0; si < gStops.length; si++)
+          g.addColorStop(gStops[si].pos, Util.alpha(gStops[si].color, 1))
         ctx.strokeStyle = g
       } else {
         ctx.strokeStyle = Util.alpha(color, 1)
@@ -2960,16 +2970,20 @@ Panel {
       ctx.lineTo(x1, base)
       ctx.lineTo(x0, base)
       ctx.closePath()
-      if (root.fillFade) {
-        // Bottom-to-top fade: transparent at the baseline, line colour at
-        // the trace (the fill hugs the curve instead of a flat band). The
-        // trace end peaks a little above the flat 13% so the fade reads.
+      if (root.fillFade && gStops) {
+        // Fill fade into the range gradient: transparent at the baseline,
+        // ramping to the line's stop colours at the trace, so the fill hugs
+        // the curve and shifts through the range colours with the value.
         var fg = ctx.createLinearGradient(0, base, 0, up ? base - span : base + span)
-        fg.addColorStop(0, Util.alpha(color, 0))
-        fg.addColorStop(1, Util.alpha(color, 0.35))
+        for (var fi = 0; fi < gStops.length; fi++) {
+          var fp = gStops[fi].pos
+          fg.addColorStop(fp, Util.alpha(gStops[fi].color, 0.35 * fp))
+        }
         ctx.fillStyle = fg
       } else {
-        ctx.fillStyle = Util.alpha(color, 0.13)
+        // Flat band: the gradient's base colour when range colouring is on
+        // (so the fill relates to the range settings), else the plain base.
+        ctx.fillStyle = Util.alpha(gStops ? gStops[0].color : color, 0.13)
       }
       ctx.fill()
     }

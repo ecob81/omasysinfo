@@ -99,7 +99,7 @@ def test_unified_alarm_colour():
     assert "GraphHot" not in theme, "GraphHot role still in the theme"
     assert "blendColor(base, root.palUrgent" in panel, \
         "range heat blend does not use the alarm colour"
-    assert "addColorStop(1, root.palUrgent)" in panel, \
+    assert "{ pos: 1, color: root.palUrgent }" in panel, \
         "graph redline does not fade to the alarm colour"
     assert panel.count("activeColor: root.palUrgent") == 2, \
         "chip and value segment must both blend alerts to the alarm colour"
@@ -508,8 +508,10 @@ def test_range_gradients():
     assert 'key: root.boundKey("gpu-temp")\n                    section: "GPU"' in panel
     assert 'key: root.boundKey("vram-temp")\n                    section: "VRAM"' in panel
     # Graph lines follow the readout text: gated by the per-sensor gradual
-    # tick (gradualOff), not a separate global "red fade" switch.
-    assert "if (heat && !root.gradualOff(rk) && span > 0)" in panel
+    # tick (gradualOff), not a separate global "red fade" switch. The fill
+    # reuses the same stops (gStops) so it shifts through the range colours.
+    assert "var heatOn = heat && !root.gradualOff(rk) && span > 0" in panel
+    assert "var gStops = null" in panel  # fill + line share one stop list
     assert "graphRedline" not in panel  # old alarm-red gate removed
     # usage bars follow the section gradients
     bar = (ROOT / "UsageBar.qml").read_text()
@@ -546,7 +548,9 @@ def test_range_gradients():
     assert "setAllStops" not in panel
     assert 'text: "Fill fade:"' in tab
     assert 'host.setFillFade(modelData === "On")' in tab
-    assert "if (root.fillFade) {" in panel
+    # Fill fade ramps into the range gradient (gStops), so the fill shifts
+    # through the stop colours with the value (2026-12-29).
+    assert "if (root.fillFade && gStops) {" in panel
     assert 'text: "RANGE COLOURS"' in tab
     # The old global "Red fade at graph top" checkbox is gone (graph now
     # follows the per-sensor gradual tick).
