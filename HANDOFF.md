@@ -4215,3 +4215,10 @@ Clicking the placeholder My Themes dropdown ("No saved themes") opened an
 empty popup — just its border padding, a stray thin line. FlatDropdown now
 refuses to open when options.length === 0 (mouse and keyboard paths).
 17/17 + 9/9, qmllint clean, deployed, 0 log errors.
+
+## 2026-12-29 — Base dropdown reads "Custom" for selected custom themes
+
+User: with a custom theme selected the base palette dropdown showed the base
+preset instead of "Custom". themeDisplayValue now returns "Custom" whenever
+host.customThemes[host.appearanceTheme] exists (trigger shows the unmatched
+value as-is). 17/17 + 9/9, deployed, 0 log errors.

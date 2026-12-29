@@ -39,14 +39,13 @@ Column {
   readonly property string followValue: "__follow__"
   readonly property string greyValue: "__grey__"
   readonly property real cellWidth: (width - Style.space(16)) / 2
-  // The theme dropdown's current entry: mode sentinels first, else the theme
-  // name ("" = follow OS). A selected custom theme shows its BASE here (its
-  // name lives in the My Themes dropdown). Individual colours on top swap
-  // the entry's label to "Custom" (see the options builder below).
+  // The theme dropdown's current entry: a selected custom theme always reads
+  // "Custom"; otherwise mode sentinels first, else the theme name ("" =
+  // follow OS). (Its name lives in the My Themes dropdown.)
   readonly property string themeDisplayValue: {
-    var ct = host.customThemes[host.appearanceTheme]
-    var mode = ct ? String(ct.mode || "omarchy") : host.appearanceMode
-    var theme = ct ? String(ct.base || "") : host.appearanceTheme
+    if (host.customThemes[host.appearanceTheme]) return "Custom"
+    var mode = host.appearanceMode
+    var theme = host.appearanceTheme
     return mode === "plugin" ? root.pluginValue
       : (mode === "grey" ? root.greyValue
          : (theme === "" ? root.followValue : theme))
