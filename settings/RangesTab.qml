@@ -579,11 +579,13 @@ Column {
     Row {
       width: parent.width
       height: Style.space(24)
-      spacing: Style.space(8)
+      spacing: Style.space(6)
       Text {
         textFormat: Text.PlainText
         anchors.verticalCenter: parent.verticalCenter
-        width: Style.space(150)
+        // Match the sensor grid's label column (cellW - 66) so these
+        // pickers line up with the per-sensor pickers below.
+        width: rangesTab.width / 2 - Style.space(8) - Style.space(66)
         elide: Text.ElideRight
         text: "ALL SECTIONS"
         color: host.uiAccent
@@ -688,11 +690,13 @@ Column {
         Row {
           width: parent.width
           height: Style.space(24)
-          spacing: Style.space(8)
+          spacing: Style.space(6)
           Text {
             textFormat: Text.PlainText
             anchors.verticalCenter: parent.verticalCenter
-            width: Style.space(150)
+            // Match the sensor grid's label column (cellW - 66) so these
+            // pickers line up with the per-sensor pickers below.
+            width: colourGroup.cellW - Style.space(66)
             elide: Text.ElideRight
             text: "ALL"
             color: host.uiMuted
