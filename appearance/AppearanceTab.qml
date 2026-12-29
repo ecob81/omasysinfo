@@ -39,18 +39,20 @@ Column {
   readonly property string followValue: "__follow__"
   readonly property string greyValue: "__grey__"
   readonly property real cellWidth: (width - Style.space(16)) / 2
-  // The dropdown's current entry: mode sentinels first, else the theme name
-  // ("" = follow OS). Individual colours on top swap the entry's label to
-  // "Custom" (see the options builder below).
+  // The theme dropdown's current entry: mode sentinels first, else the theme
+  // name ("" = follow OS). A selected custom theme shows its BASE here (its
+  // name lives in the My Themes dropdown). Individual colours on top swap
+  // the entry's label to "Custom" (see the options builder below).
   readonly property string themeDisplayValue: {
-    if (host.customThemes[host.appearanceTheme]) return host.appearanceTheme
-    return host.appearanceMode === "plugin" ? root.pluginValue
-      : (host.appearanceMode === "grey" ? root.greyValue
-         : (host.appearanceTheme === "" ? root.followValue : host.appearanceTheme))
+    var ct = host.customThemes[host.appearanceTheme]
+    var mode = ct ? String(ct.mode || "omarchy") : host.appearanceMode
+    var theme = ct ? String(ct.base || "") : host.appearanceTheme
+    return mode === "plugin" ? root.pluginValue
+      : (mode === "grey" ? root.greyValue
+         : (theme === "" ? root.followValue : theme))
   }
-  // "Save as theme…" reveals the name field (2026-12-29). Saving over an
-  // existing custom theme asks first; built-in theme names are refused.
-  property bool savingTheme: false
+  // MY THEMES: the save row is always visible. Saving over an existing
+  // custom theme asks first; built-in theme names are refused.
   property string saveError: ""
   property string confirmOverwrite: ""   // custom theme name pending overwrite confirm
   property string renamingTheme: ""      // custom theme name being renamed
@@ -70,7 +72,7 @@ Column {
     }
     if (host.customThemes[n]) { root.confirmOverwrite = n; return }
     host.saveCustomTheme(n)
-    root.savingTheme = false
+    themeNameField.text = ""
   }
   function commitRename() {
     if (host.renameCustomTheme(root.renamingTheme, root.renameText)) {
@@ -135,46 +137,65 @@ Column {
     font.bold: true
   }
 
-  // All base palettes live in this one dropdown: plugin default, follow or
-  // pin an Omarchy theme, or the white/grey monochrome base. Non-empty
-  // sentinels keep FlatDropdown's trigger out of the muted placeholder state.
-  FlatDropdown {
-    width: Style.space(260)
-    foreground: host.uiForeground
-    muted: host.uiMuted
-    background: host.uiBackground
-    popupBorder: host.uiBorder
-    accent: host.uiAccent
-    value: root.themeDisplayValue
-    options: {
-      var out = [
-        { value: root.pluginValue, label: "Plugin default (Tokyo Night)" },
-        { value: root.followValue, label: "Follow current OS theme" },
-        { value: root.greyValue, label: "White / grey (monochrome)" }
-      ]
-      var names = host.omarchyThemes || []
-      for (var i = 0; i < names.length; i++)
-        out.push({ value: names[i], label: AT.themeLabel(names[i]) })
-      var customs = Object.keys(host.customThemes)
-      for (var c = 0; c < customs.length; c++)
-        out.push({ value: customs[c], label: customs[c] })
-      if (host.colorsModified) {
-        // Individual colours on top of the theme: show "Custom" for the
-        // currently selected entry instead of its name.
-        var dv = root.themeDisplayValue
-        var found = false
-        for (var j = 0; j < out.length; j++) {
-          if (out[j].value === dv) { out[j] = { value: dv, label: "Custom" }; found = true; break }
+  // Two dropdowns side by side: the base palette (plugin default, follow or
+  // pin an Omarchy theme, white/grey monochrome — non-empty sentinels keep
+  // the trigger out of the muted placeholder state) and the saved custom
+  // themes (selecting one applies its base + colours).
+  Row {
+    width: parent.width
+    spacing: Style.space(8)
+
+    FlatDropdown {
+      width: Style.space(260)
+      foreground: host.uiForeground
+      muted: host.uiMuted
+      background: host.uiBackground
+      popupBorder: host.uiBorder
+      accent: host.uiAccent
+      value: root.themeDisplayValue
+      options: {
+        var out = [
+          { value: root.pluginValue, label: "Plugin default (Tokyo Night)" },
+          { value: root.followValue, label: "Follow current OS theme" },
+          { value: root.greyValue, label: "White / grey (monochrome)" }
+        ]
+        var names = host.omarchyThemes || []
+        for (var i = 0; i < names.length; i++)
+          out.push({ value: names[i], label: AT.themeLabel(names[i]) })
+        if (host.colorsModified) {
+          // Individual colours on top of the theme: show "Custom" for the
+          // currently selected entry instead of its name.
+          var dv = root.themeDisplayValue
+          var found = false
+          for (var j = 0; j < out.length; j++) {
+            if (out[j].value === dv) { out[j] = { value: dv, label: "Custom" }; found = true; break }
+          }
+          if (!found) out.push({ value: dv, label: "Custom" })
         }
-        if (!found) out.push({ value: dv, label: "Custom" })
+        return out
       }
-      return out
+      onChanged: function(v) {
+        if (v === root.themeDisplayValue) return   // re-pick of the current entry: no-op
+        if (v === root.pluginValue) host.setAppearanceMode("plugin")
+        else if (v === root.greyValue) host.setAppearanceMode("grey")
+        else host.setAppearanceTheme(v === root.followValue ? "" : v)
+      }
     }
-    onChanged: function(v) {
-      if (v === root.themeDisplayValue) return   // re-pick of the current entry: no-op
-      if (v === root.pluginValue) host.setAppearanceMode("plugin")
-      else if (v === root.greyValue) host.setAppearanceMode("grey")
-      else host.setAppearanceTheme(v === root.followValue ? "" : v)
+
+    FlatDropdown {
+      width: parent.width - Style.space(260) - Style.space(8)
+      foreground: host.uiForeground
+      muted: host.uiMuted
+      background: host.uiBackground
+      popupBorder: host.uiBorder
+      accent: host.uiAccent
+      placeholderText: "No saved themes"
+      value: host.customThemes[host.appearanceTheme] ? host.appearanceTheme : ""
+      options: Object.keys(host.customThemes)
+      onChanged: function(v) {
+        if (v === "" || v === host.appearanceTheme) return
+        host.setAppearanceTheme(v)
+      }
     }
   }
 
@@ -193,7 +214,7 @@ Column {
               : (host.appearanceMode === "grey" ? "the white/grey base"
                  : (host.effectiveThemeName === "" ? "the OS theme"
                     : "\"" + AT.themeLabel(host.appearanceTheme) + "\"")))
-           + " — save them via \"Save as theme\"."
+           + " — save them under MY THEMES."
          : (host.appearanceTheme === "" ? "Following the active OS theme."
             : "Pinned to \"" + AT.themeLabel(host.appearanceTheme) + "\"."))
       : "Theme colours not loaded yet — they appear after the next sample."
@@ -206,7 +227,6 @@ Column {
   Column {
     width: parent.width
     spacing: Style.space(4)
-    visible: Object.keys(host.customThemes).length > 0
 
     Text {
       textFormat: Text.PlainText
@@ -216,6 +236,110 @@ Column {
       font.pixelSize: Style.font.subtitle
       font.bold: true
     }
+
+    // Save row — always available: snapshots the current colours (and base)
+    // under a name. Saving over an existing theme asks first.
+    Row {
+      width: parent.width
+      spacing: Style.space(8)
+      visible: root.confirmOverwrite === ""
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: "Save current colours as:"
+        color: host.uiMuted
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+      }
+      TextField {
+        id: themeNameField
+        anchors.verticalCenter: parent.verticalCenter
+        width: Style.space(180)
+        verticalPadding: Style.space(1)
+        foreground: host.uiForeground
+        accent: host.uiAccent
+        text: ""
+        onVisibleChanged: if (visible) text = ""
+        onEditingFinished: root.trySaveTheme(text)
+      }
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: "Save"
+        color: host.uiAccent
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: root.trySaveTheme(themeNameField.text)
+        }
+      }
+    }
+    // Overwrite confirmation (name already a custom theme)
+    Row {
+      width: parent.width
+      spacing: Style.space(8)
+      visible: root.confirmOverwrite !== ""
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: "Overwrite \"" + root.confirmOverwrite + "\"?"
+        color: host.uiForeground
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+      }
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: "Overwrite"
+        color: host.uiAccent
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: {
+            host.saveCustomTheme(root.confirmOverwrite)
+            root.confirmOverwrite = ""
+          }
+        }
+      }
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: "Cancel"
+        color: host.uiMuted
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: { root.confirmOverwrite = ""; root.saveError = "" }
+        }
+      }
+    }
+    Text {
+      width: parent.width
+      visible: root.saveError !== ""
+      wrapMode: Text.WordWrap
+      textFormat: Text.PlainText
+      text: root.saveError
+      color: host.palUrgent
+      font.family: host.bar.fontFamily
+      font.pixelSize: Style.font.bodySmall
+    }
+    Text {
+      width: parent.width
+      visible: Object.keys(host.customThemes).length === 0
+      wrapMode: Text.WordWrap
+      textFormat: Text.PlainText
+      text: "No saved themes yet — save the current colours above, or tweak a colour and save it."
+      color: host.uiMuted
+      font.family: host.bar.fontFamily
+      font.pixelSize: Style.font.bodySmall
+    }
+
     Repeater {
       model: Object.keys(host.customThemes)
       delegate: Row {
@@ -428,115 +552,6 @@ Column {
         cursorShape: Qt.PointingHandCursor
         onClicked: host.resetAppearanceOverrides()
       }
-    }
-  }
-
-  // Save the current individual colours as a named theme. Shown while custom
-  // colours exist; saving over an existing theme asks first.
-  Column {
-    width: parent.width
-    spacing: Style.space(4)
-    visible: host.colorsModified || root.savingTheme || root.confirmOverwrite !== ""
-
-    Row {
-      width: parent.width
-      spacing: Style.space(8)
-      Text {
-        anchors.verticalCenter: parent.verticalCenter
-        visible: !root.savingTheme && root.confirmOverwrite === ""
-        textFormat: Text.PlainText
-        text: "Save as theme…"
-        color: host.uiAccent
-        font.family: host.bar.fontFamily
-        font.pixelSize: Style.font.bodySmall
-        MouseArea {
-          anchors.fill: parent
-          cursorShape: Qt.PointingHandCursor
-          onClicked: { root.savingTheme = true; root.saveError = "" }
-        }
-      }
-      // Overwrite confirmation (name already a custom theme)
-      Text {
-        anchors.verticalCenter: parent.verticalCenter
-        visible: root.confirmOverwrite !== ""
-        textFormat: Text.PlainText
-        text: "Overwrite \"" + root.confirmOverwrite + "\"?"
-        color: host.uiForeground
-        font.family: host.bar.fontFamily
-        font.pixelSize: Style.font.bodySmall
-      }
-      Text {
-        anchors.verticalCenter: parent.verticalCenter
-        visible: root.confirmOverwrite !== ""
-        textFormat: Text.PlainText
-        text: "Overwrite"
-        color: host.uiAccent
-        font.family: host.bar.fontFamily
-        font.pixelSize: Style.font.bodySmall
-        MouseArea {
-          anchors.fill: parent
-          cursorShape: Qt.PointingHandCursor
-          onClicked: {
-            host.saveCustomTheme(root.confirmOverwrite)
-            root.confirmOverwrite = ""
-            root.savingTheme = false
-          }
-        }
-      }
-      TextField {
-        id: themeNameField
-        anchors.verticalCenter: parent.verticalCenter
-        visible: root.savingTheme && root.confirmOverwrite === ""
-        width: Style.space(180)
-        verticalPadding: Style.space(1)
-        foreground: host.uiForeground
-        accent: host.uiAccent
-        text: ""
-        onVisibleChanged: if (visible) text = ""
-        onEditingFinished: root.trySaveTheme(text)
-      }
-      Text {
-        anchors.verticalCenter: parent.verticalCenter
-        visible: root.savingTheme && root.confirmOverwrite === ""
-        textFormat: Text.PlainText
-        text: "Save"
-        color: host.uiAccent
-        font.family: host.bar.fontFamily
-        font.pixelSize: Style.font.bodySmall
-        MouseArea {
-          anchors.fill: parent
-          cursorShape: Qt.PointingHandCursor
-          onClicked: root.trySaveTheme(themeNameField.text)
-        }
-      }
-      Text {
-        anchors.verticalCenter: parent.verticalCenter
-        visible: root.savingTheme || root.confirmOverwrite !== ""
-        textFormat: Text.PlainText
-        text: "Cancel"
-        color: host.uiMuted
-        font.family: host.bar.fontFamily
-        font.pixelSize: Style.font.bodySmall
-        MouseArea {
-          anchors.fill: parent
-          cursorShape: Qt.PointingHandCursor
-          onClicked: {
-            root.savingTheme = false
-            root.confirmOverwrite = ""
-            root.saveError = ""
-          }
-        }
-      }
-    }
-    Text {
-      width: parent.width
-      visible: root.saveError !== ""
-      wrapMode: Text.WordWrap
-      textFormat: Text.PlainText
-      text: root.saveError
-      color: host.palUrgent
-      font.family: host.bar.fontFamily
-      font.pixelSize: Style.font.bodySmall
     }
   }
 

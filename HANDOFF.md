@@ -4131,3 +4131,19 @@ TextField fields reset via onVisibleChanged to avoid stale text between
 sessions. Pitfall hit: doubled backslashes in a QML string literal
 ("Delete \\"") — qmllint caught it; single \" is correct. 17/17 + 9/9,
 qmllint clean, deployed 2/2 md5, 0 log errors.
+
+## 2026-12-29 — Theme dropdowns split + always-on MY THEMES manager
+
+User asked for: My Themes as a separate dropdown right of the base theme
+dropdown, and save/rename/delete together, always available. Done:
+- Base palette dropdown no longer lists custom themes; themeDisplayValue now
+  shows a selected custom theme's BASE (mode sentinel / base name) there, so
+  the two dropdowns tell one story: left = palette, right = saved recipe.
+- New second FlatDropdown ("No saved themes" placeholder) listing
+  Object.keys(customThemes); selecting applies via setAppearanceTheme.
+- MY THEMES section is always visible (gate removed): save row ("Save current
+  colours as:" + field + Save) at top, then overwrite-confirm stage, error
+  line, empty hint, then per-theme Rename/Delete rows. Old conditional
+  "Save as theme…" column deleted; savingTheme property gone (trySaveTheme
+  clears themeNameField.text on success instead). Status line now says "save
+  them under MY THEMES". 17/17 + 9/9, qmllint clean, deployed, 0 log errors.

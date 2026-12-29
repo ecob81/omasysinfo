@@ -548,8 +548,11 @@ def test_theme_custom():
     assert "host.renameCustomTheme(root.renamingTheme, root.renameText)" in tab
     assert '"MY THEMES"' in tab
     tab = (ROOT / "appearance/AppearanceTab.qml").read_text()
-    assert '"Save as theme…"' in tab
-    assert 'label: "Custom"' in tab
+    # two dropdowns: base palette + My Themes; save row always visible in MY THEMES
+    assert 'placeholderText: "No saved themes"' in tab
+    assert '"Save current colours as:"' in tab
+    assert '"MY THEMES"' in tab
+    assert "label: \"Custom\"" in tab
     assert "host.saveCustomTheme(" in tab
     manifest = json.loads((ROOT / "manifest.json").read_text())
     schema = {s["key"]: s for s in manifest["barWidget"]["schema"]}
