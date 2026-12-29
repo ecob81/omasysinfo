@@ -536,6 +536,17 @@ def test_theme_custom():
     assert 'mode === "omarchy" ? root.appearanceTheme : ""' in panel
     assert 'appearanceMode: String(ct.mode || "omarchy")' in panel
     assert 'String(ct.mode || "omarchy") === "omarchy"' in panel     # effectiveThemeName
+    # overwrite confirmation, built-in refusal, rename + delete
+    tab = (ROOT / "appearance/AppearanceTab.qml").read_text()
+    assert "function isBuiltInThemeName(name)" in panel
+    assert "function renameCustomTheme(oldName, newName)" in panel
+    assert "function deleteCustomTheme(name)" in panel
+    assert 'if (n === "" || root.isBuiltInThemeName(n)) return' in panel  # save guard
+    assert "root.trySaveTheme(themeNameField.text)" in tab
+    assert '"Overwrite \\"' in tab                                    # overwrite confirm
+    assert "host.deleteCustomTheme(root.confirmDelete)" in tab
+    assert "host.renameCustomTheme(root.renamingTheme, root.renameText)" in tab
+    assert '"MY THEMES"' in tab
     tab = (ROOT / "appearance/AppearanceTab.qml").read_text()
     assert '"Save as theme…"' in tab
     assert 'label: "Custom"' in tab

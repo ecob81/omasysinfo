@@ -195,7 +195,7 @@ Panel {
   // Re-saving an existing name overwrites it (rename/update).
   function saveCustomTheme(name) {
     var n = String(name || "").trim()
-    if (n === "") return
+    if (n === "" || root.isBuiltInThemeName(n)) return
     var ct = root.customThemes[root.appearanceTheme]
     var out = {}
     var keys = Object.keys(root.customThemes)
@@ -211,6 +211,49 @@ Panel {
                overrides: copyObj(root.appearanceOverrides),
                single: String(root.appearanceSingle || "") }
     root.persistSettings({ customThemes: out, appearanceTheme: n, appearanceMode: mode })
+  }
+  // True for installed Omarchy theme folder names (the dropdown's built-in
+  // options) — custom themes may never reuse those names.
+  function isBuiltInThemeName(name) {
+    var n = String(name || "")
+    var names = root.omarchyThemes || []
+    for (var i = 0; i < names.length; i++)
+      if (names[i] === n) return true
+    return false
+  }
+  // Rename a custom theme (key move). Fails on empty, unchanged, built-in
+  // or colliding names. Selection follows the rename.
+  function renameCustomTheme(oldName, newName) {
+    var o = String(oldName || ""), n = String(newName || "").trim()
+    if (n === "" || n === o || root.isBuiltInThemeName(n)) return false
+    if (root.customThemes[n]) return false
+    var out = {}
+    var keys = Object.keys(root.customThemes)
+    for (var i = 0; i < keys.length; i++)
+      if (keys[i] !== o) out[keys[i]] = root.customThemes[keys[i]]
+    out[n] = root.customThemes[o]
+    var patch = { customThemes: out }
+    if (root.appearanceTheme === o) patch.appearanceTheme = n
+    root.persistSettings(patch)
+    return true
+  }
+  // Delete a custom theme. Deleting the selected one falls back to its base
+  // theme/mode but KEEPS the current colours (they stay as unsaved "Custom"
+  // overrides, so nothing on screen jumps).
+  function deleteCustomTheme(name) {
+    var n = String(name || "")
+    if (!root.customThemes[n]) return
+    var out = {}
+    var keys = Object.keys(root.customThemes)
+    for (var i = 0; i < keys.length; i++)
+      if (keys[i] !== n) out[keys[i]] = root.customThemes[keys[i]]
+    var patch = { customThemes: out }
+    if (root.appearanceTheme === n) {
+      var ct = root.customThemes[n]
+      patch.appearanceTheme = String(ct.base || "")
+      patch.appearanceMode = String(ct.mode || "omarchy")
+    }
+    root.persistSettings(patch)
   }
   function setAppearanceColor(role, hex) {
     var m = copyObj(root.appearanceOverrides)

@@ -4115,3 +4115,19 @@ wording covers plugin/grey bases. User's mis-saved "GreenMachine" entry in
 shell.json repaired to { mode: "plugin", base: "" } (their green #9ece6a icon
 overrides kept) and shell restarted. 17/17 + 9/9, qmllint clean, deployed,
 0 log errors.
+
+## 2026-12-29 — Custom-theme management (confirm / rename / delete)
+
+Save flow now validates: empty or built-in-theme names refused inline
+(saveError); an existing custom name goes to an "Overwrite X?" confirm stage
+before replacing. New Panel functions: isBuiltInThemeName (installed Omarchy
+folder names via omarchyThemes), renameCustomTheme (key move; refuses
+empty/unchanged/built-in/colliding; selection follows), deleteCustomTheme
+(deleting the selected theme falls back to its base theme/mode but KEEPS the
+current overrides, so nothing jumps — entry shows "Custom"). Appearance tab
+gains a MY THEMES section (visible when customThemes non-empty): per-theme
+Rename (inline field, Save/Cancel, error line) and Delete (confirm row).
+TextField fields reset via onVisibleChanged to avoid stale text between
+sessions. Pitfall hit: doubled backslashes in a QML string literal
+("Delete \\"") — qmllint caught it; single \" is correct. 17/17 + 9/9,
+qmllint clean, deployed 2/2 md5, 0 log errors.

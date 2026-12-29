@@ -48,8 +48,38 @@ Column {
       : (host.appearanceMode === "grey" ? root.greyValue
          : (host.appearanceTheme === "" ? root.followValue : host.appearanceTheme))
   }
-  // "Save as theme…" reveals the name field (2026-12-29).
+  // "Save as theme…" reveals the name field (2026-12-29). Saving over an
+  // existing custom theme asks first; built-in theme names are refused.
   property bool savingTheme: false
+  property string saveError: ""
+  property string confirmOverwrite: ""   // custom theme name pending overwrite confirm
+  property string renamingTheme: ""      // custom theme name being renamed
+  property string renameText: ""
+  property string renameError: ""
+  property string confirmDelete: ""      // custom theme name pending delete confirm
+
+  // Save-stage validation: empty / built-in names refused, existing custom
+  // names go to the overwrite confirmation instead of saving directly.
+  function trySaveTheme(name) {
+    var n = String(name || "").trim()
+    root.saveError = ""
+    if (n === "") { root.saveError = "Enter a theme name."; return }
+    if (host.isBuiltInThemeName(n)) {
+      root.saveError = "\"" + n + "\" is a built-in theme — pick another name."
+      return
+    }
+    if (host.customThemes[n]) { root.confirmOverwrite = n; return }
+    host.saveCustomTheme(n)
+    root.savingTheme = false
+  }
+  function commitRename() {
+    if (host.renameCustomTheme(root.renamingTheme, root.renameText)) {
+      root.renamingTheme = ""
+      root.renameError = ""
+    } else {
+      root.renameError = "Name empty, taken by another theme, or built-in."
+    }
+  }
 
   // Resolved base colour per role for the selected palette (before
   // overrides): grey in White / grey mode, theme-derived in Omarchy mode,
@@ -169,6 +199,165 @@ Column {
       : "Theme colours not loaded yet — they appear after the next sample."
   }
 
+  // ---- my themes ----------------------------------------------------------
+  // Saved custom themes with rename/delete. Renaming edits the name in place;
+  // deleting asks first and keeps the current colours as unsaved "Custom"
+  // overrides when the deleted theme was the selected one.
+  Column {
+    width: parent.width
+    spacing: Style.space(4)
+    visible: Object.keys(host.customThemes).length > 0
+
+    Text {
+      textFormat: Text.PlainText
+      text: "MY THEMES"
+      color: host.uiAccent
+      font.family: host.bar.fontFamily
+      font.pixelSize: Style.font.subtitle
+      font.bold: true
+    }
+    Repeater {
+      model: Object.keys(host.customThemes)
+      delegate: Row {
+        width: parent.width
+        spacing: Style.space(8)
+        required property var modelData
+        readonly property bool renaming: root.renamingTheme === modelData
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          visible: !parent.renaming
+          textFormat: Text.PlainText
+          text: modelData
+          color: host.uiForeground
+          font.family: host.bar.fontFamily
+          font.pixelSize: Style.font.bodySmall
+        }
+        TextField {
+          anchors.verticalCenter: parent.verticalCenter
+          visible: parent.renaming
+          width: Style.space(180)
+          verticalPadding: Style.space(1)
+          foreground: host.uiForeground
+          accent: host.uiAccent
+          text: root.renameText
+          onVisibleChanged: if (visible) text = root.renameText
+          onEditingFinished: root.renameText = text
+        }
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          visible: !parent.renaming
+          textFormat: Text.PlainText
+          text: "Rename"
+          color: host.uiAccent
+          font.family: host.bar.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+              root.renamingTheme = modelData
+              root.renameText = modelData
+              root.renameError = ""
+            }
+          }
+        }
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          visible: !parent.renaming
+          textFormat: Text.PlainText
+          text: "Delete"
+          color: host.uiAccent
+          font.family: host.bar.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.confirmDelete = modelData
+          }
+        }
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          visible: parent.renaming
+          textFormat: Text.PlainText
+          text: "Save"
+          color: host.uiAccent
+          font.family: host.bar.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.commitRename()
+          }
+        }
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          visible: parent.renaming
+          textFormat: Text.PlainText
+          text: "Cancel"
+          color: host.uiMuted
+          font.family: host.bar.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: { root.renamingTheme = ""; root.renameError = "" }
+          }
+        }
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          visible: parent.renaming && root.renameError !== ""
+          textFormat: Text.PlainText
+          text: root.renameError
+          color: host.palUrgent
+          font.family: host.bar.fontFamily
+          font.pixelSize: Style.font.bodySmall
+        }
+      }
+    }
+    Row {
+      width: parent.width
+      spacing: Style.space(8)
+      visible: root.confirmDelete !== ""
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: "Delete \"" + root.confirmDelete + "\"? Colours stay as Custom."
+        color: host.uiForeground
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+      }
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: "Delete"
+        color: host.palUrgent
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: {
+            host.deleteCustomTheme(root.confirmDelete)
+            root.confirmDelete = ""
+          }
+        }
+      }
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: "Cancel"
+        color: host.uiMuted
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: root.confirmDelete = ""
+        }
+      }
+    }
+  }
+
   // One-colour mode: a single swatch paints every element the same colour;
   // clear the swatch to return to the per-role colours below.
   Row {
@@ -242,74 +431,112 @@ Column {
     }
   }
 
-  // Save the current individual colours as a named theme (re-saving an
-  // existing name overwrites it). Shown while custom colours exist.
-  Row {
+  // Save the current individual colours as a named theme. Shown while custom
+  // colours exist; saving over an existing theme asks first.
+  Column {
     width: parent.width
-    spacing: Style.space(8)
-    visible: host.colorsModified || root.savingTheme
-    Text {
-      anchors.verticalCenter: parent.verticalCenter
-      visible: !root.savingTheme
-      textFormat: Text.PlainText
-      text: "Save as theme…"
-      color: host.uiAccent
-      font.family: host.bar.fontFamily
-      font.pixelSize: Style.font.bodySmall
-      MouseArea {
-        anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.savingTheme = true
-      }
-    }
-    TextField {
-      id: themeNameField
-      anchors.verticalCenter: parent.verticalCenter
-      visible: root.savingTheme
-      width: Style.space(180)
-      verticalPadding: Style.space(1)
-      foreground: host.uiForeground
-      accent: host.uiAccent
-      text: ""
-      onEditingFinished: {
-        if (text.trim() !== "") {
-          host.saveCustomTheme(text)
-          root.savingTheme = false
+    spacing: Style.space(4)
+    visible: host.colorsModified || root.savingTheme || root.confirmOverwrite !== ""
+
+    Row {
+      width: parent.width
+      spacing: Style.space(8)
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: !root.savingTheme && root.confirmOverwrite === ""
+        textFormat: Text.PlainText
+        text: "Save as theme…"
+        color: host.uiAccent
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: { root.savingTheme = true; root.saveError = "" }
         }
       }
-    }
-    Text {
-      anchors.verticalCenter: parent.verticalCenter
-      visible: root.savingTheme
-      textFormat: Text.PlainText
-      text: "Save"
-      color: host.uiAccent
-      font.family: host.bar.fontFamily
-      font.pixelSize: Style.font.bodySmall
-      MouseArea {
-        anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
-        onClicked: {
-          if (themeNameField.text.trim() !== "") {
-            host.saveCustomTheme(themeNameField.text)
+      // Overwrite confirmation (name already a custom theme)
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: root.confirmOverwrite !== ""
+        textFormat: Text.PlainText
+        text: "Overwrite \"" + root.confirmOverwrite + "\"?"
+        color: host.uiForeground
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+      }
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: root.confirmOverwrite !== ""
+        textFormat: Text.PlainText
+        text: "Overwrite"
+        color: host.uiAccent
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: {
+            host.saveCustomTheme(root.confirmOverwrite)
+            root.confirmOverwrite = ""
             root.savingTheme = false
+          }
+        }
+      }
+      TextField {
+        id: themeNameField
+        anchors.verticalCenter: parent.verticalCenter
+        visible: root.savingTheme && root.confirmOverwrite === ""
+        width: Style.space(180)
+        verticalPadding: Style.space(1)
+        foreground: host.uiForeground
+        accent: host.uiAccent
+        text: ""
+        onVisibleChanged: if (visible) text = ""
+        onEditingFinished: root.trySaveTheme(text)
+      }
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: root.savingTheme && root.confirmOverwrite === ""
+        textFormat: Text.PlainText
+        text: "Save"
+        color: host.uiAccent
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: root.trySaveTheme(themeNameField.text)
+        }
+      }
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: root.savingTheme || root.confirmOverwrite !== ""
+        textFormat: Text.PlainText
+        text: "Cancel"
+        color: host.uiMuted
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: {
+            root.savingTheme = false
+            root.confirmOverwrite = ""
+            root.saveError = ""
           }
         }
       }
     }
     Text {
-      anchors.verticalCenter: parent.verticalCenter
-      visible: root.savingTheme
+      width: parent.width
+      visible: root.saveError !== ""
+      wrapMode: Text.WordWrap
       textFormat: Text.PlainText
-      text: "Cancel"
-      color: host.uiMuted
+      text: root.saveError
+      color: host.palUrgent
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.bodySmall
-      MouseArea {
-        anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.savingTheme = false
-      }
     }
   }
 
