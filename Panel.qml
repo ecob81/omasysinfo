@@ -1635,6 +1635,10 @@ Panel {
   // colour twice (keeps the unified alarm-red top end).
   function sectionStops(section) {
     var saved = (root.rangeGradientStops && root.rangeGradientStops[section]) || []
+    // objectFrom stringifies every value, so a saved 3-stop array arrives
+    // comma-joined ("#f7768e,,"). Split it back; indexing the raw string
+    // would yield single chars that fail the hex test and drop to defaults.
+    if (typeof saved === "string") saved = saved.split(",")
     var d = [root.palUsageWarn, root.palUrgent, root.palUrgent]
     return [0, 1, 2].map(function (i) {
       var h = saved[i]
@@ -1689,7 +1693,9 @@ Panel {
   // Persist one gradient stop ("" clears it back to the theme default).
   function setRangeGradientStop(section, idx, hex) {
     var g = Object.assign({}, root.rangeGradientStops)
-    var stops = (g[section] || []).slice()
+    // rangeGradientStops values are comma-joined strings after objectFrom;
+    // split back to an array or .slice()/.push()/[idx]= silently no-op.
+    var stops = typeof g[section] === "string" ? g[section].split(",") : (g[section] || []).slice()
     while (stops.length < 3) stops.push("")
     stops[idx] = hex || ""
     var empty = true
