@@ -184,6 +184,10 @@ def test_colour_and_alarms_use_default_ranges():
         m = re.search(r"function " + fn + r"\(.*?\n\}", helpers, re.S)
         assert m and "defaultRangeOf" in m.group(0), \
             "Case diagram " + fn + " ignores default ranges"
+    # Regression (2026-12-29): the diagram's colour fades were dead — fadeColor
+    # was called without section/key and returned the flat base colour.
+    assert "host.fadeColor(base, value, rng, section, key)" in helpers
+    assert "host.fadeColor(base, value, { min: defLo, max: defHi }, section, key)" in helpers
 
 
 def test_hidden_and_kind_mismatched_sources_never_leak():

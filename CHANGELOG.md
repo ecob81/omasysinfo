@@ -56,6 +56,11 @@ semantic versioning. Development builds toward the next release carry an
   the stroke). The negative direction of two-way graphs (disk write, wifi
   up) likewise colours by its own sensor key, so its gradual tick and stop
   pickers take effect.
+- Case-diagram colour fades did nothing (2026-12-29): every live-coloured
+  element (CPU/GPU/VRAM blocks, thermometers, fan blades, pumps, coolant
+  loops) called `fadeColor` without section/key and drew flat. `rangeStyle`
+  now passes the target's section + resolved key, so the diagram fades
+  through the same Ranges-tab stops as the dashboard.
 - Graph lines drew in alarm red instead of the per-section range colours for
   sensors whose resolved buffer key matched no section prefix (2026-12-29):
   WiFi throughput keys resolve to `net:<iface>:down/up`, extra-sensor slots

@@ -8,7 +8,8 @@ Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
 - Full colour audit (docs/review2.md section C): readouts/graphs/bars/coverage
   all verified following the range settings. Fixed: power overlays flat
   (`heatKey`, `21ccfca`), two-way negative direction used the primary sensor's
-  controls (now `extraKey`), stale fixed-band comments. Open decisions: C4
+  controls (now `extraKey`), stale fixed-band comments, case-diagram fades
+  dead (`rangeStyle` missing section/key → flat; C6). Open decisions: C4
   (disk-rate text flat) and C5 (vram-tj overlay flat).
 
 - Power overlays (cpu/gpu power lines on the usage graphs) now follow the

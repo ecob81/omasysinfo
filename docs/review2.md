@@ -317,6 +317,19 @@ fix, audited every colour consumer and every sensor's range controls.
 - **Suggested:** if consistency is wanted, apply the C1 treatment:
   `series(ov2, ov2Max, …, true, ov2Lo, extraKey2)`.
 
+### C6. FIXED: case-diagram colour fades were dead (missed in the first pass)
+
+- **Where:** `DiagramHelpers.js` `rangeStyle()`.
+- **Issue:** every live-coloured diagram element (CPU/GPU/VRAM blocks,
+  thermometers, fan blades, pumps, coolant loops) called
+  `host.fadeColor(base, value, rng)` without `section`/`key` — and
+  `fadeColor` returns the flat base colour when no section is given, so the
+  diagram's range fades did nothing. The gradual-off check was wired, which
+  masked it (ticking a sensor off/on appeared to do nothing either way).
+- **Fix:** `rangeStyle` now passes `host.targetSection(target)` and the
+  resolved key — the diagram fades through the same sensor → section-ALL →
+  section stops cascade as the dashboard readouts. Regression-pinned.
+
 ---
 
 ## Suggested order for the fixing agent
