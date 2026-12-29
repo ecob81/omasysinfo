@@ -361,6 +361,32 @@
         "description": "Global range-gradient band starts [%]: base held 0-b1, colour 1 to b2, colour 2 to b3, colour 3 to 100. Edit via the Ranges tab (BANDS)."
       },
       {
+        "key": "sensorColors",
+        "type": "object",
+        "label": "Sensor flat colours",
+        "description": "Per-sensor flat colour overrides {\"<sensor-key>\": \"#rrggbb\"} — a picked colour replaces the range gradient for that sensor. Wins over section and global colours. Edit via the Ranges tab (Colours)."
+      },
+      {
+        "key": "sectionColors",
+        "type": "object",
+        "label": "Section flat colours",
+        "description": "Per-section flat colour overrides {\"<Section>\": \"#rrggbb\"} — replaces the range gradient for every sensor in the section unless the sensor has its own colour. Edit via the Ranges tab (Colours)."
+      },
+      {
+        "key": "allColor",
+        "type": "string",
+        "label": "All sensors flat colour",
+        "defaultValue": "",
+        "description": "Global flat colour override — replaces the range gradient for every sensor unless a section or sensor colour wins. Empty = gradient colours. Edit via the Ranges tab (Colours)."
+      },
+      {
+        "key": "fillFade",
+        "type": "bool",
+        "label": "Fill fade",
+        "defaultValue": false,
+        "description": "Fade the graph fill from the line colour at the trace down to transparent at the baseline (off = flat translucent band). Edit via the Ranges tab (Colours)."
+      },
+      {
         "key": "customThemes",
         "type": "object",
         "label": "Custom themes",

@@ -406,6 +406,36 @@ Column {
       }
     }
 
+    // Fill fade toggle: the area under each graph line fades from the line
+    // colour at the trace down to transparent at the baseline (off = the
+    // flat 13% band). Same two-button pattern as Gradual above.
+    Row {
+      width: parent.width
+      spacing: Style.space(14)
+      Text {
+        textFormat: Text.PlainText
+        anchors.verticalCenter: parent.verticalCenter
+        text: "Fill fade:"
+        color: host.uiMuted
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+      }
+      Repeater {
+        model: ["On", "Off"]
+        delegate: Button {
+          text: modelData
+          fontFamily: host.bar.fontFamily
+          fontSize: Style.font.bodySmall
+          foreground: host.uiForeground
+          accent: host.uiAccent
+          tooltipText: modelData === "On"
+                       ? "Fade the graph fill from the line colour at the trace to transparent at the baseline"
+                       : "Flat translucent fill band under the graph line"
+          onClicked: host.setFillFade(modelData === "On")
+        }
+      }
+    }
+
     // Global gradient band positions (one setting for every section and
     // surface): the base colour is held 0-band1 %, colour 1 runs to band2 %,
     // colour 2 to band3 % and colour 3 to 100 %, with each colour change
@@ -551,6 +581,43 @@ Column {
         }
       }
     }
+    // Global flat override: one colour for EVERY sensor, replacing the
+    // gradient everywhere. Section and individual swatches below win over
+    // it; empty swatch = the gradient system applies.
+    Row {
+      width: parent.width
+      height: Style.space(26)
+      spacing: Style.space(8)
+      Text {
+        textFormat: Text.PlainText
+        anchors.verticalCenter: parent.verticalCenter
+        text: "ALL"
+        color: host.uiAccent
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        font.bold: true
+        MouseArea {
+          anchors.fill: parent
+          hoverEnabled: true
+          PanelToolTip {
+            visible: parent.containsMouse && host.hintsEnabled
+            text: "Flat colour for every sensor — overrides all range colours. Section and individual swatches still win over it. Empty = gradient colours."
+            width: Math.min(implicitWidth, Style.space(320))
+          }
+        }
+      }
+      RangeColorPicker {
+        anchors.verticalCenter: parent.verticalCenter
+        value: host.allColor
+        defaultValue: ""
+        foreground: host.uiForeground
+        muted: host.uiMuted
+        background: host.uiBackground
+        popupBorder: host.uiBorder
+        accent: host.uiAccent
+        onChanged: function(hex) { host.setAllColor(hex) }
+      }
+    }
     Repeater {
       model: host.rangesGroups || []
       delegate: Column {
@@ -559,7 +626,7 @@ Column {
         spacing: Style.space(2)
         Row {
           width: parent.width
-          height: Style.space(16)
+          height: Style.space(22)
           spacing: Style.space(8)
           Text {
             textFormat: Text.PlainText
@@ -569,6 +636,36 @@ Column {
             font.family: host.bar.fontFamily
             font.pixelSize: Style.font.bodySmall
             font.bold: true
+          }
+          // Section ALL: flat colour for every sensor in this section —
+          // overrides the range colours; individual swatches below win.
+          Text {
+            textFormat: Text.PlainText
+            anchors.verticalCenter: parent.verticalCenter
+            text: "ALL"
+            color: host.uiMuted
+            font.family: host.bar.fontFamily
+            font.pixelSize: Style.font.bodySmall
+            MouseArea {
+              anchors.fill: parent
+              hoverEnabled: true
+              PanelToolTip {
+                visible: parent.containsMouse && host.hintsEnabled
+                text: "Flat colour for every sensor in this section — overrides the range colours. Individual swatches below still win. Empty = gradient colours."
+                width: Math.min(implicitWidth, Style.space(320))
+              }
+            }
+          }
+          RangeColorPicker {
+            anchors.verticalCenter: parent.verticalCenter
+            value: host.sectionColors[secName] || ""
+            defaultValue: ""
+            foreground: host.uiForeground
+            muted: host.uiMuted
+            background: host.uiBackground
+            popupBorder: host.uiBorder
+            accent: host.uiAccent
+            onChanged: function(hex) { host.setSectionColor(secName, hex) }
           }
         }
         Row {
@@ -587,6 +684,38 @@ Column {
               popupBorder: host.uiBorder
               accent: host.uiAccent
               onChanged: function(hex) { host.setRangeGradientStop(secName, index, hex) }
+            }
+          }
+        }
+        // Per-sensor flat colour: every element of the Min/Max list gets a
+        // swatch here; a picked colour replaces the gradient for that sensor
+        // only and wins over the section ALL and the global ALL.
+        Repeater {
+          model: modelData.sensors || []
+          delegate: Row {
+            width: parent.width
+            height: Style.space(22)
+            spacing: Style.space(8)
+            Text {
+              textFormat: Text.PlainText
+              anchors.verticalCenter: parent.verticalCenter
+              width: parent.width - Style.space(30)
+              elide: Text.ElideRight
+              text: rowLabel(modelData.name || modelData.short)
+              color: host.uiForeground
+              font.family: host.bar.fontFamily
+              font.pixelSize: Style.font.bodySmall
+            }
+            RangeColorPicker {
+              anchors.verticalCenter: parent.verticalCenter
+              value: host.sensorColors[modelData.key] || ""
+              defaultValue: ""
+              foreground: host.uiForeground
+              muted: host.uiMuted
+              background: host.uiBackground
+              popupBorder: host.uiBorder
+              accent: host.uiAccent
+              onChanged: function(hex) { host.setSensorColor(modelData.key, hex) }
             }
           }
         }

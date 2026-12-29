@@ -1478,6 +1478,42 @@ Panel {
   // Sensor keys whose gradual stat-colouring is ticked off (flat colour).
   // arrayFrom: container-backed settings arrays break indexOf/slice (R2-15).
   readonly property var gradualColorOff: arrayFrom(setting("gradualColorOff", []))
+  // Flat colour overrides (2026-12-29): a picked colour replaces the
+  // range gradient entirely for that element. Three levels, most specific
+  // wins: sensorColors[key] > sectionColors[section] > allColor. Empty at
+  // every level = the normal base+stops gradient. Edit via the Colours tab.
+  readonly property var sensorColors: copyObj(setting("sensorColors", ({})))
+  readonly property var sectionColors: copyObj(setting("sectionColors", ({})))
+  readonly property string allColor: setting("allColor", "") || ""
+  // Fill fade: the area under a graph line fades from the line colour at
+  // the trace down to transparent at the baseline (instead of the flat
+  // 13% alpha band). Toggle via the Colours tab.
+  readonly property bool fillFade: setting("fillFade", false) === true
+  // Effective flat colour for a sensor key in a section, or "" when the
+  // gradient system should apply. Individual beats section beats global.
+  function flatColorFor(key, section) {
+    if (key && root.sensorColors[key]) return root.sensorColors[key]
+    if (section && root.sectionColors[section]) return root.sectionColors[section]
+    return root.allColor || ""
+  }
+  function setSensorColor(key, hex) {
+    var c = Object.assign({}, root.sensorColors)
+    if (hex) c[key] = hex
+    else delete c[key]
+    root.persistSettings({ sensorColors: c })
+  }
+  function setSectionColor(section, hex) {
+    var c = Object.assign({}, root.sectionColors)
+    if (hex) c[section] = hex
+    else delete c[section]
+    root.persistSettings({ sectionColors: c })
+  }
+  function setAllColor(hex) {
+    root.persistSettings({ allColor: hex || "" })
+  }
+  function setFillFade(on) {
+    root.persistSettings({ fillFade: on === true })
+  }
   // Manual max/min for a sensor key, or null when unset. Auto-tracked keys
   // report the session peak (highest value since shell start, tracked for
   // every sensor) so colouring, graphs and the Ranges field follow it live;
@@ -1627,6 +1663,10 @@ Panel {
   // keeps the flat base colour.
   function statColor(target, baseColor, pct) {
     var key = root.boundKey(target)
+    // Flat colour override (sensor > section > all) replaces the gradient
+    // entirely — it wins over even the gradual-off tick.
+    var flat = root.flatColorFor(key, root.targetSection(target))
+    if (flat) return root.hexColor(Qt.color(flat))
     if (root.gradualOff(key)) return root.hexColor(baseColor)
     var rng = root.rangeOf(key) || root.defaultRangeOf(key)
     var s = root.sensorByKey(key)
@@ -1771,6 +1811,8 @@ Panel {
   // ticked off reverts to the old levelColor thresholds.
   function diskStatColor(target) {
     var key = root.boundKey(target)
+    var flat = root.flatColorFor(key, root.targetSection(target))
+    if (flat) return root.hexColor(Qt.color(flat))
     if (root.gradualOff(key)) return root.levelColor(root.palDiskBar, root.targetFrac(target))
     return root.statColor(target, root.palDiskBar, true)
   }
@@ -2854,6 +2896,11 @@ Panel {
     // `section` explicitly (targets whose resolved key keySection() can't map);
     // otherwise resolve from the buffer key.
     var heatSection = canvas.section || root.keySection(key)
+    // Flat colour override for this canvas's sensor (sensor > section > all):
+    // when set, the primary series draws flat in that colour — no heat
+    // gradient — matching the readout's statColor override.
+    var flatHex = root.flatColorFor(rk, heatSection)
+    var flatCol = flatHex ? Qt.color(flatHex) : null
     function series(arr, max, color, up, base, noFill, heat, lo) {
       if (arr.length < 2) return
       var span = up ? base - 1 : h - 1 - base
@@ -2921,7 +2968,17 @@ Panel {
       ctx.lineTo(x1, base)
       ctx.lineTo(x0, base)
       ctx.closePath()
-      ctx.fillStyle = Util.alpha(color, 0.13)
+      if (root.fillFade) {
+        // Bottom-to-top fade: transparent at the baseline, line colour at
+        // the trace (the fill hugs the curve instead of a flat band). The
+        // trace end peaks a little above the flat 13% so the fade reads.
+        var fg = ctx.createLinearGradient(0, base, 0, up ? base - span : base + span)
+        fg.addColorStop(0, Util.alpha(color, 0))
+        fg.addColorStop(1, Util.alpha(color, 0.35))
+        ctx.fillStyle = fg
+      } else {
+        ctx.fillStyle = Util.alpha(color, 0.13)
+      }
       ctx.fill()
     }
 
@@ -2931,7 +2988,10 @@ Panel {
     var negBase = twoWay ? axisY + 0.75 : h - 1
     var lineCol = canvas.lineColor
     var negCol = canvas.negLineColor || lineCol
-    series(pts, posMax, lineCol, true, posBase, false, true, posLo)
+    // A flat colour override draws the primary series flat (no heat
+    // gradient); the negative series keeps its own identity colour.
+    var posCol = flatCol !== null ? flatCol : lineCol
+    series(pts, posMax, posCol, true, posBase, false, flatCol === null, posLo)
     if (twoWay) series(negPts, negMax, negCol, false, negBase, false, true)
     // Optional overlay (e.g. power on a load graph): scaled to the overlay
     // sensor's effective range (saved, else fixed per-kind default), falling
