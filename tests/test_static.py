@@ -364,7 +364,7 @@ def test_show_case_diagram_checkbox_lives_in_case_tab():
     case_tab = (ROOT / "settings/CaseTab.qml").read_text()
     assert "showCaseDiagram" not in window_tab, "checkbox still in Window tab"
     assert 'text: "Show case diagram tab (CASE)"' in case_tab
-    assert "The CASE tab is hidden — tick" in case_tab
+    assert "CASE tab hidden — tick" in case_tab
     assert "in the Window tab" not in case_tab
     manifest = json.loads((ROOT / "manifest.json").read_text())
     schema = {s["key"]: s for s in manifest["barWidget"]["schema"]}

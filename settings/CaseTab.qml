@@ -45,11 +45,20 @@ Column {
     topPadding: Style.space(10)
     wrapMode: Text.WordWrap
     textFormat: Text.PlainText
-    text: "Which build the CASE tab draws. Both layouts follow your bindings and Ranges-tab colours; the Ridge layout's two GPU fans are separate channels (gpu-fan-1 / gpu-fan-2)."
+    text: "Which build the CASE tab draws. Both layouts follow your bindings and Ranges-tab colours."
     color: host.uiMuted
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.bodySmall
   }
+  Text {
+    textFormat: Text.PlainText
+    text: "LAYOUT"
+    color: host.uiAccent
+    font.family: host.bar.fontFamily
+    font.pixelSize: Style.font.subtitle
+    font.bold: true
+  }
+
   Row {
     width: parent.width
     spacing: Style.space(8)
@@ -88,7 +97,7 @@ Column {
     visible: !host.showCaseDiagram
     wrapMode: Text.WordWrap
     textFormat: Text.PlainText
-    text: "The CASE tab is hidden — tick \"Show case diagram tab (CASE)\" above."
+    text: "CASE tab hidden — tick the box above to show it."
     color: host.uiAccent
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.bodySmall
@@ -152,11 +161,20 @@ Column {
     topPadding: Style.space(10)
     wrapMode: Text.WordWrap
     textFormat: Text.PlainText
-    text: "Pick which sensor feeds each readout in the case diagram. CPU and GPU temps default to their usual sensors; every other readout shows the sensor feeding it automatically and stays hidden in the diagram until you assign it one here. Choosing “no sensor” turns a readout off."
+    text: "Pick the sensor feeding each readout. CPU/GPU temps default; choosing “no sensor” turns a readout off."
     color: host.uiMuted
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.bodySmall
   }
+  Text {
+    textFormat: Text.PlainText
+    text: "SENSOR BINDINGS"
+    color: host.uiAccent
+    font.family: host.bar.fontFamily
+    font.pixelSize: Style.font.subtitle
+    font.bold: true
+  }
+
   Repeater {
     model: caseSensorRows
     Row {

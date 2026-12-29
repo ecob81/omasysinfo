@@ -17,10 +17,19 @@ Column {
     topPadding: Style.space(10)
     wrapMode: Text.WordWrap
     textFormat: Text.PlainText
-    text: "Everything found on this machine. Unchecked sensors are hidden from the Window and Bar tabs."
+    text: "Unchecked sensors are hidden from the Window and Bar tabs."
     color: host.uiMuted
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.bodySmall
+  }
+
+  Text {
+    textFormat: Text.PlainText
+    text: "SENSORS"
+    color: host.uiAccent
+    font.family: host.bar.fontFamily
+    font.pixelSize: Style.font.subtitle
+    font.bold: true
   }
 
   // C5: All/None — tick every sensor on, or off.

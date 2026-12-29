@@ -22,6 +22,15 @@ Column {
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.bodySmall
   }
+  Text {
+    textFormat: Text.PlainText
+    text: "DASHBOARD"
+    color: host.uiAccent
+    font.family: host.bar.fontFamily
+    font.pixelSize: Style.font.subtitle
+    font.bold: true
+  }
+
   Row {
     visible: host.ramTempPresent() && host.ramPsiPresent()
     width: parent.width
@@ -75,6 +84,15 @@ Column {
       font.pixelSize: Style.font.body
     }
   }
+  Text {
+    textFormat: Text.PlainText
+    text: "SAMPLING"
+    color: host.uiAccent
+    font.family: host.bar.fontFamily
+    font.pixelSize: Style.font.subtitle
+    font.bold: true
+  }
+
   Row {
     width: parent.width
     spacing: Style.space(16)
@@ -167,18 +185,19 @@ Column {
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.bodySmall
   }
+  Text {
+    textFormat: Text.PlainText
+    text: "READINGS"
+    color: host.uiAccent
+    font.family: host.bar.fontFamily
+    font.pixelSize: Style.font.subtitle
+    font.bold: true
+  }
+
   // C5: All/None over the readings; sections keep their own ticks.
   Row {
     width: parent.width
     spacing: Style.space(10)
-    Text {
-      textFormat: Text.PlainText
-      anchors.verticalCenter: parent.verticalCenter
-      text: "Readings:"
-      color: host.uiMuted
-      font.family: host.bar.fontFamily
-      font.pixelSize: Style.font.bodySmall
-    }
     Repeater {
       model: ["All", "None"]
       delegate: Text {

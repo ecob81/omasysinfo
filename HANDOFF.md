@@ -4234,3 +4234,14 @@ typing a name dismisses the stale error. 17/17 + 9/9, deployed, 0 log errors.
 User: too much text everywhere. Shortened: intro paragraph (one line), alert
 explainer (one line), auto-range label, BANDS suffix, and the three alert
 behaviour checkbox labels. Test labels updated. 17/17 + 9/9, deployed, clean.
+
+## 2026-12-29 — Settings tabs tidy-up pass
+
+User: Appearance tab looks great, other tabs messy; keep them fitting
+without scrolling. Consistent pass: accent section headings (SENSORS /
+DASHBOARD / SAMPLING / READINGS / OPTIONS / LAYOUT / SENSOR BINDINGS) in
+the same style as the Appearance tab, condensed helper paragraphs
+(Sensors intro, Case intro/warning/bindings blurb), inline "Readings:"
+label replaced by a heading. Ranges left as-is (headings + condensed
+already). Popup cap ~1380px vs ~950px tallest tab — no scroll risk.
+17/17 + 9/9, qmllint clean, deployed, 0 log errors.

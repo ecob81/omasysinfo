@@ -16,6 +16,15 @@ Column {
   // ~10px gap above its first control as the other tabs.
   Item { width: 1; height: Style.space(10) }
 
+  Text {
+    textFormat: Text.PlainText
+    text: "OPTIONS"
+    color: host.uiAccent
+    font.family: host.bar.fontFamily
+    font.pixelSize: Style.font.subtitle
+    font.bold: true
+  }
+
   // Bar display mode (C3): Value / Icon, laid out on the same
   // two-column grid as the ticks below so "Icon only" sits on the
   // right-hand column. ("Icon+Value" was removed as redundant —
@@ -183,6 +192,15 @@ Text {
 }
 }
     }
+  }
+
+  Text {
+    textFormat: Text.PlainText
+    text: "SENSORS"
+    color: host.uiAccent
+    font.family: host.bar.fontFamily
+    font.pixelSize: Style.font.subtitle
+    font.bold: true
   }
 
   // C5: All/None — every sensor in the bar, or none.
