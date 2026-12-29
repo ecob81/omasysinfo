@@ -3,6 +3,18 @@
 Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
 (CPU/RAM/GPU/disk/WiFi/AI sections + a process table) that opens from the bar.
 
+## 2026-12-29: Redundant global "ALL" row removed from the Colours tab
+
+- The very-top "ALL" row (the `allStops` global gradient override) is gone —
+  it duplicated what ALL SECTIONS already does. The cascade loses its
+  "global ALL" level: sensor → section ALL → section base → theme default.
+- Removed with it: the `allStops` property + `setAllStops` in Panel.qml,
+  the `ga` cascade level in `sensorStopsFor`, the "all" kind in RangesTab's
+  helpers, and the manifest `allStops` schema entry. ALL SECTIONS (which
+  sets the base gradient feeding both graphs and readouts) and the
+  per-section ALL rows stay. Tests updated (picker count 3, allStops/
+  setAllStops pinned as removed) — 18/18. Deployed, restart-shell clean.
+
 ## 2026-12-29: Per-section BASE row removed from the Colours tab
 
 - The Colours tab's per-section "BASE" row (which edited the section's

@@ -518,30 +518,32 @@ def test_range_gradients():
     assert "position: root._c1;" in bar
     assert 'midColor: root.sectionStops("RAM")[0]' in panel
     assert 'endColor: root.sectionStops("Disks")[2]' in panel
-    # Ranges tab Colours: Min/Max-style layout — global ALL SECTIONS / ALL
-    # rows, then per section: separator, title, ALL override, and the
-    # sensors in a two-column grid (the per-section BASE row was removed
-    # 2026-12-29; the base gradient is set via ALL SECTIONS). Every picker
-    # is three bindings into the shared stopValue/stopDefault/commitStop
-    # helpers, so the value cascade and the setters live in one place.
+    # Ranges tab Colours: Min/Max-style layout — the global ALL SECTIONS
+    # row, then per section: separator, title, ALL override, and the
+    # sensors in a two-column grid (the per-section BASE row and the
+    # redundant global ALL row were removed 2026-12-29; the base gradient
+    # is set via ALL SECTIONS). Every picker is three bindings into the
+    # shared stopValue/stopDefault/commitStop helpers, so the value
+    # cascade and the setters live in one place.
     tab = (ROOT / "settings/RangesTab.qml").read_text()
     assert 'import "../appearance"' in tab
     assert "function stopValue(kind, section, key, index)" in tab
     assert "function stopDefault(kind, section, key, index)" in tab
     assert "function commitStop(kind, section, key, index, hex)" in tab
     assert '"secall"' in tab
-    assert tab.count("RangeColorPicker {") == 4
+    assert tab.count("RangeColorPicker {") == 3
     assert "setRangeGradientStop" not in tab
+    assert "setAllStops" not in tab
     assert '"ALL SECTIONS"' in tab
     assert "host.setAllRangeGradientStops(index, hex)" in tab
     assert "function setAllRangeGradientStops(idx, hex)" in panel
     # Gradient overrides (2026-12-29): per-stop cascade sensor > section ALL
-    # > global ALL > section stops > theme default; plus the fill-fade toggle.
+    # > section stops > theme default; plus the fill-fade toggle.
     assert "function stops3(v)" in panel
     assert "function sensorStopsFor(key, section)" in panel
     assert "host.setSensorStop(key, index, hex)" in tab
     assert "host.setSectionAllStops(section, index, hex)" in tab
-    assert "host.setAllStops(index, hex)" in tab
+    assert "setAllStops" not in panel
     assert 'text: "Fill fade:"' in tab
     assert 'host.setFillFade(modelData === "On")' in tab
     assert "if (root.fillFade) {" in panel
@@ -555,7 +557,7 @@ def test_range_gradients():
     assert schema["rangeGradientStops"]["type"] == "object"
     assert schema["sensorStops"]["type"] == "object"
     assert schema["sectionAllStops"]["type"] == "object"
-    assert schema["allStops"]["type"] == "array"
+    assert "allStops" not in schema
     assert schema["fillFade"]["type"] == "bool"
     # global configurable band positions
     assert "readonly property var rangeGradientBands:" in panel

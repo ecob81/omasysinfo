@@ -1479,13 +1479,12 @@ Panel {
   // arrayFrom: container-backed settings arrays break indexOf/slice (R2-15).
   readonly property var gradualColorOff: arrayFrom(setting("gradualColorOff", []))
   // Range-colour stops (2026-12-29): three gradient stops at every level —
-  // per sensor, per section ALL, and global ALL — resolved per stop:
-  // sensor → section ALL → global ALL → the section's own stops → theme
-  // default. A sensor's own stops beat both ALL pickers; an ALL level beats
-  // the section's base stops; an empty stop falls through. Colours tab.
+  // per sensor and per section ALL — resolved per stop: sensor → section
+  // ALL → the section's own stops → theme default. A sensor's own stops
+  // beat the section ALL picker; the ALL level beats the section's base
+  // stops; an empty stop falls through. Colours tab.
   readonly property var sensorStops: copyObj(setting("sensorStops", ({})))
   readonly property var sectionAllStops: stopsFrom(setting("sectionAllStops", {}))
-  readonly property var allStops: arrayFrom(setting("allStops", []))
   // Fill fade: the area under a graph line fades from the line colour at
   // the trace down to transparent at the baseline (instead of the flat
   // 13% alpha band). Toggle via the Colours tab.
@@ -1501,15 +1500,14 @@ Panel {
     return out
   }
   // Effective gradient stops for a sensor: per-stop cascade
-  // sensor → section ALL → global ALL → section → theme default.
+  // sensor → section ALL → section → theme default.
   function sensorStopsFor(key, section) {
     var own = stops3(key ? root.sensorStops[key] : null)
     var sa = stops3(section ? root.sectionAllStops[section] : null)
-    var ga = stops3(root.allStops)
     var sec = stops3(section ? root.rangeGradientStops[section] : null)
     var d = [root.palUsageWarn, root.palUrgent, root.palUrgent]
     return [0, 1, 2].map(function (i) {
-      var h = own[i] || sa[i] || ga[i] || sec[i]
+      var h = own[i] || sa[i] || sec[i]
       return h ? Qt.color(h) : d[i]
     })
   }
@@ -1528,11 +1526,6 @@ Panel {
     if (arr.every(function (h) { return !h })) delete s[section]
     else s[section] = arr
     root.persistSettings({ sectionAllStops: s })
-  }
-  function setAllStops(index, hex) {
-    var arr = stops3(root.allStops)
-    arr[index] = hex || ""
-    root.persistSettings({ allStops: arr })
   }
   function setFillFade(on) {
     root.persistSettings({ fillFade: on === true })

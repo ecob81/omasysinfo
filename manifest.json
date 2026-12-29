@@ -373,13 +373,6 @@
         "description": "Per-section gradient overrides {\"<Section>\": [\"#rrggbb\",\"#rrggbb\",\"#rrggbb\"]} — these stops beat the section's base range colours for every sensor in it; empty stops fall through. Individual sensor stops still win. Edit via the Ranges tab (Colours)."
       },
       {
-        "key": "allStops",
-        "type": "array",
-        "label": "Global gradient override",
-        "defaultValue": ["", "", ""],
-        "description": "Global gradient override — three stops that beat every section's base range colours; section-ALL and individual stops still win. Empty stops fall through. Edit via the Ranges tab (Colours)."
-      },
-      {
         "key": "fillFade",
         "type": "bool",
         "label": "Fill fade",
