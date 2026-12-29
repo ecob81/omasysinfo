@@ -3,6 +3,25 @@
 Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
 (CPU/RAM/GPU/disk/WiFi/AI sections + a process table) that opens from the bar.
 
+## 2026-12-29: BANDS field never persisted (host.commitBands TypeError)
+
+- User set BANDS to 40/60/80; the disk (and swap) usage bars didn't change.
+  Root cause: the three band TextFields committed via `host.commitBands()`,
+  but `commitBands()` is defined on the RangesTab root — every edit threw
+  `TypeError: Property 'commitBands' of object Panel_QMLTYPE... is not a
+  function` (caught in log.qslog at RangesTab.qml:433/443/453), so nothing
+  was persisted and `rangeGradientBands` stayed at the 70/80/90 defaults.
+- Fix: call `rangesTab.commitBands()`; `commitBands()` now skips non-numeric
+  input instead of writing NaN; added an R3-6-style Connections so the fields
+  re-sync to the effective bands after a commit (typing destroys their
+  one-way bindings; out-of-order entries snap back to 70/80/90).
+- Note for the user: the bars WERE already wired to the Disks/RAM stops —
+  the gradient is anchored to the full track, so stop colours only appear
+  above band1 (70% default). Below that the bar shows its base colour by
+  design (same as graph lines and readouts). Lower BANDS to see them sooner.
+- test_static.py regression pin added (3× `rangesTab.commitBands()`, no
+  `host.commitBands()`). 18/18 pass.
+
 ## 2026-12-29: Picker hex field un-clipped
 
 - RangeColorPicker's hex TextField kept the qs.Ui default 7px vertical

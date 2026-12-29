@@ -545,6 +545,11 @@ def test_range_gradients():
     assert "property real band1: 0.70" in bar
     assert "position: root.band1;" in bar
     assert "function commitBands()" in tab
+    # Regression (2026-12-29): the fields committed via host.commitBands() —
+    # a TypeError (the function lives on the tab root), so edits never
+    # persisted and the usage bars stayed on the default bands.
+    assert tab.count("rangesTab.commitBands()") == 3
+    assert "host.commitBands()" not in tab
     assert 'text: "BANDS:"' in tab
     assert schema["rangeGradientBands"]["type"] == "number[]"
 def test_auto_range_master():

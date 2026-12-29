@@ -20,9 +20,9 @@ Column {
 
   // Persist the three band fields together (one global setting).
   function commitBands() {
-    host.setRangeGradientBands(parseFloat(bandF1.text),
-                               parseFloat(bandF2.text),
-                               parseFloat(bandF3.text))
+    var b1 = parseFloat(bandF1.text), b2 = parseFloat(bandF2.text), b3 = parseFloat(bandF3.text)
+    if (!isFinite(b1) || !isFinite(b2) || !isFinite(b3)) return
+    host.setRangeGradientBands(b1, b2, b3)
   }
 
   // Sensor labels carry their unit ("CPU load %", "RAM used GiB"); the
@@ -430,7 +430,7 @@ Column {
         verticalPadding: Style.space(1)
         anchors.verticalCenter: parent.verticalCenter
         text: String(host.rangeGradientBands[0])
-        onEditingFinished: host.commitBands()
+        onEditingFinished: rangesTab.commitBands()
       }
       TextField {
         id: bandF2
@@ -440,7 +440,7 @@ Column {
         verticalPadding: Style.space(1)
         anchors.verticalCenter: parent.verticalCenter
         text: String(host.rangeGradientBands[1])
-        onEditingFinished: host.commitBands()
+        onEditingFinished: rangesTab.commitBands()
       }
       TextField {
         id: bandF3
@@ -450,7 +450,7 @@ Column {
         verticalPadding: Style.space(1)
         anchors.verticalCenter: parent.verticalCenter
         text: String(host.rangeGradientBands[2])
-        onEditingFinished: host.commitBands()
+        onEditingFinished: rangesTab.commitBands()
       }
       Text {
         anchors.verticalCenter: parent.verticalCenter
@@ -459,6 +459,18 @@ Column {
         color: host.uiMuted
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
+      }
+      // Typing destroys the fields' one-way text bindings, so a commit (or
+      // any settings persist) refreshes them explicitly — including snapping
+      // back to the effective defaults after an out-of-order entry (R3-6).
+      Connections {
+        target: host
+        function onPaintRevisionChanged() {
+          if (bandF1.activeFocus || bandF2.activeFocus || bandF3.activeFocus) return
+          bandF1.text = String(host.rangeGradientBands[0])
+          bandF2.text = String(host.rangeGradientBands[1])
+          bandF3.text = String(host.rangeGradientBands[2])
+        }
       }
     }
 
