@@ -4300,3 +4300,30 @@ working sensor rows use — with spacer `cellW - 152` so MIN lands at
 offset 140 (= min field) and MAX at 200 (= max field). If this still
 misrenders, the next suspect is the Item spacers' width bindings, not the
 cell widths.
+
+## 2026-12-29 (cont.) — MIN/MAX caption alignment: REAL root cause found
+The previous entry guessed "the Item spacers' width bindings" were the
+suspect. That guess was wrong — the binding `rangeGroup.cellW -
+Style.space(152)` evaluates correctly (134px at the measured cellW).
+Diagnosed live with grim screenshots + a temporary accent-colour probe
+Rectangle inside the spacer (removed before commit).
+
+Real cause: **a zero-height `Item` inside a `Row` reserves no width.**
+The caption spacer `Item { width: rangeGroup.cellW - Style.space(152) }`
+had no height, so the Row collapsed it to 0 and MIN/MAX piled up at the
+cell's left edge (~140px left of the input boxes). Verified by toggling
+only the height: no height -> MIN at cell-left; `height: Style.space(18)`
+-> MIN lands over the min box. Same width binding both ways, so height
+is the sole variable.
+
+Fix: give the spacer an explicit height — `Item { width:
+rangeGroup.cellW - Style.space(152); height: Style.space(18) }`. Comment
+in RangesTab.qml documents the gotcha. Confirmed on screen: caption MIN
+x~2290 over min box ~2301, MAX x~2350 over max box ~2361 (CPU load row).
+Tests 18/18 static + 9/9 sampler green; deployed md5 efa1ddd7 (repo =
+plugin copy); shell restarted, log clean (only the benign host-portal
+QDBus warning).
+
+Lesson for future Row layouts: any invisible spacer Item needs an explicit
+height (or use a Rectangle/visible element) or the Row won't reserve its
+width.

@@ -249,8 +249,10 @@ Column {
             spacing: Style.space(6)
             // The row's min field starts at cellW-146 (tick 14 + 6 +
             // label + 6); MIN follows this spacer with one 6px gap, so
-            // the spacer is cellW-152.
-            Item { width: rangeGroup.cellW - Style.space(152) }
+            // the spacer is cellW-152. The explicit height is required:
+            // a zero-height Item in a Row reserves no width and the
+            // spacer collapses, piling MIN/MAX at the cell's left edge.
+            Item { width: rangeGroup.cellW - Style.space(152); height: Style.space(18) }
             Text {
               width: Style.space(54)
               textFormat: Text.PlainText
