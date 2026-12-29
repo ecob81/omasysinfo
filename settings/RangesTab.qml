@@ -255,6 +255,7 @@ Column {
             Item { width: rangeGroup.cellW - Style.space(152); height: Style.space(18) }
             Text {
               width: Style.space(54)
+              horizontalAlignment: Text.AlignHCenter
               textFormat: Text.PlainText
               text: "MIN"
               color: host.uiMuted
@@ -263,6 +264,7 @@ Column {
             }
             Text {
               width: Style.space(54)
+              horizontalAlignment: Text.AlignHCenter
               textFormat: Text.PlainText
               text: "MAX"
               color: host.uiMuted
