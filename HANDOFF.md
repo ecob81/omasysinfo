@@ -4208,3 +4208,10 @@ field and back. Cause: commitRename() read root.renameText, which only syncs
 via onEditingFinished (focus-out); clicking Save does not defocus the field,
 so the stale old name was submitted. Fix: commitRename(fieldText) and the
 Save MouseArea passes renameField.text live. 17/17 + 9/9, deployed, clean.
+
+## 2026-12-29 — No empty popup for empty dropdowns
+
+Clicking the placeholder My Themes dropdown ("No saved themes") opened an
+empty popup — just its border padding, a stray thin line. FlatDropdown now
+refuses to open when options.length === 0 (mouse and keyboard paths).
+17/17 + 9/9, qmllint clean, deployed, 0 log errors.

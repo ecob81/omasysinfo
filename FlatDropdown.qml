@@ -70,7 +70,8 @@ Item {
     Keys.onPressed: function(event) {
       if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
           || event.key === Qt.Key_Space || event.key === Qt.Key_Down || event.text === "j") {
-        popup.opened ? popup.close() : popup.open()
+        if (root.options.length > 0)
+          popup.opened ? popup.close() : popup.open()
         event.accepted = true
       } else if (event.key === Qt.Key_Escape && popup.opened) {
         popup.close(); event.accepted = true
@@ -108,6 +109,7 @@ Item {
       cursorShape: Qt.PointingHandCursor
       onClicked: {
         trigger.forceActiveFocus()
+        if (root.options.length === 0) return   // nothing to pick: no empty popup
         popup.opened ? popup.close() : popup.open()
       }
     }
