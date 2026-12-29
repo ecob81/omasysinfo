@@ -4258,3 +4258,31 @@ section heading, hover ~400ms. New `hintsEnabled` bool setting (default
 true, manifest schema + defaults) toggled by a small Hints tick at the
 right end of the tab band, visible on every tab. Headings kept their
 10px top padding. 17/17 + 9/9, qmllint clean, deployed, 0 log errors.
+
+## 2026-12-29 — Ranges tab split: new Alerts tab + row tidy-up
+
+User critiqued the Ranges tab from a screenshot, approved items 1/2/3/5/6/7/9
+and asked for a 2-tab split. Shipped (3703f6b + 96a8daa, pushed):
+- **Alerts tab** (`settings/AlertsTab.qml`): THRESHOLD ALERTS (4 fields) +
+  ALERT BEHAVIOUR (3 checkboxes) moved out of RangesTab.qml. Tab band now
+  Sensors/Window/Bar/Ranges/**Alerts**/Appearance/Case — Appearance index
+  4→5, Case 5→6 (test_static updated). Threshold labels dropped their
+  in-label units; unit suffixes (% / % of range / RPM) sit after each field.
+- **rowLabel()** (RangesTab): strips trailing unit words
+  (GiB|%|°C|W|RPM|MB/s|GHz|MHz|V|A) from sensor row labels — "RAM used GiB"
+  → "RAM used" + the % unit column (items 1+5: unit shown once, after max).
+- **MIN/MAX captions** row above the per-sensor grid, aligned to the row
+  cell geometry (spacer cellW-146, MIN 54, MAX 54, spacer 26) — item 3.
+- **RANGE COLOURS** hover tooltip: legend low→high stops + empty=default.
+  Kept the [amber, red, red] defaults — the double red is the documented
+  "unified alarm-red top end" (2026-12-28 user decision); told the user it
+  can be changed if wanted — item 2.
+- **Gradual All/None** are now Ui/Buttons with tooltips — item 7. GOTCHA:
+  Ui/Button exposes `fontFamily`/`fontSize`, NOT `font.*` (first attempt
+  crashed the widget: "Cannot assign to non-existent property font").
+- **Section titles** (CPU/MEMORY/AQUAERO/…): uiMuted → uiAccent — item 9.
+- Item 6 (AQUAERO/WIFI/DISK ordering) NOT done: sensor order = the user's
+  dashboard/binding order; a generic kind-sort worsens e.g. MEMORY
+  (RAM used would land last). Raised with the user instead.
+- 18/18 static (new test_alerts_tab_split) + 9/9 sampler, deployed MATCH,
+  "shell ready", 0 log errors.
