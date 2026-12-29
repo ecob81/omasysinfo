@@ -207,46 +207,9 @@ Column {
     }
   }
 
-  // Column captions for the grid below. Each cell mirrors a sensor
-  // row's fixed parts — tick(14) + 6, label + 6, then min(54), max(54),
-  // unit(26) — so MIN/MAX sit exactly over the fields. Widths derive
-  // from the tab's own width (the sensor rows' pattern); a Repeater
-  // delegate's `parent.width` does not resolve here and collapsed the
-  // spacers to zero.
-  Row {
-    id: captionRow
-    width: parent.width
-    spacing: Style.space(16)
-    Repeater {
-      model: 2
-      delegate: Row {
-        readonly property real cellW: (captionRow.width - Style.space(16)) / 2
-        width: cellW
-        spacing: Style.space(6)
-        // Mirrors the row's tick+label column: the row's min field
-        // starts at cellW-146 after two gaps; MIN follows the spacer
-        // with one gap, so the spacer is cellW-152.
-        Item { width: cellW - Style.space(152) }
-        Text {
-          width: Style.space(54)
-          textFormat: Text.PlainText
-          text: "MIN"
-          color: host.uiMuted
-          font.family: host.bar.fontFamily
-          font.pixelSize: Style.font.bodySmall
-        }
-        Text {
-          width: Style.space(54)
-          textFormat: Text.PlainText
-          text: "MAX"
-          color: host.uiMuted
-          font.family: host.bar.fontFamily
-          font.pixelSize: Style.font.bodySmall
-        }
-        Item { width: Style.space(26) }
-      }
-    }
-  }
+  // (The MIN/MAX column captions live inside the first section's group
+  // below — a standalone row here could not resolve the tab width
+  // reliably and collapsed its spacers twice.)
 
   Repeater {
     model: host.rangesGroups || []
@@ -271,6 +234,41 @@ Column {
           anchors.horizontalCenter: parent.horizontalCenter
           color: host.uiMuted
           opacity: 0.4
+        }
+      }
+      // MIN/MAX column captions above the first section's grid. The
+      // cells reuse rangeGroup.cellW — the exact width source the sensor
+      // rows use — so MIN/MAX sit over the fields by construction.
+      Row {
+        visible: index === 0
+        spacing: Style.space(16)
+        Repeater {
+          model: 2
+          delegate: Row {
+            width: rangeGroup.cellW
+            spacing: Style.space(6)
+            // The row's min field starts at cellW-146 (tick 14 + 6 +
+            // label + 6); MIN follows this spacer with one 6px gap, so
+            // the spacer is cellW-152.
+            Item { width: rangeGroup.cellW - Style.space(152) }
+            Text {
+              width: Style.space(54)
+              textFormat: Text.PlainText
+              text: "MIN"
+              color: host.uiMuted
+              font.family: host.bar.fontFamily
+              font.pixelSize: Style.font.bodySmall
+            }
+            Text {
+              width: Style.space(54)
+              textFormat: Text.PlainText
+              text: "MAX"
+              color: host.uiMuted
+              font.family: host.bar.fontFamily
+              font.pixelSize: Style.font.bodySmall
+            }
+            Item { width: Style.space(26) }
+          }
         }
       }
       Row {

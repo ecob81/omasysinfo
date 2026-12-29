@@ -4286,3 +4286,17 @@ and asked for a 2-tab split. Shipped (3703f6b + 96a8daa, pushed):
   (RAM used would land last). Raised with the user instead.
 - 18/18 static (new test_alerts_tab_split) + 9/9 sampler, deployed MATCH,
   "shell ready", 0 log errors.
+
+### MIN/MAX caption alignment (follow-up, 3480876 -> next)
+
+The standalone caption Row above the sections failed twice: its cells
+computed width from `parent.width` (v1) and from an id-bound caption row
+(v2), and the spacers collapsed both times — MIN/MAX landed at the cell's
+left edge instead of over the fields. Root cause never fully pinned down
+(Repeater-delegate width resolution in this shell), so the caption moved
+INSIDE the first section's rangeGroup delegate (`visible: index === 0`)
+and its cells now reuse `rangeGroup.cellW` — the exact width source the
+working sensor rows use — with spacer `cellW - 152` so MIN lands at
+offset 140 (= min field) and MAX at 200 (= max field). If this still
+misrenders, the next suspect is the Item spacers' width bindings, not the
+cell widths.
