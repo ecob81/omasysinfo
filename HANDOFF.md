@@ -5,6 +5,10 @@ Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
 
 ## 2026-12-29 (later): Black readouts fixed — gradient ramp maths
 
+- Power overlays (cpu/gpu power lines on the usage graphs) now follow the
+  section range gradient by their own value/key (`series()` heatKey param,
+  commit `21ccfca`); they were flat amber before.
+
 - Symptom: RAM used / WiFi temp (and any value in the 50–90 % zone) rendered
   black; log showed `QTextHtmlParser: Unknown color name '#108020d'` etc.
 - Cause: `gradientColor()`'s 2nd/3rd ramps divided by half a band
