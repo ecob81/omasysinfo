@@ -338,7 +338,11 @@ Column {
         visible: root.countKeys(host.appearanceOverrides) > 0
         textFormat: Text.PlainText
         text: "Reset colours"
-        color: host.uiAccent
+        // Deliberately NOT host.uiAccent: the escape hatch must stay visible
+        // even when the user's own Accent override makes it unreadable
+        // (review2 A2). uiChrome.accent is the theme/default accent, immune
+        // to appearanceOverrides.
+        color: Qt.color(host.uiChrome.accent)
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
         MouseArea {

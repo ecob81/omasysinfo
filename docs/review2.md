@@ -48,6 +48,14 @@ without re-doing the investigation.
   test guarding whichever is chosen.
 
 ### A2. Settings readability under extreme chrome picks (low)
+
+**PARTIAL (2026-12-29):** the trap is defused — "Reset colours" now paints with
+`uiChrome.accent` (the theme/default accent), which `appearanceOverrides`
+cannot touch, so the escape hatch stays visible even when the user's own
+Accent override hides it. The full minimum-contrast guard is still open: the
+settings tabs bind `host.ui*` directly in ~230 places, so a settings-scoped
+guard needs either a new resolution layer for the popup or an app-wide change
+(the review deliberately scoped it to settings). Not a low-hanging fix.
 - **Where:** `Panel.qml` chrome roles (`Muted`, `CardFg`, `CardBg`); the
   settings popup (`SettingsPopup.qml` + `settings/*.qml`) renders with them.
 - **Issue:** picking a near-background Muted/foreground colour makes the
@@ -59,6 +67,12 @@ without re-doing the investigation.
   Keep raw override values stored so the swatch still shows the pick.
 
 ### A3. RangeColorPicker popup clamping edge cases (low)
+
+**FIXED (2026-12-29):** `positionPopup()` now shrinks the popup to the window
+width (min 60px) before the x clamp runs; the contentItem/svArea/hueBar/preset
+Flow are width-bound to the popup, so they shrink with it and the SV/hue
+canvases redraw at the new size. Recomputed from `spectrumWidth` on every
+open, so widening the window restores the full size next time.
 - **Where:** `appearance/RangeColorPicker.qml`, `positionPopup()`.
 - **Issue:** the vertical flip works, but if the settings window is ever
   narrower than the popup (`spectrumWidth + padding`) the horizontal clamp
@@ -68,6 +82,11 @@ without re-doing the investigation.
   clamping x. Verify by temporarily shrinking the settings contentWidth.
 
 ### A4. `palWifiGraphBg` bypasses the palette pipeline (low, consistency)
+
+**FIXED (2026-12-29):** behaviour kept, comment added above the property
+explaining the deliberate two-level fallback (own pick → Graph background with
+overrides) that `palColor()` can't express, plus a pointer to the test that
+pins the resolution order.
 - **Where:** `Panel.qml` `palWifiGraphBg`.
 - **Issue:** it reads `root.appearanceOverrides.WifiGraphBg` directly instead
   of going through `palColor`, so any future change to resolution order
@@ -79,6 +98,12 @@ without re-doing the investigation.
   `palColorForWifiBg()` used by both.
 
 ### A5. GraphCanvas transparent-colour sentinel (low, fragility)
+
+**FIXED (2026-12-29):** `paintGraph()` now tests the sentinels with
+`root.colourSet()` — an explicit alpha check that handles both 0xAARRGGBB
+numbers and colour objects (transparent is 0 under both; an opaque-black pick
+no longer risks being mistaken for "unset") — for `bgFill`, `negLineColor`,
+`overlayColor` and `overlay2Color`. GraphCanvas docblock updated to match.
 - **Where:** `GraphCanvas.qml` header comment; `Panel.paintGraph()` fallbacks
   (`canvas.bgFill || root.palGraphBg` etc.).
 - **Issue:** the "transparent = falsy" trick relies on QML colour→JS number
@@ -89,6 +114,11 @@ without re-doing the investigation.
   `paintGraph`, and note it in the GraphCanvas docblock.
 
 ### A6. Appearance-tab height on smaller screens (low, verify)
+
+**VERIFIED (2026-12-29), no change needed:** rows are 18px tall with
+`Style.font.bodySmall` = 11px (`fontPx(0.917)`); even at inflated font scales
+the text clears the row, so nothing clips at 1080p or below. The popup scrolls
+as designed.
 - **Where:** `appearance/AppearanceTab.qml` (compacted to 18px rows,
   4px spacing).
 - **Issue:** compaction was verified at 3440×1440. On 1920×1080 the settings

@@ -358,6 +358,15 @@ def test_white_grey_in_theme_dropdown_with_overrides():
     assert 'host.setAppearanceMode("plugin")' in tab
     assert 'host.setAppearanceMode("grey")' in tab
     assert "paletteActive" not in tab, "palette radio selection code remains"
+    # A2 escape hatch (review2): "Reset colours" must stay visible even when
+    # the user's own Accent override hides it — it uses the theme chrome
+    # accent, which appearanceOverrides cannot touch.
+    assert "Qt.color(host.uiChrome.accent)" in tab
+    # A3 (review2): the colour popup shrinks to fit narrow windows instead
+    # of clipping; contents follow the popup width.
+    picker = (ROOT / "appearance/RangeColorPicker.qml").read_text()
+    assert "popup.width = Math.min(fullW, Math.max(winW, 60))" in picker
+    assert "width: popup.width - 2 * popup.padding" in picker
     assert "host.appearanceOverrides[id]" in tab and "root.basePalette[id]" in tab
     assert 'opacity: host.appearanceMode === "grey"' not in tab
     assert "Ignored while White / grey" not in tab
@@ -515,11 +524,18 @@ def test_range_gradients():
     assert "root.sensorStopsFor(hk, heatSection)" in panel
     # Regression (2026-12-29): the power overlays (cpu/gpu power) colour by
     # their own key + the canvas section's gradient, not a flat overlayColor.
-    assert "series(ov, ovMax, canvas.overlayColor || root.uiUrgent, true, posBase, true, true, ovLo, extraKey)" in panel
+    assert "series(ov, ovMax, root.colourSet(canvas.overlayColor) ? canvas.overlayColor : root.uiUrgent, true, posBase, true, true, ovLo, extraKey)" in panel
+    # A5 regression (review2): GraphCanvas colour sentinels are tested with an
+    # explicit alpha check (colourSet), never truthiness — opaque black must
+    # not fall back, transparent must.
+    assert "function colourSet(c)" in panel
+    assert "root.colourSet(canvas.bgFill) ? canvas.bgFill : root.palGraphBg" in panel
+    assert "root.colourSet(canvas.negLineColor) ? canvas.negLineColor : lineCol" in panel
+    assert "root.colourSet(canvas.overlay2Color) ? canvas.overlay2Color : root.uiUrgent" in panel
     # Two-way graphs: the negative direction colours by its own sensor key.
     assert "series(negPts, negMax, negCol, false, negBase, false, true, undefined, extraKey)" in panel
     # C5 regression (2026-12-29): the vram-tj overlay follows the gradient too.
-    assert "series(ov2, ov2Max, canvas.overlay2Color || root.uiUrgent, true, posBase, true, true, ov2Lo, extraKey2)" in panel
+    assert "series(ov2, ov2Max, root.colourSet(canvas.overlay2Color) ? canvas.overlay2Color : root.uiUrgent, true, posBase, true, true, ov2Lo, extraKey2)" in panel
     # C4 regression (2026-12-29): disk rate readouts + bar values fade through
     # statColor like every other sensor (were flat palDiskRead/palDiskWrite).
     assert "color: root.statColor(readTarget, root.palDiskRead)" in panel

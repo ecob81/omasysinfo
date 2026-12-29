@@ -14,7 +14,10 @@ Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
   colour items remain. Case diagram now has its own band positions
   (`diagramGradientBands`, Colours tab DIAGRAM row) — `rangeStyle` passes
   them to `fadeColor`/`gradientColor` (6th param); global BANDS still drives
-  dashboard/graphs/bars.
+  dashboard/graphs/bars. Review2 low-priority items done: A3 (popup shrinks
+  to narrow windows), A4 (comment), A5 (`colourSet` alpha checks), A6
+  (verified, no change); A2 partial — "Reset colours" escape hatch fixed,
+  full contrast guard still open (needs a settings-scoped resolution layer).
 
 - Power overlays (cpu/gpu power lines on the usage graphs) now follow the
   section range gradient by their own value/key (`series()` heatKey param,

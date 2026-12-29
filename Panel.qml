@@ -1690,6 +1690,15 @@ Panel {
                 + hex2(255 * (c1.g + (c2.g - c1.g) * t))
                 + hex2(255 * (c1.b + (c2.b - c1.b) * t))
   }
+  // Explicit "this GraphCanvas colour sentinel was actually set" test
+  // (review2 A5): the colour properties reach paintGraph either as 0xAARRGGBB
+  // numbers or as colour objects — test the alpha, not truthiness. Transparent
+  // is 0 under both forms; an opaque-black pick must NOT fall back.
+  function colourSet(c) {
+    if (c === undefined || c === null) return false
+    if (typeof c === "number") return (c >>> 24) !== 0
+    return c.a > 0
+  }
   // Colour for a target's readout value, matching its graph line: baseColor
   // by default, then the section range gradient by the value's position in
   // the effective range (base held to the first band, stops across the rest).
@@ -2263,7 +2272,12 @@ Panel {
   readonly property color palWifiBarLit: root.palColor("WifiBarLit", "#449dab")
   readonly property color palWifiBarOff: root.palColor("WifiBarOff", "#414868")
   // WiFi graph background: the WifiGraphBg pick wins; unset it follows the
-  // shared Graph background (overrides included).
+  // shared Graph background (overrides included). Deliberately NOT routed
+  // through palColor(): palColor resolves role -> theme -> default in one
+  // step, but this role has a two-level fallback (own pick, then the Graph
+  // background role with its overrides) that palColor can't express. Kept
+  // in sync with test_appearance_roles_independent_per_sensor — if the
+  // resolution order changes, update both (review2 A4).
   readonly property color palWifiGraphBg: root.appearanceOverrides.WifiGraphBg
     ? Qt.color(root.appearanceOverrides.WifiGraphBg) : root.palGraphBg
   readonly property color palAiTitle:    root.palColor("AiTitle", "#e5c07b")
@@ -2865,7 +2879,7 @@ Panel {
     if (!bw) bw = "g"
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     // Graphs sit on a flat dark fill (#24283b) inside a thin box.
-    ctx.fillStyle = canvas.bgFill || root.palGraphBg
+    ctx.fillStyle = root.colourSet(canvas.bgFill) ? canvas.bgFill : root.palGraphBg
     ctx.fillRect(0, 0, canvas.width, canvas.height)
     ctx.strokeStyle = Util.alpha(root.palRule, 1)
     ctx.lineWidth = 1
@@ -3021,7 +3035,7 @@ Panel {
     var posBase = twoWay ? axisY - 0.75 : h - 1
     var negBase = twoWay ? axisY + 0.75 : h - 1
     var lineCol = canvas.lineColor
-    var negCol = canvas.negLineColor || lineCol
+    var negCol = root.colourSet(canvas.negLineColor) ? canvas.negLineColor : lineCol
     series(pts, posMax, lineCol, true, posBase, false, true, posLo)
     // The negative direction colours by its OWN sensor key (write/up), so its
     // gradual tick and stop pickers in Ranges take effect (extraKey = negKey).
@@ -3039,7 +3053,7 @@ Panel {
       var ovRng = extraKey ? (root.rangeOf(extraKey) || root.defaultRangeOf(extraKey)) : null
       var ovMax = (ovRng && ovRng.max > 0) ? ovRng.max : (canvas.overlayMax || 100)
       var ovLo = (!twoWay && ovRng && ovRng.min !== 0 && ovRng.min != null) ? ovRng.min : 0
-      series(ov, ovMax, canvas.overlayColor || root.uiUrgent, true, posBase, true, true, ovLo, extraKey)
+      series(ov, ovMax, root.colourSet(canvas.overlayColor) ? canvas.overlayColor : root.uiUrgent, true, posBase, true, true, ovLo, extraKey)
     }
     // Second overlay (e.g. junction temp on the VRAM graph).
     var ov2 = canvas.overlay2Pts || []
@@ -3047,7 +3061,7 @@ Panel {
       var ov2Rng = extraKey2 ? (root.rangeOf(extraKey2) || root.defaultRangeOf(extraKey2)) : null
       var ov2Max = (ov2Rng && ov2Rng.max > 0) ? ov2Rng.max : (canvas.overlay2Max || 100)
       var ov2Lo = (!twoWay && ov2Rng && ov2Rng.min !== 0 && ov2Rng.min != null) ? ov2Rng.min : 0
-      series(ov2, ov2Max, canvas.overlay2Color || root.uiUrgent, true, posBase, true, true, ov2Lo, extraKey2)
+      series(ov2, ov2Max, root.colourSet(canvas.overlay2Color) ? canvas.overlay2Color : root.uiUrgent, true, posBase, true, true, ov2Lo, extraKey2)
     }
   }
 

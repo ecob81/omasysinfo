@@ -146,6 +146,13 @@ Item {
     var scene = root.mapToItem(null, 0, 0)
     var winW = win ? win.width : 100000
     var winH = win ? win.height : 100000
+    // A window narrower than the popup would clip both ends once the x
+    // clamp runs (review2 A3): shrink the popup to fit; its contents
+    // (contentItem/svArea/hueBar/Flow) are width-bound to the popup, so
+    // they follow. Recomputed from spectrumWidth on every open, so
+    // widening the window restores the full size next time.
+    var fullW = root.spectrumWidth + 2 * popup.padding
+    popup.width = Math.min(fullW, Math.max(winW, 60))
     var h = popup.implicitHeight + 2 * popup.padding
       + trigger.height + Style.spacing.xxs
     popup.y = (scene.y + h > winH)
@@ -176,7 +183,7 @@ Item {
     }
 
     contentItem: Column {
-      width: root.spectrumWidth
+      width: popup.width - 2 * popup.padding
       spacing: Style.space(6)
 
       // Live preview swatch + hex readout of the internal state.
@@ -218,7 +225,7 @@ Item {
       // Saturation / value square at the current hue.
       Item {
         id: svArea
-        width: root.spectrumWidth
+        width: parent.width
         height: root.spectrumHeight
 
         Canvas {
@@ -270,7 +277,7 @@ Item {
       // Hue slider: full rainbow.
       Rectangle {
         id: hueBar
-        width: root.spectrumWidth
+        width: parent.width
         height: Style.space(12)
         radius: Style.space(2)
         gradient: Gradient {
@@ -306,7 +313,7 @@ Item {
 
       // Quick presets + Default (wraps inside the popup width).
       Flow {
-        width: root.spectrumWidth
+        width: parent.width
         spacing: Style.space(4)
 
         Rectangle {

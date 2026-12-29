@@ -9,6 +9,14 @@ semantic versioning. Development builds toward the next release carry an
 ## [Unreleased]
 
 ### Changed
+- Review2 low-priority polish (2026-12-29): the colour popup now shrinks to
+  fit narrow settings windows instead of clipping (A3); GraphCanvas colour
+  sentinels are tested with an explicit alpha check (`colourSet`) instead of
+  truthiness, so an opaque-black pick is never mistaken for "unset" (A5);
+  "Reset colours" uses the theme chrome accent so an Accent override can't
+  hide the escape hatch (A2, partial — full contrast guard still open);
+  `palWifiGraphBg`'s deliberate palette bypass is now documented (A4);
+  Appearance-tab rows verified not to clip at 1080p (A6, no change).
 - Graph lines now follow the readout text's colouring exactly (2026-12-29):
   the line gradient is gated by the same per-sensor **gradual** tick as the
   value text (a sensor ticked off draws a flat line, one ticked on climbs from
