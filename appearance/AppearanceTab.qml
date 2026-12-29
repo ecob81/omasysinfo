@@ -133,74 +133,89 @@ Column {
     return out
   }
 
-  // ---- base palette --------------------------------------------------------
-  Text {
-    textFormat: Text.PlainText
-    text: "BASE PALETTE"
-    color: host.uiAccent
-    font.family: host.bar.fontFamily
-    font.pixelSize: Style.font.subtitle
-    font.bold: true
-  }
-
-  // Two dropdowns side by side: the base palette (plugin default, follow or
-  // pin an Omarchy theme, white/grey monochrome — non-empty sentinels keep
-  // the trigger out of the muted placeholder state) and the saved custom
-  // themes (selecting one applies its base + colours).
+  // ---- base palette + my themes -------------------------------------------
+  // Two labelled dropdowns side by side: the base palette (plugin default,
+  // follow or pin an Omarchy theme, white/grey monochrome — non-empty
+  // sentinels keep the trigger out of the muted placeholder state) and the
+  // saved custom themes (selecting one applies its base + colours).
   Row {
     width: parent.width
     spacing: Style.space(8)
 
-    FlatDropdown {
+    Column {
       width: Style.space(260)
-      foreground: host.uiForeground
-      muted: host.uiMuted
-      background: host.uiBackground
-      popupBorder: host.uiBorder
-      accent: host.uiAccent
-      value: root.themeDisplayValue
-      options: {
-        var out = [
-          { value: root.pluginValue, label: "Plugin default (Tokyo Night)" },
-          { value: root.followValue, label: "Follow current OS theme" },
-          { value: root.greyValue, label: "White / grey (monochrome)" }
-        ]
-        var names = host.omarchyThemes || []
-        for (var i = 0; i < names.length; i++)
-          out.push({ value: names[i], label: AT.themeLabel(names[i]) })
-        if (host.colorsModified) {
-          // Individual colours on top of the theme: show "Custom" for the
-          // currently selected entry instead of its name.
-          var dv = root.themeDisplayValue
-          var found = false
-          for (var j = 0; j < out.length; j++) {
-            if (out[j].value === dv) { out[j] = { value: dv, label: "Custom" }; found = true; break }
-          }
-          if (!found) out.push({ value: dv, label: "Custom" })
-        }
-        return out
+      spacing: Style.space(4)
+      Text {
+        textFormat: Text.PlainText
+        text: "BASE PALETTE"
+        color: host.uiAccent
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.subtitle
+        font.bold: true
       }
-      onChanged: function(v) {
-        if (v === root.themeDisplayValue) return   // re-pick of the current entry: no-op
-        if (v === root.pluginValue) host.setAppearanceMode("plugin")
-        else if (v === root.greyValue) host.setAppearanceMode("grey")
-        else host.setAppearanceTheme(v === root.followValue ? "" : v)
+      FlatDropdown {
+        width: parent.width
+        foreground: host.uiForeground
+        muted: host.uiMuted
+        background: host.uiBackground
+        popupBorder: host.uiBorder
+        accent: host.uiAccent
+        value: root.themeDisplayValue
+        options: {
+          var out = [
+            { value: root.pluginValue, label: "Plugin default (Tokyo Night)" },
+            { value: root.followValue, label: "Follow current OS theme" },
+            { value: root.greyValue, label: "White / grey (monochrome)" }
+          ]
+          var names = host.omarchyThemes || []
+          for (var i = 0; i < names.length; i++)
+            out.push({ value: names[i], label: AT.themeLabel(names[i]) })
+          if (host.colorsModified) {
+            // Individual colours on top of the theme: show "Custom" for the
+            // currently selected entry instead of its name.
+            var dv = root.themeDisplayValue
+            var found = false
+            for (var j = 0; j < out.length; j++) {
+              if (out[j].value === dv) { out[j] = { value: dv, label: "Custom" }; found = true; break }
+            }
+            if (!found) out.push({ value: dv, label: "Custom" })
+          }
+          return out
+        }
+        onChanged: function(v) {
+          if (v === root.themeDisplayValue) return   // re-pick of the current entry: no-op
+          if (v === root.pluginValue) host.setAppearanceMode("plugin")
+          else if (v === root.greyValue) host.setAppearanceMode("grey")
+          else host.setAppearanceTheme(v === root.followValue ? "" : v)
+        }
       }
     }
 
-    FlatDropdown {
+    Column {
       width: parent.width - Style.space(260) - Style.space(8)
-      foreground: host.uiForeground
-      muted: host.uiMuted
-      background: host.uiBackground
-      popupBorder: host.uiBorder
-      accent: host.uiAccent
-      placeholderText: "No saved themes"
-      value: host.customThemes[host.appearanceTheme] ? host.appearanceTheme : ""
-      options: Object.keys(host.customThemes)
-      onChanged: function(v) {
-        if (v === "" || v === host.appearanceTheme) return
-        host.setAppearanceTheme(v)
+      spacing: Style.space(4)
+      Text {
+        textFormat: Text.PlainText
+        text: "MY THEMES"
+        color: host.uiAccent
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.subtitle
+        font.bold: true
+      }
+      FlatDropdown {
+        width: parent.width
+        foreground: host.uiForeground
+        muted: host.uiMuted
+        background: host.uiBackground
+        popupBorder: host.uiBorder
+        accent: host.uiAccent
+        placeholderText: "No saved themes"
+        value: host.customThemes[host.appearanceTheme] ? host.appearanceTheme : ""
+        options: Object.keys(host.customThemes)
+        onChanged: function(v) {
+          if (v === "" || v === host.appearanceTheme) return
+          host.setAppearanceTheme(v)
+        }
       }
     }
   }
@@ -233,15 +248,6 @@ Column {
   Column {
     width: parent.width
     spacing: Style.space(4)
-
-    Text {
-      textFormat: Text.PlainText
-      text: "MY THEMES"
-      color: host.uiAccent
-      font.family: host.bar.fontFamily
-      font.pixelSize: Style.font.subtitle
-      font.bold: true
-    }
 
     // Save row — always available: snapshots the current colours (and base)
     // under a name. Saving over an existing theme asks first.

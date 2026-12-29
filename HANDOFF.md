@@ -4157,3 +4157,12 @@ it's a custom theme, else ""). Rename swaps in an inline field (Save/Cancel,
 selection follows the new name); Delete reuses the confirm row. Muted hint
 "Pick one of your themes in the dropdown above…" when themes exist but none
 is selected. 17/17 + 9/9, qmllint clean, deployed, 0 log errors.
+
+## 2026-12-29 — MY THEMES heading moved above its dropdown
+
+User: the "MY THEMES" heading should sit above the dropdown box. The dropdown
+Row became two labelled Columns — BASE PALETTE over the base dropdown, MY
+THEMES over the custom-themes dropdown — and the old MY THEMES heading was
+removed from the manager section below (save row / rename / delete stay, now
+heading-less). Block re-indented; 17/17 + 9/9, qmllint clean, deployed,
+0 log errors.

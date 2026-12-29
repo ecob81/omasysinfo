@@ -33,11 +33,11 @@ semantic versioning. Development builds toward the next release carry an
   palette one, which re-applies their colours on top of the saved base. A
   theme captures the base palette mode it was made on (plugin default,
   white/grey, or a pinned/followed Omarchy theme). Saving over an existing
-  theme asks for confirmation; built-in theme names are refused. An always-
-  visible "MY THEMES" section holds the save-current-colours row plus rename
-  and delete, which act on the theme selected in the My Themes dropdown
-  (deleting the selected one keeps the colours as unsaved "Custom"
-  overrides). New `customThemes` object setting.
+  theme asks for confirmation; built-in theme names are refused. Custom
+  themes get their own labelled dropdown beside the base-palette one; an
+  always-visible manager (save-current-colours row, rename, delete) acts on
+  the theme selected in that dropdown (deleting the selected one keeps the
+  colours as unsaved "Custom" overrides). New `customThemes` object setting.
 
 ### Changed
 - Theme and mode picks (including Follow OS / Plugin default / White-grey)
