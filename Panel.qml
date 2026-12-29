@@ -1478,11 +1478,12 @@ Panel {
   // Sensor keys whose gradual stat-colouring is ticked off (flat colour).
   // arrayFrom: container-backed settings arrays break indexOf/slice (R2-15).
   readonly property var gradualColorOff: arrayFrom(setting("gradualColorOff", []))
-  // Flat colour overrides (2026-12-29): a picked colour replaces the
-  // range gradient entirely for that element. Three levels, most specific
-  // wins: sensorColors[key] > sectionColors[section] > allColor. Empty at
-  // every level = the normal base+stops gradient. Edit via the Colours tab.
-  readonly property var sensorColors: copyObj(setting("sensorColors", ({})))
+  // Range-colour overrides (2026-12-29): every Min/Max element gets its own
+  // three gradient stops on the Colours tab; a sensor's stops replace its
+  // section's (per-stop fallthrough when a stop is empty). The ALL pickers
+  // are flat overrides on top: sectionColors[section] > allColor — but a
+  // sensor's own stops win over both. Edit via the Colours tab.
+  readonly property var sensorStops: copyObj(setting("sensorStops", ({})))
   readonly property var sectionColors: copyObj(setting("sectionColors", ({})))
   readonly property string allColor: setting("allColor", "") || ""
   // Fill fade: the area under a graph line fades from the line colour at
@@ -1490,17 +1491,34 @@ Panel {
   // 13% alpha band). Toggle via the Colours tab.
   readonly property bool fillFade: setting("fillFade", false) === true
   // Effective flat colour for a sensor key in a section, or "" when the
-  // gradient system should apply. Individual beats section beats global.
+  // gradient system should apply. A sensor's own stops are the individual
+  // level and beat both ALL pickers; otherwise section ALL beats global ALL.
   function flatColorFor(key, section) {
-    if (key && root.sensorColors[key]) return root.sensorColors[key]
+    if (key && root.hasSensorStops(key)) return ""
     if (section && root.sectionColors[section]) return root.sectionColors[section]
     return root.allColor || ""
   }
-  function setSensorColor(key, hex) {
-    var c = Object.assign({}, root.sensorColors)
-    if (hex) c[key] = hex
-    else delete c[key]
-    root.persistSettings({ sensorColors: c })
+  function hasSensorStops(key) {
+    var a = root.sensorStops[key]
+    return !!(a && a.some(function (h) { return h && /^#[0-9a-fA-F]{6}$/.test(h) }))
+  }
+  function setSensorStop(key, index, hex) {
+    var s = Object.assign({}, root.sensorStops)
+    var arr = (s[key] || ["", "", ""]).slice()
+    arr[index] = hex || ""
+    if (arr.every(function (h) { return !h })) delete s[key]
+    else s[key] = arr
+    root.persistSettings({ sensorStops: s })
+  }
+  // Effective gradient stops for a sensor: its own stop where set, else the
+  // section's (which itself falls back to the theme defaults).
+  function sensorStopsFor(key, section) {
+    var sec = root.sectionStops(section)
+    var own = (key && root.sensorStops[key]) || []
+    return [0, 1, 2].map(function (i) {
+      var h = own[i]
+      return (h && /^#[0-9a-fA-F]{6}$/.test(h)) ? Qt.color(h) : sec[i]
+    })
   }
   function setSectionColor(section, hex) {
     var c = Object.assign({}, root.sectionColors)
@@ -1679,7 +1697,7 @@ Panel {
     // position in the effective range instead of a flat 0%.
     var f = root.fracOf(s)
     var val = (pct && f !== null) ? f * 100 : s.value
-    return root.fadeColor(baseColor, val, rng, root.targetSection(target))
+    return root.fadeColor(baseColor, val, rng, root.targetSection(target), key)
   }
 
   // Range gradient engine: four bands over a sensor's manual range —
@@ -1779,7 +1797,7 @@ Panel {
   // Range fade used by statColor and coreStatColor: with a section, the
   // four-band gradient above; without one (unmapped target), the legacy
   // hold-base-then-alarm-red fade.
-  function fadeColor(base, val, rng, section) {
+  function fadeColor(base, val, rng, section, key) {
     if (val === null || val === undefined || isNaN(val)) return root.hexColor(base)
     if (!rng) return root.hexColor(base)
     var span = rng.max - rng.min
@@ -1791,7 +1809,7 @@ Panel {
       if (frac <= 0.62) return root.hexColor(base)
       return root.blendColor(base, root.palUrgent, (frac - 0.62) / 0.38)
     }
-    return root.gradientColor(base, root.sectionStops(section), frac)
+    return root.gradientColor(base, root.sensorStopsFor(key, section), frac)
   }
 
   // Per-core % has no sensor of its own — it follows the main CPU (cpu-usage)
@@ -1804,7 +1822,7 @@ Panel {
     if (!cp || i >= cp.length || cp[i] === null) return root.hexColor(baseColor)
     if (root.gradualOff(key)) return root.levelColor(baseColor, cp[i] / 100)
     var rng = root.rangeOf(key) || root.defaultRangeOf(key)
-    return root.fadeColor(baseColor, cp[i], rng, "CPU")
+    return root.fadeColor(baseColor, cp[i], rng, "CPU", key)
   }
 
   // Disk used %: gradual fade over the effective range (manual or default);
@@ -1868,7 +1886,7 @@ Panel {
     if (root.gradualOff(key)) return base
     var rng = root.rangeOf(key) || root.defaultRangeOf(key)
     var val = s ? (s.frac !== null && s.frac !== undefined ? s.frac * 100 : s.value) : null
-    return root.fadeColor(base, val, rng, root.targetSection("extra-sensor-1"))
+    return root.fadeColor(base, val, rng, root.targetSection("extra-sensor-1"), key)
   }
 
   // Persist a settings change to this widget's inline shell.json entry —
@@ -2945,7 +2963,7 @@ Panel {
         var g = ctx.createLinearGradient(0, base, 0, up ? base - span : base + span)
         if (heatSection) {
           // Section gradient: base held to band 1, then the three stops.
-          var hs = root.sectionStops(heatSection)
+          var hs = root.sensorStopsFor(rk, heatSection)
           var hb = root.rangeGradientBands
           g.addColorStop(0, Util.alpha(color, 1))
           g.addColorStop(hb[0] / 100, Util.alpha(color, 1))

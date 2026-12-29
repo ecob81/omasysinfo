@@ -361,10 +361,10 @@
         "description": "Global range-gradient band starts [%]: base held 0-b1, colour 1 to b2, colour 2 to b3, colour 3 to 100. Edit via the Ranges tab (BANDS)."
       },
       {
-        "key": "sensorColors",
+        "key": "sensorStops",
         "type": "object",
-        "label": "Sensor flat colours",
-        "description": "Per-sensor flat colour overrides {\"<sensor-key>\": \"#rrggbb\"} — a picked colour replaces the range gradient for that sensor. Wins over section and global colours. Edit via the Ranges tab (Colours)."
+        "label": "Sensor range colours",
+        "description": "Per-sensor gradient stops {\"<sensor-key>\": [\"#rrggbb\",\"#rrggbb\",\"#rrggbb\"]} — replace that sensor's section stops (an empty stop falls back to the section's). Wins over the section/global ALL colours. Edit via the Ranges tab (Colours)."
       },
       {
         "key": "sectionColors",

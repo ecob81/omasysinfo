@@ -486,16 +486,18 @@ def test_range_gradients():
     # theme defaults: amber then alarm red twice
     stops_fn = re.search(r"function sectionStops\(section\) \{.*?\n  \}", panel, re.S).group(0)
     assert "root.palUsageWarn, root.palUrgent, root.palUrgent" in stops_fn
-    # fadeColor takes a section and delegates to the gradient
-    fade = re.search(r"function fadeColor\(base, val, rng, section\) \{.*?\n  \}", panel, re.S).group(0)
-    assert "root.gradientColor(base, root.sectionStops(section), frac)" in fade
+    # fadeColor takes a section + sensor key and delegates to the gradient
+    # with the sensor's own stops (per-stop fallthrough to the section's)
+    fade = re.search(r"function fadeColor\(base, val, rng, section, key\) \{.*?\n  \}", panel, re.S).group(0)
+    assert "root.gradientColor(base, root.sensorStopsFor(key, section), frac)" in fade
     assert "root.targetSection(target)" in panel  # statColor wiring
-    assert 'root.fadeColor(baseColor, cp[i], rng, "CPU")' in panel  # per-core
-    # graphs: heat fade uses the section stops when mapped. Delegates whose
+    assert 'root.fadeColor(baseColor, cp[i], rng, "CPU", key)' in panel  # per-core
+    # graphs: heat fade uses the sensor's own stops (falling back to the
+    # section's) when mapped. Delegates whose
     # resolved key keySection can't map (WiFi net:<iface>, extra-sensor temp
     # slots, k10temp CPU temp) declare `section`; paintGraph prefers it.
     assert "var heatSection = canvas.section || root.keySection(key)" in panel
-    assert "root.sectionStops(heatSection)" in panel
+    assert "root.sensorStopsFor(rk, heatSection)" in panel
     assert 'key.indexOf("net") === 0) return "WiFi"' in panel  # WiFi net: keys
     gc = (ROOT / "GraphCanvas.qml").read_text()
     assert 'property string section: ""' in gc
@@ -531,7 +533,8 @@ def test_range_gradients():
     # Flat colour overrides (2026-12-29): sensor > section > all, each level
     # empty = fall through; plus the graph fill-fade toggle.
     assert "function flatColorFor(key, section)" in panel
-    assert "host.setSensorColor(modelData.key, hex)" in tab
+    assert "function sensorStopsFor(key, section)" in panel
+    assert "host.setSensorStop(sKey, index, hex)" in tab
     assert "host.setSectionColor(secName, hex)" in tab
     assert "host.setAllColor(hex)" in tab
     assert 'text: "Fill fade:"' in tab
@@ -545,7 +548,7 @@ def test_range_gradients():
     manifest = json.loads((ROOT / "manifest.json").read_text())
     schema = {s["key"]: s for s in manifest["barWidget"]["schema"]}
     assert schema["rangeGradientStops"]["type"] == "object"
-    assert schema["sensorColors"]["type"] == "object"
+    assert schema["sensorStops"]["type"] == "object"
     assert schema["sectionColors"]["type"] == "object"
     assert schema["allColor"]["type"] == "string"
     assert schema["fillFade"]["type"] == "bool"

@@ -687,35 +687,41 @@ Column {
             }
           }
         }
-        // Per-sensor flat colour: every element of the Min/Max list gets a
-        // swatch here; a picked colour replaces the gradient for that sensor
-        // only and wins over the section ALL and the global ALL.
+        // Per-sensor range colours: every element of the Min/Max list gets
+        // its own three gradient stops here (same band system as the section
+        // row above). A set stop replaces the section's stop for this sensor;
+        // an empty stop falls back to the section's. Sensor stops win over
+        // the section ALL and the global ALL flat pickers.
         Repeater {
           model: modelData.sensors || []
           delegate: Row {
+            readonly property string sKey: modelData.key
             width: parent.width
             height: Style.space(22)
             spacing: Style.space(8)
             Text {
               textFormat: Text.PlainText
               anchors.verticalCenter: parent.verticalCenter
-              width: parent.width - Style.space(30)
+              width: parent.width - Style.space(76)
               elide: Text.ElideRight
               text: rowLabel(modelData.name || modelData.short)
               color: host.uiForeground
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
             }
-            RangeColorPicker {
-              anchors.verticalCenter: parent.verticalCenter
-              value: host.sensorColors[modelData.key] || ""
-              defaultValue: ""
-              foreground: host.uiForeground
-              muted: host.uiMuted
-              background: host.uiBackground
-              popupBorder: host.uiBorder
-              accent: host.uiAccent
-              onChanged: function(hex) { host.setSensorColor(modelData.key, hex) }
+            Repeater {
+              model: 3
+              delegate: RangeColorPicker {
+                anchors.verticalCenter: parent.verticalCenter
+                value: ((host.sensorStops[sKey] || [])[index]) || ""
+                defaultValue: ((host.rangeGradientStops[secName] || [])[index]) || ""
+                foreground: host.uiForeground
+                muted: host.uiMuted
+                background: host.uiBackground
+                popupBorder: host.uiBorder
+                accent: host.uiAccent
+                onChanged: function(hex) { host.setSensorStop(sKey, index, hex) }
+              }
             }
           }
         }
