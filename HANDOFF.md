@@ -3,6 +3,19 @@
 Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
 (CPU/RAM/GPU/disk/WiFi/AI sections + a process table) that opens from the bar.
 
+## 2026-12-29 (later): Black readouts fixed — gradient ramp maths
+
+- Symptom: RAM used / WiFi temp (and any value in the 50–90 % zone) rendered
+  black; log showed `QTextHtmlParser: Unknown color name '#108020d'` etc.
+- Cause: `gradientColor()`'s 2nd/3rd ramps divided by half a band
+  (`(b3-b2)/2`, `(1-b3)/2`) instead of the full width between stop positions
+  (`(b3-b1)/2`, `(1-b2)/2`), so t reached 2, `blendColor()` extrapolated past
+  the stop colours, and `hexColor()` emitted invalid hex → parser fell back
+  to black. Existed with default bands too; the user's 40/60/80 bands made
+  it obvious.
+- Fix: denominators corrected; regression pin in `test_static.py`.
+  Commit `5fafe22`, deployed, shell restarted clean (instance `op9v6potqt`).
+
 ## 2026-12-29: Graph redline removed; Fill/Line fade are checkboxes
 
 - The legacy section-less **redline** is gone — alarm red no longer touches
