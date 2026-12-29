@@ -4195,3 +4195,8 @@ MY THEMES headings. The Reset colours link left the COLOURS header (now just
 the heading) and sits after Delete in the manager row (same
 countKeys>0 visibility). 8px spacer Item added above the dropdown row.
 17/17 + 9/9, qmllint clean, deployed, 0 log errors.
+
+## 2026-12-29 — Separator between Delete and Reset colours
+
+Small vertical rule (2x12, muted, 0.5 opacity) between Delete and Reset
+colours in the manager row; visible only when both are shown.

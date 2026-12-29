@@ -324,6 +324,16 @@ Column {
           onClicked: root.confirmDelete = root.selectedCustom
         }
       }
+      Rectangle {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: root.selectedCustom !== ""
+                 && root.countKeys(host.appearanceOverrides) > 0
+        width: Style.space(2)
+        height: Style.space(12)
+        radius: Style.space(1)
+        color: host.uiMuted
+        opacity: 0.5
+      }
       Text {
         anchors.verticalCenter: parent.verticalCenter
         visible: root.countKeys(host.appearanceOverrides) > 0
