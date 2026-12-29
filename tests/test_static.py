@@ -371,14 +371,16 @@ def test_show_case_diagram_checkbox_lives_in_case_tab():
     assert "Case settings tab" in schema["showCaseDiagram"]["description"]
 def test_alerts_tab_lives_in_ranges_subtabs():
     # Alerts moved into the Ranges tab as a third sub-tab (2026-12-29):
-    # the top-level Alerts tab is gone; RangesTab offers Ranges / Colours /
-    # Alerts sub-tabs and embeds AlertsTab. Colouring controls (gradual
-    # checkbox, BANDS, per-section RANGE COLOURS) live on the Colours sub-tab.
+    # the top-level Alerts tab is gone; RangesTab offers Min/Max /
+    # Colours / Alerts sub-tabs and embeds AlertsTab. Colouring controls
+    # (gradual checkbox, BANDS, per-section RANGE COLOURS) live on the
+    # Colours sub-tab.
     popup = (ROOT / "SettingsPopup.qml").read_text()
     assert '{ id: "alerts", label: "Alerts" }' not in popup
     assert "AlertsTab {" not in popup
     ranges = (ROOT / "settings" / "RangesTab.qml").read_text()
-    assert '["Ranges", "Colours", "Alerts"]' in ranges
+    assert '["Min/Max", "Colours", "Alerts"]' in ranges
+    assert 'text: "SENSOR RANGES"' in ranges
     assert "AlertsTab {" in ranges
     # The alerts content lives in AlertsTab.qml, not duplicated inline.
     assert "THRESHOLD ALERTS" not in ranges

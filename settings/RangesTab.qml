@@ -7,9 +7,10 @@ import ".."
 import "../appearance"
 
 // Ranges tab content for the settings popup (host = Panel.qml root).
-// Three sub-tabs (2026-12-29): Ranges (min/max per sensor + auto-range),
-// Colours (gradual colouring, gradient bands, per-section stop pickers)
-// and Alerts (thresholds + behaviour, moved in from its own top-level tab).
+// Three sub-tabs (2026-12-29): Min/Max (per-sensor min/max ranges +
+// auto-range), Colours (gradual colouring, gradient bands, per-section
+// stop pickers) and Alerts (thresholds + behaviour, moved in from its
+// own top-level tab).
 Column {
   id: rangesTab
   property var host: null
@@ -32,11 +33,11 @@ Column {
     return String(name || "").replace(/\s+(GiB|%|°C|W|RPM|MB\/s|GHz|MHz|V|A)$/, "")
   }
 
-  // --- Sub-tab bar: Ranges / Colours / Alerts (matches the main tab band) ---
+  // --- Sub-tab bar: Min/Max / Colours / Alerts (matches the main tab band) ---
   Row {
     spacing: Style.space(2)
     Repeater {
-      model: ["Ranges", "Colours", "Alerts"]
+      model: ["Min/Max", "Colours", "Alerts"]
       delegate: Rectangle {
         id: subTab
         readonly property bool active: index === rangesTab.subTab
@@ -65,7 +66,7 @@ Column {
     }
   }
 
-  // ================= Sub-tab 0: RANGES =================
+  // ================= Sub-tab 0: MIN/MAX (sensor ranges) =================
   Column {
     visible: rangesTab.subTab === 0
     width: parent.width
@@ -74,7 +75,7 @@ Column {
     Text {
       textFormat: Text.PlainText
       topPadding: Style.space(10)
-      text: "RANGES"
+      text: "SENSOR RANGES"
       color: host.uiAccent
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.subtitle

@@ -3,6 +3,16 @@
 Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
 (CPU/RAM/GPU/disk/WiFi/AI sections + a process table) that opens from the bar.
 
+## 2026-12-29: Ranges sub-tab rename (kill the "Ranges" triple)
+
+- The Ranges top-tab showed "Ranges" (top tab) / "Ranges" (sub-tab) /
+  "RANGES" (heading) stacked. Sub-tab 0 renamed to **Min/Max** (its
+  contents are the per-sensor MIN/MAX fields + auto-range) and its
+  heading to **SENSOR RANGES**. "Colours"/"Alerts" sub-tabs and all
+  other headings unchanged; top-level tab stays "Ranges" (umbrella).
+- test_static.py pin updated (`["Min/Max", "Colours", "Alerts"]` +
+  `SENSOR RANGES` heading assert). 18/18 pass.
+
 ## 2026-12-29: GPU/VRAM graph colours + ALL SECTIONS picker
 
 - **Fix (`fd83696`):** GPU/VRAM temp graph lines ignored the section range
