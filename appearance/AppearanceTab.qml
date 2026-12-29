@@ -250,8 +250,8 @@ Column {
     width: parent.width
     spacing: Style.space(4)
 
-    // Save + rename/delete in one row: save controls on the left, rename and
-    // delete (acting on the selected theme) pushed right. Saving over an
+    // Save + rename/delete in one row: save controls, then rename and delete
+    // (acting on the selected theme) right after them. Saving over an
     // existing theme asks first; the overwrite stage replaces the row.
     RowLayout {
       width: parent.width
@@ -290,8 +290,6 @@ Column {
           onClicked: root.trySaveTheme(themeNameField.text)
         }
       }
-
-      Item { Layout.fillWidth: true }   // spacer: rename/delete go right
 
       Text {
         Layout.alignment: Qt.AlignVCenter
