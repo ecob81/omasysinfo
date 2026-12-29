@@ -35,8 +35,8 @@ semantic versioning. Development builds toward the next release carry an
   white/grey, or a pinned/followed Omarchy theme). Saving over an existing
   theme asks for confirmation; built-in theme names are refused. Custom
   themes get their own labelled dropdown beside the base-palette one; an
-  always-visible manager (save-current-colours row, rename, delete) acts on
-  the theme selected in that dropdown (deleting the selected one keeps the
+  always-visible manager row — save-current-colours on the left, rename and
+  delete (acting on the selected theme) pushed right — sits below it (deleting the selected one keeps the
   colours as unsaved "Custom" overrides). New `customThemes` object setting.
 
 ### Changed

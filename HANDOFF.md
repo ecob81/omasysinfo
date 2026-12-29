@@ -4166,3 +4166,14 @@ THEMES over the custom-themes dropdown — and the old MY THEMES heading was
 removed from the manager section below (save row / rename / delete stay, now
 heading-less). Block re-indented; 17/17 + 9/9, qmllint clean, deployed,
 0 log errors.
+
+## 2026-12-29 — Save + rename/delete combined into one row
+
+User: rename and delete should sit on the right of the same line as save.
+The manager is now a RowLayout: "Save current colours as:" + field + Save on
+the left, Item{fillWidth} spacer, Rename + Delete right-aligned (visible only
+when a custom theme is selected). Renaming swaps in its own RowLayout stage
+("Rename to:" + field + Save + Cancel + error). Overwrite-confirm row, error
+line and empty hint re-added below (they were caught in an over-broad range
+replace mid-edit — restored and byte-checked; no double-backslash this time).
+17/17 + 9/9, qmllint clean, deployed, 0 log errors.
