@@ -4445,6 +4445,7 @@ Panel {
                     width: (parent.width - Style.space(8)) / 2
                     height: root.sectionGraphH
                     key: root.boundKey("gpu-temp")
+                    section: "GPU"
                     maxValue: 100
                     lineColor: root.palGpuTemp
                   }
@@ -4570,6 +4571,7 @@ Panel {
                     width: parent.width
                     height: root.sectionGraphH
                     key: root.boundKey("vram-temp")
+                    section: "VRAM"
                     overlay2Key: root.boundKey("vram-tj")
                     pts: root.windowTargetVisible("vram-temp")
                       ? (root.hist[root.boundKey("vram-temp")] || []) : []
