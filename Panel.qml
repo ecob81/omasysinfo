@@ -1764,22 +1764,9 @@ Panel {
   function setRangeGradientBands(b1, b2, b3) {
     root.persistSettings({ rangeGradientBands: [Number(b1), Number(b2), Number(b3)] })
   }
-  // Persist one gradient stop ("" clears it back to the theme default).
-  function setRangeGradientStop(section, idx, hex) {
-    var g = Object.assign({}, root.rangeGradientStops)
-    // stopsFrom() guarantees each value is a 3-stop array.
-    var stops = (g[section] || []).slice()
-    while (stops.length < 3) stops.push("")
-    stops[idx] = hex || ""
-    var empty = true
-    for (var i = 0; i < 3; i++) if (stops[i]) empty = false
-    if (empty) delete g[section]
-    else g[section] = stops
-    root.persistSettings({ rangeGradientStops: g })
-  }
   // Set one gradient stop for every section at once (the Ranges tab's
-  // "All sections" row). Same pad-to-3 / drop-when-empty rules as
-  // setRangeGradientStop, applied to every group in one persist call.
+  // "ALL SECTIONS" row). Pad each value to 3 stops, drop a section's
+  // entry when all its stops are empty, one persist call.
   function setAllRangeGradientStops(idx, hex) {
     var g = Object.assign({}, root.rangeGradientStops)
     var groups = root.rangesGroups || []

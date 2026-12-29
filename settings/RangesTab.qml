@@ -35,11 +35,10 @@ Column {
 
   // --- Stop-picker wiring (Colours tab) ------------------------------
   // Every picker row in this tab — the global ALL SECTIONS / ALL rows,
-  // each section's ALL override and base stops, and every per-sensor
-  // cell — is three bindings into these three functions, so the value
-  // cascade and the setters live in exactly one place. kind:
-  // "sections" (ALL SECTIONS), "all" (global ALL), "secall" (section
-  // ALL), "stops" (section base gradient), "sensor" (per-element).
+  // each section's ALL override, and every per-sensor cell — is three
+  // bindings into these three functions, so the value cascade and the
+  // setters live in exactly one place. kind: "sections" (ALL SECTIONS),
+  // "all" (global ALL), "secall" (section ALL), "sensor" (per-element).
   function stopValue(kind, section, key, index) {
     if (kind === "sections") {
       // The ALL SECTIONS swatch shows the stop only while every
@@ -56,11 +55,10 @@ Column {
     }
     if (kind === "all") return ((host.allStops || [])[index]) || ""
     if (kind === "secall") return ((host.sectionAllStops[section] || [])[index]) || ""
-    if (kind === "stops") return ((host.rangeGradientStops[section] || [])[index]) || ""
     return ((host.sensorStops[key] || [])[index]) || ""
   }
   function stopDefault(kind, section, key, index) {
-    if (kind === "sections" || kind === "stops")
+    if (kind === "sections")
       return [host.palUsageWarn, host.palUrgent, host.palUrgent][index]
     if (kind === "secall")
       return ((host.rangeGradientStops[section] || [])[index]) || ""
@@ -74,7 +72,6 @@ Column {
     if (kind === "sections") host.setAllRangeGradientStops(index, hex)
     else if (kind === "all") host.setAllStops(index, hex)
     else if (kind === "secall") host.setSectionAllStops(section, index, hex)
-    else if (kind === "stops") host.setRangeGradientStop(section, index, hex)
     else host.setSensorStop(key, index, hex)
   }
 
@@ -662,7 +659,7 @@ Column {
     }
 
     // Section groups: separator + stop captions (first section) + section
-    // title + the section's ALL / BASE rows + the two-column sensor grid —
+    // title + the section's ALL row + the two-column sensor grid —
     // the Min/Max tab's header recipe, item for item.
     Repeater {
       model: host.rangesGroups || []
@@ -730,8 +727,7 @@ Column {
             font.bold: true
           }
         }
-        // Section-wide rows (full width): the ALL override, then the
-        // section's base gradient stops.
+        // Section-wide row (full width): the ALL override.
         Row {
           width: parent.width
           height: Style.space(24)
@@ -767,35 +763,6 @@ Column {
               popupBorder: host.uiBorder
               accent: host.uiAccent
               onChanged: function(hex) { rangesTab.commitStop("secall", colourGroup.secName, "", index, hex) }
-            }
-          }
-        }
-        Row {
-          width: parent.width
-          height: Style.space(24)
-          spacing: Style.space(8)
-          Text {
-            textFormat: Text.PlainText
-            anchors.verticalCenter: parent.verticalCenter
-            width: Style.space(150)
-            elide: Text.ElideRight
-            text: "BASE"
-            color: host.uiMuted
-            font.family: host.bar.fontFamily
-            font.pixelSize: Style.font.bodySmall
-          }
-          Repeater {
-            model: 3
-            delegate: RangeColorPicker {
-              anchors.verticalCenter: parent.verticalCenter
-              value: rangesTab.stopValue("stops", colourGroup.secName, "", index)
-              defaultValue: rangesTab.stopDefault("stops", colourGroup.secName, "", index)
-              foreground: host.uiForeground
-              muted: host.uiMuted
-              background: host.uiBackground
-              popupBorder: host.uiBorder
-              accent: host.uiAccent
-              onChanged: function(hex) { rangesTab.commitStop("stops", colourGroup.secName, "", index, hex) }
             }
           }
         }

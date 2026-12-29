@@ -3,6 +3,20 @@
 Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
 (CPU/RAM/GPU/disk/WiFi/AI sections + a process table) that opens from the bar.
 
+## 2026-12-29: Per-section BASE row removed from the Colours tab
+
+- The Colours tab's per-section "BASE" row (which edited the section's
+  base gradient `rangeGradientStops` per section) is gone — not needed.
+  The base gradient itself stays: it's still set via the top ALL SECTIONS
+  row (`setAllRangeGradientStops`), still feeds the RAM/Disks graph
+  colours (`sectionStops`) and the cascade's last level (`sensorStopsFor`),
+  and still falls back to theme defaults when unset.
+- Dead code trimmed with it: the "stops" kind in RangesTab's
+  stopValue/stopDefault/commitStop helpers, and Panel.qml's now-unused
+  `setRangeGradientStop` (per-section setter). Tests updated (picker
+  count 4, setRangeGradientStop pinned as removed) — 18/18. Deployed,
+  restart-shell clean, log clean.
+
 ## 2026-12-29: Colours tab — Min/Max layout (separators, titles, 2-column grid)
 
 - Colours sub-tab reorganised to mirror the Min/Max tab exactly: global

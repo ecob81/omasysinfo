@@ -477,7 +477,7 @@ def test_range_gradients():
     assert "function gradientColor(base, stops, frac)" in panel
     assert "function targetSection(target)" in panel
     assert "function keySection(key)" in panel
-    assert "function setRangeGradientStop(section, idx, hex)" in panel
+    assert "function setRangeGradientStop(section, idx, hex)" not in panel  # per-section base row removed 2026-12-29
     assert 'readonly property var rangeGradientStops: stopsFrom(setting("rangeGradientStops", {}))' in panel
     assert "function stopsFrom(v)" in panel
     # band-driven interpolation: positions come from rangeGradientBands
@@ -519,18 +519,19 @@ def test_range_gradients():
     assert 'midColor: root.sectionStops("RAM")[0]' in panel
     assert 'endColor: root.sectionStops("Disks")[2]' in panel
     # Ranges tab Colours: Min/Max-style layout — global ALL SECTIONS / ALL
-    # rows, then per section: separator, title, ALL override, BASE stops,
-    # and the sensors in a two-column grid. Every picker is three bindings
-    # into the shared stopValue/stopDefault/commitStop helpers, so the
-    # value cascade and the setters live in one place.
+    # rows, then per section: separator, title, ALL override, and the
+    # sensors in a two-column grid (the per-section BASE row was removed
+    # 2026-12-29; the base gradient is set via ALL SECTIONS). Every picker
+    # is three bindings into the shared stopValue/stopDefault/commitStop
+    # helpers, so the value cascade and the setters live in one place.
     tab = (ROOT / "settings/RangesTab.qml").read_text()
     assert 'import "../appearance"' in tab
     assert "function stopValue(kind, section, key, index)" in tab
     assert "function stopDefault(kind, section, key, index)" in tab
     assert "function commitStop(kind, section, key, index, hex)" in tab
     assert '"secall"' in tab
-    assert tab.count("RangeColorPicker {") == 5
-    assert "host.setRangeGradientStop(section, index, hex)" in tab
+    assert tab.count("RangeColorPicker {") == 4
+    assert "setRangeGradientStop" not in tab
     assert '"ALL SECTIONS"' in tab
     assert "host.setAllRangeGradientStops(index, hex)" in tab
     assert "function setAllRangeGradientStops(idx, hex)" in panel
