@@ -12,24 +12,24 @@ Column {
   width: parent.width
   spacing: Style.space(6)
 
-  Text {
-    width: parent.width
-    topPadding: Style.space(10)
-    wrapMode: Text.WordWrap
-    textFormat: Text.PlainText
-    text: "Unchecked sensors are hidden from the Window and Bar tabs."
-    color: host.uiMuted
-    font.family: host.bar.fontFamily
-    font.pixelSize: Style.font.bodySmall
-  }
 
   Text {
     textFormat: Text.PlainText
+    topPadding: Style.space(10)
     text: "SENSORS"
     color: host.uiAccent
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.subtitle
     font.bold: true
+    MouseArea {
+      anchors.fill: parent
+      hoverEnabled: true
+      PanelToolTip {
+        visible: parent.containsMouse && host.hintsEnabled
+        text: "Unchecked sensors are hidden from the Window and Bar tabs."
+        width: Math.min(implicitWidth, Style.space(320))
+      }
+    }
   }
 
   // C5: All/None — tick every sensor on, or off.

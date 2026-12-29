@@ -67,6 +67,8 @@ Panel {
   readonly property bool barLabels: setting("barLabels", true)
   // Hover tooltips on bar items (icon chip and value segments).
   readonly property bool barTooltips: setting("barTooltips", true)
+  // Settings-popup hint tooltips (heading hovers); toggled from the tab band.
+  readonly property bool hintsEnabled: setting("hintsEnabled", true)
   readonly property bool barSensorIcons: setting("barSensorIcons", false)
   // With sensor icons on: show each icon category's glyph only once, on the
   // FIRST bar segment of that category; later segments of the same category

@@ -24,6 +24,7 @@
       ],
       "barLabels": true,
       "barTooltips": true,
+      "hintsEnabled": true,
       "barSensorIcons": false,
       "barIconsPerCategory": false,
       "aiAgent": "",
@@ -79,6 +80,13 @@
         "label": "Bar tooltips",
         "defaultValue": true,
         "description": "Show tooltips when hovering bar items (icon chip and value segments). Edit via the Bar tab."
+      },
+      {
+        "key": "hintsEnabled",
+        "type": "bool",
+        "label": "Hints",
+        "defaultValue": true,
+        "description": "Show hint tooltips when hovering section headings in the settings popup. Edit via the tick at the right of the tab band."
       },
       {
         "key": "barSensorIcons",

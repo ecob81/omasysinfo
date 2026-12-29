@@ -4245,3 +4245,16 @@ the same style as the Appearance tab, condensed helper paragraphs
 label replaced by a heading. Ranges left as-is (headings + condensed
 already). Popup cap ~1380px vs ~950px tallest tab — no scroll risk.
 17/17 + 9/9, qmllint clean, deployed, 0 log errors.
+
+## 2026-12-29 — Helper text becomes hover tooltips (Hints toggle)
+
+User: rather than inline text descriptions, put them in tooltips that can
+be turned off. All helper paragraphs (Sensors/Window/Case/Ranges intros,
+sampling + alert explainers) removed from the tab bodies; the text now
+lives in PanelToolTip (qs.Ui, the shell's styled ToolTip wrapper — the
+Controls.ToolTip attached property does NOT resolve under the aliased
+import, first attempt crashed the widget) on a MouseArea over each
+section heading, hover ~400ms. New `hintsEnabled` bool setting (default
+true, manifest schema + defaults) toggled by a small Hints tick at the
+right end of the tab band, visible on every tab. Headings kept their
+10px top padding. 17/17 + 9/9, qmllint clean, deployed, 0 log errors.

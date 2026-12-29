@@ -41,22 +41,22 @@ Column {
   spacing: Style.space(6)
 
   Text {
-    width: parent.width
+    textFormat: Text.PlainText
     topPadding: Style.space(10)
-    wrapMode: Text.WordWrap
-    textFormat: Text.PlainText
-    text: "Which build the CASE tab draws. Both layouts follow your bindings and Ranges-tab colours."
-    color: host.uiMuted
-    font.family: host.bar.fontFamily
-    font.pixelSize: Style.font.bodySmall
-  }
-  Text {
-    textFormat: Text.PlainText
     text: "LAYOUT"
     color: host.uiAccent
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.subtitle
     font.bold: true
+    MouseArea {
+      anchors.fill: parent
+      hoverEnabled: true
+      PanelToolTip {
+        visible: parent.containsMouse && host.hintsEnabled
+        text: "Which build the CASE tab draws. Both layouts follow your bindings and Ranges-tab colours."
+        width: Math.min(implicitWidth, Style.space(320))
+      }
+    }
   }
 
   Row {
@@ -157,22 +157,21 @@ Column {
   }
 
   Text {
-    width: parent.width
-    topPadding: Style.space(10)
-    wrapMode: Text.WordWrap
-    textFormat: Text.PlainText
-    text: "Pick the sensor feeding each readout. CPU/GPU temps default; choosing “no sensor” turns a readout off."
-    color: host.uiMuted
-    font.family: host.bar.fontFamily
-    font.pixelSize: Style.font.bodySmall
-  }
-  Text {
     textFormat: Text.PlainText
     text: "SENSOR BINDINGS"
     color: host.uiAccent
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.subtitle
     font.bold: true
+    MouseArea {
+      anchors.fill: parent
+      hoverEnabled: true
+      PanelToolTip {
+        visible: parent.containsMouse && host.hintsEnabled
+        text: "Pick the sensor feeding each readout. CPU/GPU temps default; choosing “no sensor” turns a readout off."
+        width: Math.min(implicitWidth, Style.space(320))
+      }
+    }
   }
 
   Repeater {

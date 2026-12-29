@@ -21,14 +21,22 @@ Column {
   }
 
   Text {
-    width: parent.width
-    topPadding: Style.space(10)
-    wrapMode: Text.WordWrap
     textFormat: Text.PlainText
-    text: "Min/max per sensor — graphs and colours follow it. Empty fields use the default range (placeholders)."
-    color: host.uiMuted
+    topPadding: Style.space(10)
+    text: "RANGES"
+    color: host.uiAccent
     font.family: host.bar.fontFamily
-    font.pixelSize: Style.font.bodySmall
+    font.pixelSize: Style.font.subtitle
+    font.bold: true
+    MouseArea {
+      anchors.fill: parent
+      hoverEnabled: true
+      PanelToolTip {
+        visible: parent.containsMouse && host.hintsEnabled
+        text: "Min/max per sensor — graphs and colours follow it. Empty fields use the default range (placeholders)."
+        width: Math.min(implicitWidth, Style.space(320))
+      }
+    }
   }
   Row {
     spacing: Style.space(10)
@@ -51,6 +59,15 @@ Column {
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.subtitle
     font.bold: true
+    MouseArea {
+      anchors.fill: parent
+      hoverEnabled: true
+      PanelToolTip {
+        visible: parent.containsMouse && host.hintsEnabled
+        text: "0 turns an alarm off. Temp: alerts above X% of range. Fan: alerts below X RPM."
+        width: Math.min(implicitWidth, Style.space(320))
+      }
+    }
   }
   Row {
     width: parent.width
@@ -165,15 +182,6 @@ Column {
         }
       }
     }
-  }
-  Text {
-    width: parent.width
-    wrapMode: Text.WordWrap
-    textFormat: Text.PlainText
-    text: "0 turns an alarm off. Temp: alerts above X% of range. Fan: alerts below X RPM."
-    color: host.uiMuted
-    font.family: host.bar.fontFamily
-    font.pixelSize: Style.font.bodySmall
   }
 
   Text {

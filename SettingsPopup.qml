@@ -134,6 +134,33 @@ KeyboardPanel {
           }
         }
       }
+
+      // Hints toggle — right end of the band; gates the heading tooltips.
+      Row {
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: Style.space(8)
+        Rectangle {
+          anchors.verticalCenter: parent.verticalCenter
+          width: Style.space(14)
+          height: Style.space(14)
+          radius: Style.space(3)
+          color: host.hintsEnabled ? host.uiAccent : "transparent"
+          border.width: 1.5
+          border.color: host.hintsEnabled ? host.uiAccent : host.uiMuted
+          MouseArea {
+            anchors.fill: parent
+            onClicked: host.persistSettings({ hintsEnabled: !host.hintsEnabled })
+          }
+        }
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          text: "Hints"
+          color: host.uiMuted
+          font.family: host.bar.fontFamily
+          font.pixelSize: Style.font.bodySmall
+        }
+      }
     }
 
 

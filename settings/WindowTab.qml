@@ -13,22 +13,22 @@ Column {
   spacing: Style.space(6)
 
   Text {
-    width: parent.width
+    textFormat: Text.PlainText
     topPadding: Style.space(10)
-    wrapMode: Text.WordWrap
-    textFormat: Text.PlainText
-    text: "Pick which sensor feeds each dashboard text and graph, and the name shown beside it."
-    color: host.uiMuted
-    font.family: host.bar.fontFamily
-    font.pixelSize: Style.font.bodySmall
-  }
-  Text {
-    textFormat: Text.PlainText
     text: "DASHBOARD"
     color: host.uiAccent
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.subtitle
     font.bold: true
+    MouseArea {
+      anchors.fill: parent
+      hoverEnabled: true
+      PanelToolTip {
+        visible: parent.containsMouse && host.hintsEnabled
+        text: "Pick which sensor feeds each dashboard text and graph, and the name shown beside it."
+        width: Math.min(implicitWidth, Style.space(320))
+      }
+    }
   }
 
   Row {
@@ -91,6 +91,15 @@ Column {
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.subtitle
     font.bold: true
+    MouseArea {
+      anchors.fill: parent
+      hoverEnabled: true
+      PanelToolTip {
+        visible: parent.containsMouse && host.hintsEnabled
+        text: "0 pauses sampling while the dashboard is hidden"
+        width: Math.min(implicitWidth, Style.space(320))
+      }
+    }
   }
 
   Row {
@@ -175,15 +184,6 @@ Column {
       }
     }
 
-  }
-  Text {
-    width: parent.width
-    wrapMode: Text.WordWrap
-    textFormat: Text.PlainText
-    text: "0 pauses sampling while the dashboard is hidden"
-    color: host.uiMuted
-    font.family: host.bar.fontFamily
-    font.pixelSize: Style.font.bodySmall
   }
   Text {
     textFormat: Text.PlainText
