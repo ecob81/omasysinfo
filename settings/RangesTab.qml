@@ -110,8 +110,8 @@ Column {
       model: ["All", "None"]
       delegate: Button {
         text: modelData
-        font.family: host.bar.fontFamily
-        font.pixelSize: Style.font.bodySmall
+        fontFamily: host.bar.fontFamily
+        fontSize: Style.font.bodySmall
         foreground: host.uiForeground
         accent: host.uiAccent
         tooltipText: modelData === "All"
