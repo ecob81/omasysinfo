@@ -527,7 +527,9 @@ Column {
     }
   }
 
-  // ---- colours list --------------------------------------------------------
+  Item { width: parent.width; height: Style.space(8) }
+
+  // ---- the colours list ---------------------------------------------
   Item {
     width: parent.width
     height: Style.space(18)
