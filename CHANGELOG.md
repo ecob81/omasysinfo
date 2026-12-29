@@ -9,6 +9,15 @@ semantic versioning. Development builds toward the next release carry an
 ## [Unreleased]
 
 ### Changed
+- Portability hardening (2026-12-29, review2 P1–P12): sudo/nvidia-smi/
+  vram-temp resolve via PATH with absolute-path fallback; RAPL zones are
+  auto-detected (intel-rapl:0 first, then package-domain zones like
+  amd-rapl); the CPU temp fast path tries k10temp → zenpower → coretemp;
+  the NVMe index follows the sysfs device symlink chain for stacked mappers
+  and disk temps prefer the channel labelled "composite"; Intel's `xe` GPU
+  driver is recognised; LC_ALL=C is set at startup. README: Python 3.8+
+  floor, keyboard-patch install step, and caveats for SATA temps, single
+  GPU, hwmon reordering and VPN interface swaps. Details: docs/review2.md.
 - Review2 low-priority polish (2026-12-29): the colour popup now shrinks to
   fit narrow settings windows instead of clipping (A3); GraphCanvas colour
   sentinels are tested with an explicit alpha check (`colourSet`) instead of
@@ -37,6 +46,12 @@ semantic versioning. Development builds toward the next release carry an
   Case shift up one index.
 
 ### Added
+- SYSTEM status section in the Bar tab (2026-12-29): the sampler now emits a
+  `doc.sys` report — privileged reads that failed this tick (with the exact
+  sudoers lines that would unlock them), whether the stay-open keyboard patch
+  is applied to the system KeyboardPanel, and whether a notification daemon
+  answers. The Bar tab shows one-line hints for anything missing and stays
+  hidden while everything is fine.
 - Case diagram has its own configurable band positions (2026-12-29):
   `diagramGradientBands` (Colours tab, DIAGRAM row under BANDS, default
   70/80/90) drives the diagram's range fades independently of the global

@@ -371,4 +371,66 @@ Text {
   }
   }
   }
+
+  // ---------- SYSTEM status (P3/P4/P12) ----------
+  // Capability hints from the sampler's doc.sys: privileged reads that
+  // failed this tick (with the exact sudoers lines that would unlock them),
+  // a missing stay-open keyboard patch, and a missing notification daemon.
+  // The whole section stays hidden while everything is fine.
+  Column {
+    id: sysSection
+    readonly property var sys: (host.metrics && host.metrics.sys) || null
+    width: parent.width
+    spacing: Style.space(4)
+    visible: sys && ((sys.priv_failed || []).length > 0
+                     || sys.keyboard_patch === false
+                     || sys.notify_daemon === false)
+
+    Text {
+      textFormat: Text.PlainText
+      text: "SYSTEM"
+      color: host.uiAccent
+      font.family: host.bar.fontFamily
+      font.pixelSize: Style.font.subtitle
+      font.bold: true
+    }
+    Text {
+      width: parent.width
+      wrapMode: Text.WordWrap
+      textFormat: Text.PlainText
+      visible: sysSection.sys && (sysSection.sys.priv_failed || []).length > 0
+      text: sysSection.sys && (sysSection.sys.priv_failed || []).length > 0
+        ? "Privileged reads unavailable: " + sysSection.sys.priv_failed.join(", ")
+          + (sysSection.sys.sudoers_hint
+             ? "\nTo unlock, add (visudo -f /etc/sudoers.d/omasysinfo):\n"
+               + sysSection.sys.sudoers_hint
+             : "")
+        : ""
+      color: host.uiMuted
+      font.family: host.bar.fontFamily
+      font.pixelSize: Style.font.bodySmall
+    }
+    Text {
+      width: parent.width
+      wrapMode: Text.WordWrap
+      textFormat: Text.PlainText
+      visible: sysSection.sys && sysSection.sys.keyboard_patch === false
+      text: "Stay-open keyboard patch not applied — dashboard keys won't work "
+            + "while the panel stays open. See the plugin README (patches/)."
+      color: host.uiMuted
+      font.family: host.bar.fontFamily
+      font.pixelSize: Style.font.bodySmall
+    }
+    Text {
+      width: parent.width
+      wrapMode: Text.WordWrap
+      textFormat: Text.PlainText
+      visible: sysSection.sys && sysSection.sys.notify_daemon === false
+      text: "No notification daemon answering — alerts will only show inside "
+            + "the dashboard."
+      color: host.uiMuted
+      font.family: host.bar.fontFamily
+      font.pixelSize: Style.font.bodySmall
+    }
+  }
 }

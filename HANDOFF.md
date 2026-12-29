@@ -3,6 +3,27 @@
 Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
 (CPU/RAM/GPU/disk/WiFi/AI sections + a process table) that opens from the bar.
 
+## 2026-12-29 (portability batch): review2 P1–P12 done
+
+- All twelve portability findings (docs/review2.md section B) addressed:
+  P1 PATH-resolved sudo/nvidia-smi/vram-temp; P2 `rapl_path()` zone
+  discovery (intel-rapl:0 first, then package-domain zones, cached +
+  re-scanned); P3 `PRIV_ATTEMPTED` + `doc.sys.priv_failed`/`sudoers_hint`
+  + Bar-tab SYSTEM section; P4 README keyboard-patch install step +
+  `doc.sys.keyboard_patch` runtime detection (checks the patched
+  `keyboardFocus` line, not `keyboardWhenYielding` — that's the upstream
+  PR draft string); P5 k10temp → zenpower → coretemp fast path; P6
+  `_nvme_index()` device-symlink walk + "composite"-label preference;
+  P7 `xe` in CHIP_CATEGORY + HWMON_OVERRIDES (multi-GPU stays documented
+  limitation); P9 `LC_ALL=C` at startup; P12 `doc.sys.notify_daemon`
+  (True/False/None — None = check couldn't run, UI stays silent).
+  P8/P10 documented-only (identity-key redesign + `gpu_partial` marker
+  deferred); P11 verified 3.8-clean, README floor updated.
+- New `doc.sys` shape: `{priv_failed: [], keyboard_patch: bool,
+  notify_daemon: bool|null, sudoers_hint?: str}`; BarTab.qml SYSTEM column
+  renders hints, hidden when all fine. Verified on this machine: sampler
+  runs, power 26.1 W, keyboard_patch true, notify true, 18/18 tests.
+
 ## 2026-12-29 (later): Black readouts fixed — gradient ramp maths
 
 - Full colour audit (docs/review2.md section C): readouts/graphs/bars/coverage

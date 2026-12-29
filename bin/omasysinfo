@@ -17,6 +17,7 @@ import json
 import os
 import pwd
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -31,6 +32,22 @@ STATE_DIR = os.path.join(
 )
 STATE_FILE = os.path.join(STATE_DIR, "state.json")
 STALE_AFTER_S = 60.0
+
+# Locale-independent output from the external tools whose stdout feeds the
+# numeric parsers (P9); set before any subprocess spawns.
+os.environ["LC_ALL"] = "C"
+
+# Resolved once at startup (P1): hardcoded absolute paths silently disable a
+# reading when a distro installs the tool elsewhere.
+SUDO = shutil.which("sudo") or "/usr/bin/sudo"
+NVIDIA_SMI = shutil.which("nvidia-smi") or "/usr/bin/nvidia-smi"
+VRAM_TEMP_HELPER = shutil.which("vram-temp") or "/usr/local/bin/vram-temp"
+
+# Privileged reads attempted-and-failed this tick (P3), keyed by tool name.
+# Reset every sample; the doc reports them so the settings tab can explain
+# what passwordless sudo would unlock. Absent binaries are NOT recorded —
+# there is nothing sudo could fix there.
+PRIV_ATTEMPTED = {}
 
 # Filesystems that are not real storage; never shown as disks.
 PSEUDO_FS = {
@@ -86,21 +103,60 @@ def _resolve_block_dev(dev):
     return dev
 
 
+def _nvme_index(dev):
+    """NVMe controller index for a block device, or None.
+
+    Follows device-mapper/md slaves first, then walks the sysfs device-symlink
+    chain for stacked mappers and partitions the slave walk can't resolve (P6).
+    """
+    resolved = _resolve_block_dev(dev)
+    m = re.match(r"nvme(\d+)", resolved)
+    if m:
+        return m.group(1)
+    p = f"/sys/block/{resolved}"
+    for _ in range(6):
+        try:
+            p = os.path.realpath(os.path.join(p, "device"))
+        except OSError:
+            return None
+        m = re.search(r"/(nvme\d+)(?:/|$)", p)
+        if m:
+            return m.group(1)
+        parent = os.path.dirname(p)
+        if parent == p:
+            return None
+        p = parent
+    return None
+
+
 def disk_temp(dev):
     """(temperature °C, hwmon sensor key) via the NVMe controller's hwmon.
 
-    The key matches the `hwmon.<chip_key>.temp1` sensor hwmon_sensors()
+    The key matches the `hwmon.<chip_key>.tempN` sensor hwmon_sensors()
     publishes (same chip-name de-duplication), so the QML can hide the disk
     card's temperature when that sensor is unticked in the Sensors tab.
+    Prefers the channel the drive labels "composite" over bare temp1 (P6).
     """
-    m = re.match(r"nvme(\d+)", _resolve_block_dev(dev) or "")
-    if not m:
+    idx = _nvme_index(dev)
+    if idx is None:
         return None, ""
-    for link in glob.glob(f"/sys/class/nvme/nvme{m.group(1)}/hwmon*"):
-        v = read_int(os.path.join(link, "temp1_input"))
+    for link in sorted(glob.glob(f"/sys/class/nvme/nvme{idx}/hwmon*")):
+        chosen = None
+        for label_file in sorted(glob.glob(os.path.join(link, "temp*_label"))):
+            if (read_str(label_file) or "").lower() == "composite":
+                chosen = os.path.basename(label_file)[:-len("_label")]
+                break
+        v, sensor = None, None
+        for temp in (chosen, "temp1"):
+            if not temp or not os.path.exists(os.path.join(link, f"{temp}_input")):
+                continue
+            v = read_int(os.path.join(link, f"{temp}_input"))
+            if v is not None:
+                sensor = temp
+                break
         if v is not None:
             chip_key = hwmon_chip_keys().get(os.path.realpath(link), "")
-            return v // 1000, (f"hwmon.{chip_key}.temp1" if chip_key else "")
+            return v // 1000, (f"hwmon.{chip_key}.{sensor}" if chip_key else "")
     return None, ""
 
 
@@ -164,7 +220,36 @@ def wifi_ifaces():
         return []
 
 
-RAPL_PATH = "/sys/class/powercap/intel-rapl:0/energy_uj"
+_RAPL_PATH = None
+
+
+def rapl_path():
+    """Path to the CPU energy counter (energy_uj), or None when absent.
+
+    intel-rapl:0 stays the first candidate for compatibility; otherwise any
+    powercap zone named for the package domain wins (AMD exposes amd-rapl on
+    newer kernels), then the first zone that has a counter at all. Cached,
+    and re-scanned when the cached path disappears (P2).
+    """
+    global _RAPL_PATH
+    if _RAPL_PATH and os.path.exists(_RAPL_PATH):
+        return _RAPL_PATH
+    first = "/sys/class/powercap/intel-rapl:0/energy_uj"
+    if os.path.exists(first):
+        _RAPL_PATH = first
+        return first
+    fallback = None
+    for d in sorted(glob.glob("/sys/class/powercap/*")):
+        zone = os.path.join(d, "energy_uj")
+        if not os.path.exists(zone):
+            continue
+        if "package" in (read_str(os.path.join(d, "name")) or "").lower():
+            _RAPL_PATH = zone
+            return zone
+        if fallback is None:
+            fallback = zone
+    _RAPL_PATH = fallback
+    return fallback
 
 
 # ---------------------------------------------------------------- helpers
@@ -415,20 +500,24 @@ def rapl_energy_uj():
     # Direct read first: where the RAPL counter is user-readable this skips
     # the sudo subprocess entirely (R4-O7); PermissionError falls through to
     # the privileged cat as before.
+    path = rapl_path()
+    if not path:
+        return None
     try:
-        with open(RAPL_PATH) as f:
+        with open(path) as f:
             return int(f.read().strip())
     except (OSError, ValueError):
         pass
     try:
         out = subprocess.run(
-            ["/usr/bin/sudo", "-n", "cat", RAPL_PATH],
+            [SUDO, "-n", "cat", path],
             capture_output=True, text=True, timeout=3,
         )
         if out.returncode == 0:
             return int(out.stdout.strip())
+        PRIV_ATTEMPTED["rapl"] = False
     except (OSError, subprocess.SubprocessError, ValueError):
-        pass
+        PRIV_ATTEMPTED["rapl"] = False
     return None
 
 
@@ -466,10 +555,13 @@ def ram_spec():
     """
     out = ""
     try:
-        out = subprocess.run(["/usr/bin/sudo", "-n", "dmidecode", "-t", "memory"],
-                             capture_output=True, text=True, timeout=2).stdout
+        r = subprocess.run([SUDO, "-n", "dmidecode", "-t", "memory"],
+                           capture_output=True, text=True, timeout=2)
+        out = r.stdout
+        if r.returncode != 0:
+            PRIV_ATTEMPTED["dmidecode"] = False
     except (OSError, subprocess.SubprocessError):
-        out = ""
+        PRIV_ATTEMPTED["dmidecode"] = False
     if not out:
         return None
 
@@ -631,8 +723,10 @@ def _nvidia_proc_usage():
         pass
     try:
         r = subprocess.run(
-            ["/usr/bin/sudo", "-n", "/usr/bin/nvidia-smi", "pmon", "-c", "1"],
+            [SUDO, "-n", NVIDIA_SMI, "pmon", "-c", "1"],
             capture_output=True, text=True, timeout=3)
+        if r.returncode != 0:
+            PRIV_ATTEMPTED["pmon"] = False
         if r.returncode == 0:
             for line in r.stdout.splitlines():
                 parts = line.split()
@@ -831,14 +925,78 @@ def gddr6_temps():
     """
     try:
         out = subprocess.run(
-            ["/usr/bin/sudo", "-n", "/usr/local/bin/vram-temp", "--json"],
+            [SUDO, "-n", VRAM_TEMP_HELPER, "--json"],
             capture_output=True, text=True, timeout=2)
         if out.returncode != 0 or not out.stdout.strip():
+            PRIV_ATTEMPTED["vram-temp"] = False
             return None
         doc = json.loads(out.stdout)
         return doc if isinstance(doc, dict) else None
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
+
+
+def keyboard_patch_applied():
+    """True when the system KeyboardPanel gives a yielding panel keyboard
+    focus (P4) — either the local yield-focus patch (drops the `&& !yielding`
+    guard from WlrLayershell.keyboardFocus) or the upstream `keyboardWhenYielding`
+    option. Without one of them, stay-open mode loses keyboard handling (the
+    dashboard's Keys handlers — process-list arrows, t/K — don't work); the
+    settings tab shows a hint instead of failing silently.
+    """
+    try:
+        with open("/usr/share/omarchy/shell/Ui/KeyboardPanel.qml") as f:
+            text = f.read()
+    except OSError:
+        return False
+    if "keyboardWhenYielding" in text:
+        return True
+    for line in text.splitlines():
+        if "WlrLayershell.keyboardFocus" in line:
+            return "!yielding" not in line
+    return False
+
+
+def notify_daemon_present():
+    """True/False when a D-Bus notification daemon answers; None when the
+    check itself can't run (no dbus-send or no session bus), so the UI stays
+    silent rather than claiming a false negative (P12).
+    """
+    try:
+        out = subprocess.run(
+            ["dbus-send", "--session", "--print-reply",
+             "--dest=org.freedesktop.DBus", "/org/freedesktop/DBus",
+             "org.freedesktop.DBus.ListNames"],
+            capture_output=True, text=True, timeout=2)
+        if out.returncode != 0:
+            return None
+        return "org.freedesktop.Notifications" in out.stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def sys_report():
+    """Capability status for the settings tab (P3/P4/P12): privileged reads
+    that failed this tick, the keyboard-patch state, and the notification
+    daemon. The sudoers hint lists the exact lines that would unlock the
+    failed reads — shown, never written.
+    """
+    rep = {
+        "priv_failed": sorted(PRIV_ATTEMPTED),
+        "keyboard_patch": keyboard_patch_applied(),
+        "notify_daemon": notify_daemon_present(),
+    }
+    if rep["priv_failed"]:
+        cmds = {
+            "rapl": f"{shutil.which('cat') or '/usr/bin/cat'} {rapl_path() or ''}".strip(),
+            "dmidecode": f"{shutil.which('dmidecode') or '/usr/sbin/dmidecode'} -t memory",
+            "pmon": f"{NVIDIA_SMI} pmon",
+            "vram-temp": f"{VRAM_TEMP_HELPER}",
+        }
+        lines = ", ".join(cmds[t] for t in rep["priv_failed"] if t in cmds)
+        user = pwd.getpwuid(os.getuid()).pw_name
+        rep["sudoers_hint"] = f"{user} ALL=(root) NOPASSWD: {lines}"
+    return rep
 
 
 _nv_cache = {}
@@ -1347,7 +1505,7 @@ def sensor(key, name, short, category, kind, value, display, text,
 
 CHIP_CATEGORY = {
     "k10temp": "CPU", "coretemp": "CPU", "zenpower": "CPU",
-    "amdgpu": "GPU", "nouveau": "GPU", "i915": "GPU",
+    "amdgpu": "GPU", "nouveau": "GPU", "i915": "GPU", "xe": "GPU",
     "nvme": "Disks",
     "spd5118": "Memory",
     "iwlwifi_1": "Network", "iwlwifi": "Network", "mt7921": "Network",
@@ -1362,6 +1520,7 @@ HWMON_OVERRIDES = {
     ("amdgpu", "temp1"): ("amdgpu edge °C", "GPUedge"),
     ("amdgpu", "temp2"): ("GPU temp °C", "GPUTemp"),
     ("amdgpu", "temp3"): ("amdgpu mem °C", "GPUmem"),
+    ("xe", "temp1"): ("GPU temp °C", "GPUTemp"),
 }
 
 
@@ -2224,8 +2383,16 @@ def run_tick(state):
         net_state = [None, None, None]
     wifi_row, net_now = wifi(iface, net_state[0], prev_ts, now,
                              net_state[1], net_state[2])
-    k10 = hwmon_dir("k10temp")
-    cpu_temp = read_int(os.path.join(k10, "temp1_input")) if k10 else None
+    # Header CPU temp: try the common CPU temp chips in order — the old
+    # k10temp-only fast path read None on Intel (coretemp) and zenpower
+    # setups even though a CPU sensor existed (P5).
+    cpu_temp = None
+    for chip in ("k10temp", "zenpower", "coretemp"):
+        d = hwmon_dir(chip)
+        if d:
+            cpu_temp = read_int(os.path.join(d, "temp1_input"))
+            if cpu_temp is not None:
+                break
     mem, ram_spec_raw = ram(statics.get("ram_spec"))
     gpu_row, gpu_model_raw = gpu(statics.get("gpu_model"))
     vram_row = vram()
@@ -2259,6 +2426,7 @@ def run_tick(state):
         "agents": agents(),
         "procs": procs_rows,
         "uptime": uptime_short(),
+        "sys": sys_report(),
     }
     doc["sensors"] = build_sensors(usage_pct, power_w, avg_freq, mem, gpu_row,
                                    vram_row, disk_rows, wifi_row, iface)

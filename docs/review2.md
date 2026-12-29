@@ -133,7 +133,15 @@ as designed.
 
 Priority order: P1, P2, P5, P6, P4, P7, then the rest.
 
+**Batch status (2026-12-29):** all twelve addressed — P1–P7, P9, P12 fixed;
+P8 partially (caveats documented; identity-key redesign deferred); P10
+documented (optional `gpu_partial` marker deferred); P11 verified (3.8-clean)
+with the README floor updated.
+
 ### P1. Absolute binary paths (high)
+**FIXED (2026-12-29):** `SUDO`/`NVIDIA_SMI`/`VRAM_TEMP_HELPER` resolved once
+at startup via `shutil.which` with the old absolute paths as fallback; all
+four privileged call sites use them. `sudo -n` semantics unchanged.
 - **Where:** `bin/omasysinfo` — `/usr/bin/sudo` (rapl_energy_uj ~line 424,
   dmidecode ~line 469, nvidia pmon ~line 633, vram-temp ~line 1191);
   bare `nvidia-smi`, `iwgetid`, `iw`, `lspci`, `notify-send` use PATH.
@@ -146,6 +154,11 @@ Priority order: P1, P2, P5, P6, P4, P7, then the rest.
   lookup before giving up. Keep the `sudo -n` semantics unchanged.
 
 ### P2. RAPL CPU power is Intel-only (high)
+**FIXED (2026-12-29):** `rapl_path()` discovers the zone: `intel-rapl:0`
+stays the first candidate, then any powercap zone named for the package
+domain (e.g. `amd-rapl`), then the first zone with a counter; cached and
+re-scanned when the cached path disappears. Verified on this machine
+(AMD with `intel-rapl:0` → unchanged, power reads).
 - **Where:** `bin/omasysinfo` line 167: `RAPL_PATH =
   "/sys/class/powercap/intel-rapl:0/energy_uj"`.
 - **Issue:** AMD and other CPUs expose their RAPL zone under a different
@@ -160,6 +173,11 @@ Priority order: P1, P2, P5, P6, P4, P7, then the rest.
   case for the user's next AMD box.
 
 ### P3. Passwordless-sudo dependencies (medium, mostly documented)
+**FIXED (2026-12-29):** the sampler records privileged reads attempted-and-
+failed this tick (`PRIV_ATTEMPTED`; absent binaries are not recorded — sudo
+can't fix those) and reports them as `doc.sys.priv_failed` plus a generated
+`doc.sys.sudoers_hint` with the exact lines. The Bar tab's new SYSTEM
+section lists them and shows the hint. Sudoers is never written.
 - **Where:** README "Optional privileged reads"; four `sudo -n` calls in
   `bin/omasysinfo`.
 - **Issue:** on another system the user may not have passwordless sudo for
@@ -172,6 +190,12 @@ Priority order: P1, P2, P5, P6, P4, P7, then the rest.
   sudoers.
 
 ### P4. Stay-open mode depends on a patched system file (high for installs)
+**FIXED (2026-12-29):** README gained the install/re-apply step (the
+`sudo patch ...` command from AGENTS.md plus the grep verification). Runtime
+detection lives in the sampler rather than a QML FileView: `doc.sys.
+keyboard_patch` checks the system KeyboardPanel for the patched
+`keyboardFocus` line (or the upstream `keyboardWhenYielding` option), and
+the Bar tab SYSTEM section shows a one-line hint when it's missing.
 - **Where:** `patches/KeyboardPanel-keyboardWhenYielding-upstream.patch`,
   `patches/KeyboardPanel-yield-focus.patch`; `AGENTS.md` system-file section.
 - **Issue:** stay-open (and its keyboard handling) relies on a local patch to
@@ -185,6 +209,9 @@ Priority order: P1, P2, P5, P6, P4, P7, then the rest.
   omarchy-contribute norms if upstreaming.
 
 ### P5. CPU temperature quick-path is AMD-only (medium)
+**FIXED (2026-12-29):** the header fast path now tries `k10temp` →
+`zenpower` → `coretemp` (temp1) in order, so Intel/zenpower machines get a
+reading instead of None.
 - **Where:** `bin/omasysinfo` ~line 2227: `k10 = hwmon_dir("k10temp");
   cpu_temp = read_int(k10/temp1_input) if k10 else None`.
 - **Issue:** on Intel the CPU temp chip is `coretemp` (also `zenpower` on
@@ -196,6 +223,12 @@ Priority order: P1, P2, P5, P6, P4, P7, then the rest.
   Sensors tab uses so there is one source of truth.
 
 ### P6. Disk temperature coverage varies by hardware (medium)
+**FIXED (2026-12-29):** (a) README documents `modprobe drivetemp` for SATA;
+(b) new `_nvme_index()` walks the sysfs `device` symlink chain (6 levels)
+for stacked mappers the slave walk can't resolve; (c) `disk_temp` prefers
+the channel labelled "composite" over bare `temp1`, keeping the old
+temp1 fallback when no labels exist, and the sensor key now matches the
+channel actually read.
 - **Where:** `bin/omasysinfo` `disk_temp()` ~line 89 (NVMe hwmon), plus the
   hwmon catalog.
 - **Issue:** SATA disks only expose temperature via the `drivetemp` kernel
@@ -210,6 +243,10 @@ Priority order: P1, P2, P5, P6, P4, P7, then the rest.
   falling back to `temp1`. Keep behaviour unchanged on this machine.
 
 ### P7. GPU family coverage (medium, verify)
+**FIXED (2026-12-29, suggested scope):** `"xe": "GPU"` added to
+`CHIP_CATEGORY` plus an `("xe", "temp1")` HWMON_OVERRIDES entry, so new
+Intel GPUs surface as GPU sensors. Multi-GPU (iGPU+dGPU) stays the
+documented single-GPU limitation — README Notes now says so.
 - **Where:** `CHIP_CATEGORY` (~line 1349), `gpu()` discovery via
   `lspci -mm`, `hwmon_dir("amdgpu")` as the AMD/NVIDIA switch (~line 674).
 - **Issue:** (a) new Intel GPUs on kernel ≥6.20-experimental use the `xe`
@@ -222,6 +259,11 @@ Priority order: P1, P2, P5, P6, P4, P7, then the rest.
   scope: just `xe` now; multi-GPU stays a documented limitation.
 
 ### P8. Multi-interface / multi-NVMe naming (low)
+**PARTIAL (2026-12-29):** the reboot caveat (hwmon `#2` suffixes can
+reorder across boots, re-binding saved picks) and the VPN/default-iface
+caveat are now documented in README Notes. The deeper fix — keying hwmon
+identity on `realpath + chip + device model` — is deferred; carrier-
+preferred WiFi selection too.
 - **Where:** `wifi()` interface selection (default-route iface),
   `hwmon_chip_keys()` duplicate suffixing (`k10temp#2`).
 - **Issue:** suffixing is stable per boot but hwmon enumeration order can
@@ -236,6 +278,10 @@ Priority order: P1, P2, P5, P6, P4, P7, then the rest.
   prefer the interface with a carrier over pure default-route order.
 
 ### P9. Locale / number parsing from external tools (low)
+**FIXED (2026-12-29):** `os.environ["LC_ALL"] = "C"` is set once at startup
+before any subprocess spawns, so every external tool's output (iw, lspci,
+dmidecode, nvidia-smi, sudo cat) is locale-independent. The sampler parses
+nothing locale-sensitive otherwise.
 - **Where:** `nvidia-smi` CSV parse (`float(parts[1])` ~line 623), `lspci`
   parsing, dmidecode parsing.
 - **Issue:** these tools generally emit dot decimals, but a fully localized
@@ -245,6 +291,11 @@ Priority order: P1, P2, P5, P6, P4, P7, then the rest.
   parsers (one helper), so tool output is locale-independent everywhere.
 
 ### P10. Per-process GPU/VRAM visibility (low, kernel-dependent)
+**FIXED (2026-12-29, documented):** README Notes now documents that
+per-process GPU/VRAM on AMD reads other processes' fdinfo, which hardened
+(`hidepid`) procfs or other users' processes can block — those processes
+simply show no GPU column (the sampler already degrades quietly). The
+optional `gpu_partial` marker in the doc is deferred.
 - **Where:** `procs()` amdgpu fdinfo reads (`/proc/<pid>/fdinfo`).
 - **Issue:** on kernels with `hidepid`-hardened procfs, or where the
   sampler's user can't read other users' fdinfo, per-process GPU/VRAM shows
@@ -254,6 +305,9 @@ Priority order: P1, P2, P5, P6, P4, P7, then the rest.
   UI can hint "some processes unreadable".
 
 ### P11. Python version floor (low)
+**VERIFIED (2026-12-29), docs updated:** the sampler is 3.8-clean (no
+walrus, no match statements, no `f'{x=}'`); README Requirements now says
+"Python 3.8+".
 - **Where:** `bin/omasysinfo` (stdlib only, no type syntax beyond 3.8).
 - **Issue:** Omarchy pins a modern python3, but other systems may ship 3.8.
   Confirm no walrus/match/f-string `=` specifiers crept in
@@ -261,6 +315,11 @@ Priority order: P1, P2, P5, P6, P4, P7, then the rest.
   README (suggest "Python 3.8+").
 
 ### P12. Notifications (low)
+**FIXED (2026-12-29):** `doc.sys.notify_daemon` answers True/False when a
+D-Bus notification daemon replies, or None when the check itself can't run
+(no dbus-send/session bus — the UI stays silent rather than claiming a false
+negative). The Bar tab SYSTEM section shows a one-line hint on false; the
+`notify-send` fallback path is unchanged.
 - **Where:** `Panel.qml` `alertProc` (`notify-send`), with the R5-5 watchdog.
 - **Issue:** missing `notify-send` is handled (FailedToStart guard), but on
   systems without a notification daemon the watchdog path is the only

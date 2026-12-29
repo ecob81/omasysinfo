@@ -8,7 +8,7 @@ per-process GPU load and VRAM), WiFi stats and an AI-inference section.
 ## Requirements
 
 - Omarchy 4.x (tested on 4.0.0.alpha)
-- Python 3, standard library only — no pip packages
+- Python 3.8+, standard library only — no pip packages
 - Optional hardware: AMD or NVIDIA GPU (GPU/VRAM section), extra sensor
   hardware such as an Aquaero card or motherboard fan/temperature headers
   (Extra Sensors section), WiFi interface. Sections without their hardware
@@ -24,7 +24,9 @@ per-process GPU load and VRAM), WiFi stats and an AI-inference section.
   package power), `dmidecode -t memory` (RAM spec lines), `nvidia-smi pmon`
   (per-process GPU load on NVIDIA), and the `vram-temp` helper above.
   Without passwordless sudo for these, the affected numbers simply show a
-  dash; nothing else needs root.
+  dash; nothing else needs root. The Bar tab's SYSTEM section lists any
+  privileged read that is currently unavailable, with the exact sudoers
+  line that would unlock it.
 
 Section icons are Nerd Font glyphs drawn with your theme's font, so they
 render wherever the theme font has them.
@@ -42,6 +44,18 @@ Or manually: copy this folder into the plugin directory, then restart the
 shell (or log out and back in):
 
     cp -r omasysinfo ~/.config/omarchy/plugins/
+
+Optional — stay-open keyboard patch: stay-open mode keeps the dashboard open
+when you click elsewhere, but the stock Omarchy shell gives up keyboard focus
+in that state, so the panel's own keys (process-list arrows, `t`/`K`) stop
+working. Apply the patch to fix it, and re-apply it after Omarchy shell
+updates overwrite the file:
+
+    sudo patch /usr/share/omarchy/shell/Ui/KeyboardPanel.qml < patches/KeyboardPanel-yield-focus.patch
+
+Verify with `grep -n 'keyboardFocus: open' /usr/share/omarchy/shell/Ui/KeyboardPanel.qml`
+(the match must not contain `&& !yielding`). Without the patch everything
+still works, but the Bar tab's SYSTEM section will remind you.
 
 ## Files
 
@@ -79,11 +93,27 @@ Settings persist in `shell.json` with a backup at
 
 ## Notes
 
-- CPU defaults favour AMD: temperature is read from `k10temp` first,
-  `coretemp` next (`zenpower` also counts as a CPU chip). CPU package power
-  comes from the RAPL powercap counter — read directly when it is
-  user-readable, otherwise via `sudo -n` — and shows a dash on machines
-  without one.
+- Disk temperatures come from the NVMe controller's hwmon (the channel the
+  drive labels "composite" when it has one). SATA disks need the `drivetemp`
+  kernel module (`sudo modprobe drivetemp`) to expose anything; USB bridges
+  and some stacked-mapper setups expose nothing.
+- One GPU is monitored — the first the kernel reports — so an iGPU+dGPU
+  laptop may show the iGPU. Intel's new `xe` driver's cards appear as GPU
+  sensors. Per-process GPU/VRAM on AMD reads other processes' fdinfo, which
+  hardened (`hidepid`) procfs or other users' processes can block; those
+  processes then show no GPU column.
+- Sensor keys for duplicate hwmon chips get `#2`, `#3`… suffixes in
+  enumeration order, which can differ across boots or kernel updates —
+  saved per-sensor picks may re-bind after a reboot on machines with
+  duplicate chips. The WiFi section follows the default-route interface; an
+  active VPN can swap which interface that is mid-session (counters reset,
+  the display follows the new interface).
+- CPU defaults favour AMD: temperature is read from `k10temp` first, then
+  `zenpower`, then `coretemp` (`zenpower` also counts as a CPU chip). CPU
+  package power comes from the RAPL powercap counter — the zone is found
+  automatically (`intel-rapl:0` first, then any package-domain zone, e.g.
+  `amd-rapl` on newer kernels) — read directly when it is user-readable,
+  otherwise via `sudo -n` — and shows a dash on machines without one.
 - GPU metrics work on AMD (amdgpu sysfs) and NVIDIA (nvidia-smi); the panel
   falls back automatically. Per-process GPU load comes from the kernel's DRM
   engine counters (fdinfo) on AMD. On NVIDIA, VRAM comes from `nvidia-smi`
