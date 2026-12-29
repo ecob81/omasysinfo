@@ -492,6 +492,10 @@ def test_range_gradients():
     # graphs: heat fade uses the section stops when mapped
     assert "var heatSection = root.keySection(key)" in panel
     assert "root.sectionStops(heatSection)" in panel
+    # Graph lines follow the readout text: gated by the per-sensor gradual
+    # tick (gradualOff), not a separate global "red fade" switch.
+    assert "if (heat && !root.gradualOff(rk) && span > 0)" in panel
+    assert "graphRedline" not in panel  # old alarm-red gate removed
     # usage bars follow the section gradients
     bar = (ROOT / "UsageBar.qml").read_text()
     assert "mid2Color" in bar
@@ -507,6 +511,9 @@ def test_range_gradients():
     assert "model: 3" in tab
     assert "host.setRangeGradientStop(secName, index, hex)" in tab
     assert 'text: "RANGE COLOURS"' in tab
+    # The old global "Red fade at graph top" checkbox is gone (graph now
+    # follows the per-sensor gradual tick).
+    assert "Red fade at graph top" not in tab
     # manifest schema entry
     manifest = json.loads((ROOT / "manifest.json").read_text())
     schema = {s["key"]: s for s in manifest["barWidget"]["schema"]}

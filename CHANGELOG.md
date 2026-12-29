@@ -9,6 +9,15 @@ semantic versioning. Development builds toward the next release carry an
 ## [Unreleased]
 
 ### Changed
+- Graph lines now follow the readout text's colouring exactly (2026-12-29):
+  the line gradient is gated by the same per-sensor **gradual** tick as the
+  value text (a sensor ticked off draws a flat line, one ticked on climbs from
+  its base colour through its range stops), instead of the old global "Red fade
+  at graph top" switch. Mapped sensors fade base → their section's range
+  colours across the same bands the text uses; unmapped sensors keep the text's
+  default fade (base held to 62 %, then alarm red). The separate graph redline
+  gate, its Colours-tab checkbox and the `graphRedline` manifest key are
+  removed.
 - Ranges tab reorganised into three sub-tabs (2026-12-29): **Ranges** (min/max
   per sensor + the auto-range switch), **Colours** (gradual-colouring checkbox,
   BANDS fields, and the per-section RANGE COLOURS pickers, now grouped under

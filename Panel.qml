@@ -1478,7 +1478,6 @@ Panel {
   // Sensor keys whose gradual stat-colouring is ticked off (flat colour).
   // arrayFrom: container-backed settings arrays break indexOf/slice (R2-15).
   readonly property var gradualColorOff: arrayFrom(setting("gradualColorOff", []))
-  readonly property bool graphRedline: setting("graphRedline", true) !== false
   // Manual max/min for a sensor key, or null when unset. Auto-tracked keys
   // report the session peak (highest value since shell start, tracked for
   // every sensor) so colouring, graphs and the Ranges field follow it live;
@@ -2833,7 +2832,7 @@ Panel {
     // Two-way graphs keep their zero axis, so posLo stays 0 there.
     var posLo = (!twoWay && rng && rng.min !== 0 && rng.min != null) ? rng.min : 0
 
-    // Section gradient for the redline heat fade (resolved buffer key).
+    // Section whose range gradient colours the line (resolved buffer key).
     var heatSection = root.keySection(key)
     function series(arr, max, color, up, base, noFill, heat, lo) {
       if (arr.length < 2) return
@@ -2868,11 +2867,14 @@ Panel {
         else ctx.lineTo(x, y)
         x1 = x
       }
-      // Redline heat: keep the series colour through the lower ~62% of its
-      // span, then fade to the alarm colour in the top third, so a trace climbing
-      // toward the scale max reads red. Positional (y-based), so it tracks the
-      // plotted height; the fill stays flat to avoid a permanent red band.
-      if (heat && root.graphRedline && span > 0) {
+      // Range gradient, following the readout text exactly (2026-12-29):
+      // gated by the SAME per-sensor gradual tick as statColor (not the old
+      // global "red fade" checkbox), so a sensor whose gradual colouring is
+      // off draws a flat line and one that's on climbs base → its range stops.
+      // Positional (y-based): the trace height IS the value fraction, so the
+      // colour at any point matches the text's gradientColor at that level.
+      // The fill stays flat to avoid a permanent coloured band.
+      if (heat && !root.gradualOff(rk) && span > 0) {
         var g = ctx.createLinearGradient(0, base, 0, up ? base - span : base + span)
         if (heatSection) {
           // Section gradient: base held to band 1, then the three stops.

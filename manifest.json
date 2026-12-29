@@ -236,13 +236,6 @@
         "description": "Process list sorted descending. Remembered automatically."
       },
       {
-        "key": "graphRedline",
-        "type": "bool",
-        "label": "Red fade at graph top",
-        "defaultValue": true,
-        "description": "Fade graph lines toward their section's range-gradient colours in the top bands so a trace climbing toward its range max reads hot. Off uses the plain line colour. Edit via the Window tab."
-      },
-      {
         "key": "appearanceMode",
         "type": "enum",
         "label": "Base palette",

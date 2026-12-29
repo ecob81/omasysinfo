@@ -376,31 +376,6 @@ Column {
       font.pixelSize: Style.font.subtitle
       font.bold: true
     }
-    Row {
-      width: parent.width
-      spacing: Style.space(8)
-      Rectangle {
-        anchors.verticalCenter: parent.verticalCenter
-        width: Style.space(14)
-        height: Style.space(14)
-        radius: Style.space(3)
-        color: host.graphRedline ? host.uiAccent : "transparent"
-        border.width: 1.5
-        border.color: host.graphRedline ? host.uiAccent : host.uiMuted
-        MouseArea {
-          anchors.fill: parent
-          onClicked: host.persistSettings({ graphRedline: !host.graphRedline })
-        }
-      }
-      Text {
-        textFormat: Text.PlainText
-        anchors.verticalCenter: parent.verticalCenter
-        text: "Red fade at graph top"
-        color: host.uiForeground
-        font.family: host.bar.fontFamily
-        font.pixelSize: Style.font.body
-      }
-    }
 
     // C5: All/None for the Gradual tick column.
     Row {

@@ -4342,3 +4342,33 @@ shadows `modelData`. SettingsPopup.qml dropped its top-level Alerts tab and
 instance; Appearance moved `settingsTabIndex === 5`→`4`, Case `6`→`5`. Tests:
 the case-tab index assert and the alerts-tab test updated (alerts now asserted
 as a Ranges sub-tab). Deployed, log clean, 18/18 + 9/9.
+
+## 2026-12-29: Graph lines follow the readout text's range colours
+The graph line gradient was gated by the global `graphRedline` ("Red fade at
+graph top") switch and faded unmapped sensors to alarm red — a separate
+mechanism from the readout text. The user wanted the lines to follow the text
+exactly: same per-sensor gradual tick + same range gradient, alarm-red fade
+dropped. Changes (all in Panel.qml unless noted):
+- `paintGraph`'s gradient gate changed from `root.graphRedline` to
+  `!root.gradualOff(rk)` — the SAME per-sensor gradual tick the text's
+  `statColor` uses (`rk = rngKey || key`, so per-core graphs gate on the
+  cpu-usage key like `coreStatColor` does). A sensor ticked off now draws a
+  flat line; ticked on, it climbs base → its range stops.
+- The gradient shape already matched the text's `gradientColor` (base held to
+  band 1 = 70 %, then stops at the 75/85/95 % band midpoints), and the plot
+  scale is `[rng.min, rng.max]` (posMax/posLo), so trace height = value
+  fraction — the line colour at any level equals the text's. Mapped sensors
+  use `sectionStops(heatSection)` (range colours); unmapped keep the text's
+  default fade (base → 62 % → alarm red), which the user confirmed.
+- Base colours already matched: every canvas's `lineColor` is the same palette
+  colour the text's `statColor` passes as its base (CPU `palCpuPct`, RAM
+  `palRamUsed`, temps likewise).
+- Removed the now-orphaned `graphRedline`: the Panel.qml property, the
+  Colours-sub-tab "Red fade at graph top" checkbox (RangesTab.qml), and the
+  `graphRedline` manifest schema key (test_manifest_schema_matches_qml caught
+  the unread key). Stale "redline heat fade" comments updated.
+- Tests: added asserts for the new gate (`if (heat && !root.gradualOff(rk) &&
+  span > 0)`), `graphRedline` absent from Panel + the Colours tab. Deployed
+  (Panel.qml, RangesTab.qml, manifest.json md5-matched), shell restarted via
+  scripts/restart-shell, log `diwkyc9tqt` clean ("Panel.qml loaded"), 18/18 +
+  9/9. NOT yet visually confirmed on screen (no screenshots per user).
