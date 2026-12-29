@@ -1720,6 +1720,9 @@ Panel {
       return (h && /^#[0-9a-fA-F]{6}$/.test(h)) ? Qt.color(h) : d[i]
     })
   }
+  // Ramp denominators are the FULL width between neighbouring stop
+  // positions — half a band lets t reach 2, extrapolating the blend past
+  // the stop colours into invalid hex (the black readouts of 2026-12-29).
   function gradientColor(base, stops, frac) {
     if (frac < 0) frac = 0
     if (frac > 1) frac = 1
@@ -1729,9 +1732,9 @@ Panel {
     if (frac <= (b1 + b2) / 2)
       return root.blendColor(base, stops[0], (frac - b1) / ((b2 - b1) / 2))
     if (frac <= (b2 + b3) / 2)
-      return root.blendColor(stops[0], stops[1], (frac - (b1 + b2) / 2) / ((b3 - b2) / 2))
+      return root.blendColor(stops[0], stops[1], (frac - (b1 + b2) / 2) / ((b3 - b1) / 2))
     if (frac <= (b3 + 1) / 2)
-      return root.blendColor(stops[1], stops[2], (frac - (b2 + b3) / 2) / ((1 - b3) / 2))
+      return root.blendColor(stops[1], stops[2], (frac - (b2 + b3) / 2) / ((1 - b2) / 2))
     return root.hexColor(stops[2])
   }
   // Which section a window target belongs to (the gradient selectors are

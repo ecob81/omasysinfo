@@ -587,6 +587,11 @@ def test_range_gradients():
     assert "function setRangeGradientBands(b1, b2, b3)" in panel
     grad = re.search(r"function gradientColor\(base, stops, frac\) \{.*?\n  \}", panel, re.S).group(0)
     assert "root.rangeGradientBands" in grad
+    # Regression (2026-12-29): ramp denominators are the full width between
+    # stop positions; half-band denominators let t reach 2, extrapolating
+    # past the stop colours into invalid hex — the black readouts.
+    assert "(b3 - b1) / 2" in grad and "(1 - b2) / 2" in grad
+    assert "(b3 - b2) / 2" not in grad and "(1 - b3) / 2" not in grad
     assert "root.rangeGradientBands[0] / 100" in panel         # graph heat
     assert "band1: root.rangeGradientBands[0] / 100" in panel  # usage bars
     assert "property real band1: 0.70" in bar
