@@ -207,18 +207,26 @@ Column {
     }
   }
 
-  // Column captions for the grid below: same cell geometry as every
-  // section's rows (tick, label, min, max, unit), so these stay
-  // aligned with all the min/max fields.
+  // Column captions for the grid below. Each cell mirrors a sensor
+  // row's fixed parts — tick(14) + 6, label + 6, then min(54), max(54),
+  // unit(26) — so MIN/MAX sit exactly over the fields. Widths derive
+  // from the tab's own width (the sensor rows' pattern); a Repeater
+  // delegate's `parent.width` does not resolve here and collapsed the
+  // spacers to zero.
   Row {
+    id: captionRow
     width: parent.width
     spacing: Style.space(16)
     Repeater {
       model: 2
       delegate: Row {
-        readonly property real cellW: (parent.width - Style.space(16)) / 2
+        readonly property real cellW: (captionRow.width - Style.space(16)) / 2
+        width: cellW
         spacing: Style.space(6)
-        Item { width: cellW - Style.space(146) }
+        // Mirrors the row's tick+label column: the row's min field
+        // starts at cellW-146 after two gaps; MIN follows the spacer
+        // with one gap, so the spacer is cellW-152.
+        Item { width: cellW - Style.space(152) }
         Text {
           width: Style.space(54)
           textFormat: Text.PlainText
