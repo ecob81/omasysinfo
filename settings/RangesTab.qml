@@ -526,202 +526,105 @@ Column {
         }
       }
     }
-    // All-sections row: the same three stops, applied to every section at
-    // once. The swatch shows the stop when every section agrees on it, and
-    // the theme default when they differ.
-    Row {
-      width: parent.width
-      height: Style.space(16)
-      spacing: Style.space(8)
-      Text {
-        textFormat: Text.PlainText
-        anchors.verticalCenter: parent.verticalCenter
-        text: "ALL SECTIONS"
-        color: host.uiAccent
-        font.family: host.bar.fontFamily
-        font.pixelSize: Style.font.bodySmall
-        font.bold: true
-        MouseArea {
-          anchors.fill: parent
-          hoverEnabled: true
-          PanelToolTip {
-            visible: parent.containsMouse && host.hintsEnabled
-            text: "Sets this stop for every section at once."
-            width: Math.min(implicitWidth, Style.space(320))
-          }
-        }
-      }
-    }
-    Row {
-      width: parent.width
-      height: Style.space(26)
-      spacing: Style.space(6)
-      Repeater {
-        model: 3
-        delegate: RangeColorPicker {
-          anchors.verticalCenter: parent.verticalCenter
-          value: {
-            var gs = host.rangesGroups || []
-            if (!gs.length) return ""
-            var first = ""
-            for (var i = 0; i < gs.length; i++) {
-              var v = (host.rangeGradientStops[gs[i].name] || [])[index] || ""
-              if (i === 0) first = v
-              else if (v !== first) return ""
-            }
-            return first
-          }
-          defaultValue: [host.palUsageWarn, host.palUrgent, host.palUrgent][index]
-          foreground: host.uiForeground
-          muted: host.uiMuted
-          background: host.uiBackground
-          popupBorder: host.uiBorder
-          accent: host.uiAccent
-          onChanged: function(hex) { host.setAllRangeGradientStops(index, hex) }
-        }
-      }
-    }
-    // Global flat override: one colour for EVERY sensor, replacing the
-    // gradient everywhere. Section and individual swatches below win over
-    // it; empty swatch = the gradient system applies.
-    Row {
-      width: parent.width
-      height: Style.space(26)
-      spacing: Style.space(8)
-      Text {
-        textFormat: Text.PlainText
-        anchors.verticalCenter: parent.verticalCenter
-        text: "ALL"
-        color: host.uiAccent
-        font.family: host.bar.fontFamily
-        font.pixelSize: Style.font.bodySmall
-        font.bold: true
-        MouseArea {
-          anchors.fill: parent
-          hoverEnabled: true
-          PanelToolTip {
-            visible: parent.containsMouse && host.hintsEnabled
-            text: "Flat colour for every sensor — overrides all range colours. Section and individual swatches still win over it. Empty = gradient colours."
-            width: Math.min(implicitWidth, Style.space(320))
-          }
-        }
-      }
-      RangeColorPicker {
-        anchors.verticalCenter: parent.verticalCenter
-        value: host.allColor
-        defaultValue: ""
-        foreground: host.uiForeground
-        muted: host.uiMuted
-        background: host.uiBackground
-        popupBorder: host.uiBorder
-        accent: host.uiAccent
-        onChanged: function(hex) { host.setAllColor(hex) }
-      }
-    }
+    // All range-colour rows share one geometry — 150px label column, then
+    // three pickers at fixed spacing — so every picker lines up in columns
+    // down the tab (matching the Min/Max tab's aligned rows).
+    // Row kinds: sections (ALL SECTIONS), all (global ALL), title, secall
+    // (section ALL), stops (section base), sensor (per-element).
     Repeater {
-      model: host.rangesGroups || []
-      delegate: Column {
-        readonly property string secName: modelData.name
+      model: {
+        var rows = [{ kind: "sections" }, { kind: "all" }]
+        var gs = host.rangesGroups || []
+        for (var i = 0; i < gs.length; i++) {
+          rows.push({ kind: "title", section: gs[i].name })
+          rows.push({ kind: "secall", section: gs[i].name })
+          rows.push({ kind: "stops", section: gs[i].name })
+          var ss = gs[i].sensors || []
+          for (var j = 0; j < ss.length; j++)
+            rows.push({ kind: "sensor", section: gs[i].name, key: ss[j].key,
+                        label: rowLabel(ss[j].name || ss[j].short) })
+        }
+        return rows
+      }
+      delegate: Row {
+        readonly property var row: modelData
+        readonly property bool heading: row.kind === "title" || row.kind === "sections" || row.kind === "all"
         width: parent.width
-        spacing: Style.space(2)
-        Row {
-          width: parent.width
-          height: Style.space(22)
-          spacing: Style.space(8)
-          Text {
-            textFormat: Text.PlainText
-            anchors.verticalCenter: parent.verticalCenter
-            text: host.sectionTitle(modelData.name)
-            color: host.uiAccent
-            font.family: host.bar.fontFamily
-            font.pixelSize: Style.font.bodySmall
-            font.bold: true
-          }
-          // Section ALL: flat colour for every sensor in this section —
-          // overrides the range colours; individual swatches below win.
-          Text {
-            textFormat: Text.PlainText
-            anchors.verticalCenter: parent.verticalCenter
-            text: "ALL"
-            color: host.uiMuted
-            font.family: host.bar.fontFamily
-            font.pixelSize: Style.font.bodySmall
-            MouseArea {
-              anchors.fill: parent
-              hoverEnabled: true
-              PanelToolTip {
-                visible: parent.containsMouse && host.hintsEnabled
-                text: "Flat colour for every sensor in this section — overrides the range colours. Individual swatches below still win. Empty = gradient colours."
-                width: Math.min(implicitWidth, Style.space(320))
-              }
+        height: Style.space(24)
+        spacing: Style.space(8)
+        Text {
+          textFormat: Text.PlainText
+          anchors.verticalCenter: parent.verticalCenter
+          width: Style.space(150)
+          elide: Text.ElideRight
+          text: parent.row.kind === "title" ? host.sectionTitle(parent.row.section)
+              : parent.row.kind === "sections" ? "ALL SECTIONS"
+              : parent.row.kind === "all" || parent.row.kind === "secall" ? "ALL"
+              : parent.row.label
+          color: parent.row.kind === "secall" ? host.uiMuted
+               : parent.heading ? host.uiAccent : host.uiForeground
+          font.family: host.bar.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          font.bold: parent.heading
+          MouseArea {
+            visible: row.kind === "sections" || row.kind === "all" || row.kind === "secall"
+            anchors.fill: parent
+            hoverEnabled: true
+            PanelToolTip {
+              visible: parent.containsMouse && host.hintsEnabled
+              text: row.kind === "sections" ? "Sets this stop for every section at once."
+                  : row.kind === "all" ? "Global gradient override — these stops win over every section's range colours; individual stops below still win. Empty stop falls through."
+                  : "Section override — these stops win over this section's range colours; individual stops below still win. Empty stop falls through."
+              width: Math.min(implicitWidth, Style.space(320))
             }
           }
-          RangeColorPicker {
+        }
+        Repeater {
+          model: row.kind === "title" ? 0 : 3
+          delegate: RangeColorPicker {
             anchors.verticalCenter: parent.verticalCenter
-            value: host.sectionColors[secName] || ""
-            defaultValue: ""
+            value: {
+              var r = row
+              if (r.kind === "sections") {
+                var gs = host.rangesGroups || []
+                if (!gs.length) return ""
+                var first = ""
+                for (var i = 0; i < gs.length; i++) {
+                  var v = (host.rangeGradientStops[gs[i].name] || [])[index] || ""
+                  if (i === 0) first = v
+                  else if (v !== first) return ""
+                }
+                return first
+              }
+              if (r.kind === "all") return ((host.allStops || [])[index]) || ""
+              if (r.kind === "secall") return ((host.sectionAllStops[r.section] || [])[index]) || ""
+              if (r.kind === "stops") return ((host.rangeGradientStops[r.section] || [])[index]) || ""
+              return ((host.sensorStops[r.key] || [])[index]) || ""
+            }
+            defaultValue: {
+              var r = row
+              if (r.kind === "sections" || r.kind === "stops")
+                return [host.palUsageWarn, host.palUrgent, host.palUrgent][index]
+              if (r.kind === "secall")
+                return ((host.rangeGradientStops[r.section] || [])[index]) || ""
+              if (r.kind === "sensor")
+                return ((host.sectionAllStops[r.section] || [])[index])
+                    || ((host.allStops || [])[index])
+                    || ((host.rangeGradientStops[r.section] || [])[index]) || ""
+              return ""
+            }
             foreground: host.uiForeground
             muted: host.uiMuted
             background: host.uiBackground
             popupBorder: host.uiBorder
             accent: host.uiAccent
-            onChanged: function(hex) { host.setSectionColor(secName, hex) }
-          }
-        }
-        Row {
-          width: parent.width
-          height: Style.space(26)
-          spacing: Style.space(6)
-          Repeater {
-            model: 3
-            delegate: RangeColorPicker {
-              anchors.verticalCenter: parent.verticalCenter
-              value: ((host.rangeGradientStops[secName] || [])[index]) || ""
-              defaultValue: [host.palUsageWarn, host.palUrgent, host.palUrgent][index]
-              foreground: host.uiForeground
-              muted: host.uiMuted
-              background: host.uiBackground
-              popupBorder: host.uiBorder
-              accent: host.uiAccent
-              onChanged: function(hex) { host.setRangeGradientStop(secName, index, hex) }
-            }
-          }
-        }
-        // Per-sensor range colours: every element of the Min/Max list gets
-        // its own three gradient stops here (same band system as the section
-        // row above). A set stop replaces the section's stop for this sensor;
-        // an empty stop falls back to the section's. Sensor stops win over
-        // the section ALL and the global ALL flat pickers.
-        Repeater {
-          model: modelData.sensors || []
-          delegate: Row {
-            readonly property string sKey: modelData.key
-            width: parent.width
-            height: Style.space(22)
-            spacing: Style.space(8)
-            Text {
-              textFormat: Text.PlainText
-              anchors.verticalCenter: parent.verticalCenter
-              width: parent.width - Style.space(76)
-              elide: Text.ElideRight
-              text: rowLabel(modelData.name || modelData.short)
-              color: host.uiForeground
-              font.family: host.bar.fontFamily
-              font.pixelSize: Style.font.bodySmall
-            }
-            Repeater {
-              model: 3
-              delegate: RangeColorPicker {
-                anchors.verticalCenter: parent.verticalCenter
-                value: ((host.sensorStops[sKey] || [])[index]) || ""
-                defaultValue: ((host.rangeGradientStops[secName] || [])[index]) || ""
-                foreground: host.uiForeground
-                muted: host.uiMuted
-                background: host.uiBackground
-                popupBorder: host.uiBorder
-                accent: host.uiAccent
-                onChanged: function(hex) { host.setSensorStop(sKey, index, hex) }
-              }
+            onChanged: function(hex) {
+              var r = row
+              if (r.kind === "sections") host.setAllRangeGradientStops(index, hex)
+              else if (r.kind === "all") host.setAllStops(index, hex)
+              else if (r.kind === "secall") host.setSectionAllStops(r.section, index, hex)
+              else if (r.kind === "stops") host.setRangeGradientStop(r.section, index, hex)
+              else host.setSensorStop(r.key, index, hex)
             }
           }
         }

@@ -518,25 +518,25 @@ def test_range_gradients():
     assert "position: root._c1;" in bar
     assert 'midColor: root.sectionStops("RAM")[0]' in panel
     assert 'endColor: root.sectionStops("Disks")[2]' in panel
-    # Ranges tab: three gradient-stop pickers per section, one ALL SECTIONS
-    # row writing the same stop to every section, plus the flat-colour
-    # overrides (global ALL, section ALL, per-sensor), all wired to setters
+    # Ranges tab Colours: one column-aligned grid of rows — ALL SECTIONS,
+    # global ALL, then per section: title, ALL override, base stops, and one
+    # row of three stops per sensor; every picker wired to its setter
     tab = (ROOT / "settings/RangesTab.qml").read_text()
     assert 'import "../appearance"' in tab
-    assert "readonly property string secName: modelData.name" in tab
-    assert tab.count("RangeColorPicker {") == 5
-    assert "model: 3" in tab
-    assert "host.setRangeGradientStop(secName, index, hex)" in tab
-    assert 'text: "ALL SECTIONS"' in tab
+    assert 'kind: "secall"' in tab
+    assert tab.count("RangeColorPicker {") == 1
+    assert 'model: row.kind === "title" ? 0 : 3' in tab
+    assert "host.setRangeGradientStop(r.section, index, hex)" in tab
+    assert '"ALL SECTIONS"' in tab
     assert "host.setAllRangeGradientStops(index, hex)" in tab
     assert "function setAllRangeGradientStops(idx, hex)" in panel
-    # Flat colour overrides (2026-12-29): sensor > section > all, each level
-    # empty = fall through; plus the graph fill-fade toggle.
-    assert "function flatColorFor(key, section)" in panel
+    # Gradient overrides (2026-12-29): per-stop cascade sensor > section ALL
+    # > global ALL > section stops > theme default; plus the fill-fade toggle.
+    assert "function stops3(v)" in panel
     assert "function sensorStopsFor(key, section)" in panel
-    assert "host.setSensorStop(sKey, index, hex)" in tab
-    assert "host.setSectionColor(secName, hex)" in tab
-    assert "host.setAllColor(hex)" in tab
+    assert "host.setSensorStop(r.key, index, hex)" in tab
+    assert "host.setSectionAllStops(r.section, index, hex)" in tab
+    assert "host.setAllStops(index, hex)" in tab
     assert 'text: "Fill fade:"' in tab
     assert 'host.setFillFade(modelData === "On")' in tab
     assert "if (root.fillFade) {" in panel
@@ -549,8 +549,8 @@ def test_range_gradients():
     schema = {s["key"]: s for s in manifest["barWidget"]["schema"]}
     assert schema["rangeGradientStops"]["type"] == "object"
     assert schema["sensorStops"]["type"] == "object"
-    assert schema["sectionColors"]["type"] == "object"
-    assert schema["allColor"]["type"] == "string"
+    assert schema["sectionAllStops"]["type"] == "object"
+    assert schema["allStops"]["type"] == "array"
     assert schema["fillFade"]["type"] == "bool"
     # global configurable band positions
     assert "readonly property var rangeGradientBands:" in panel

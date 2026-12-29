@@ -1478,56 +1478,61 @@ Panel {
   // Sensor keys whose gradual stat-colouring is ticked off (flat colour).
   // arrayFrom: container-backed settings arrays break indexOf/slice (R2-15).
   readonly property var gradualColorOff: arrayFrom(setting("gradualColorOff", []))
-  // Range-colour overrides (2026-12-29): every Min/Max element gets its own
-  // three gradient stops on the Colours tab; a sensor's stops replace its
-  // section's (per-stop fallthrough when a stop is empty). The ALL pickers
-  // are flat overrides on top: sectionColors[section] > allColor — but a
-  // sensor's own stops win over both. Edit via the Colours tab.
+  // Range-colour stops (2026-12-29): three gradient stops at every level —
+  // per sensor, per section ALL, and global ALL — resolved per stop:
+  // sensor → section ALL → global ALL → the section's own stops → theme
+  // default. A sensor's own stops beat both ALL pickers; an ALL level beats
+  // the section's base stops; an empty stop falls through. Colours tab.
   readonly property var sensorStops: copyObj(setting("sensorStops", ({})))
-  readonly property var sectionColors: copyObj(setting("sectionColors", ({})))
-  readonly property string allColor: setting("allColor", "") || ""
+  readonly property var sectionAllStops: stopsFrom(setting("sectionAllStops", {}))
+  readonly property var allStops: arrayFrom(setting("allStops", []))
   // Fill fade: the area under a graph line fades from the line colour at
   // the trace down to transparent at the baseline (instead of the flat
   // 13% alpha band). Toggle via the Colours tab.
   readonly property bool fillFade: setting("fillFade", false) === true
-  // Effective flat colour for a sensor key in a section, or "" when the
-  // gradient system should apply. A sensor's own stops are the individual
-  // level and beat both ALL pickers; otherwise section ALL beats global ALL.
-  function flatColorFor(key, section) {
-    if (key && root.hasSensorStops(key)) return ""
-    if (section && root.sectionColors[section]) return root.sectionColors[section]
-    return root.allColor || ""
+  // One validated 3-stop array out of anything (array / comma string / null).
+  function stops3(v) {
+    var a = Array.isArray(v) ? v : String(v || "").split(",")
+    var out = []
+    for (var i = 0; i < 3; i++) {
+      var h = String(a[i] || "")
+      out.push(/^#[0-9a-fA-F]{6}$/.test(h) ? h : "")
+    }
+    return out
   }
-  function hasSensorStops(key) {
-    var a = root.sensorStops[key]
-    return !!(a && a.some(function (h) { return h && /^#[0-9a-fA-F]{6}$/.test(h) }))
+  // Effective gradient stops for a sensor: per-stop cascade
+  // sensor → section ALL → global ALL → section → theme default.
+  function sensorStopsFor(key, section) {
+    var own = stops3(key ? root.sensorStops[key] : null)
+    var sa = stops3(section ? root.sectionAllStops[section] : null)
+    var ga = stops3(root.allStops)
+    var sec = stops3(section ? root.rangeGradientStops[section] : null)
+    var d = [root.palUsageWarn, root.palUrgent, root.palUrgent]
+    return [0, 1, 2].map(function (i) {
+      var h = own[i] || sa[i] || ga[i] || sec[i]
+      return h ? Qt.color(h) : d[i]
+    })
   }
   function setSensorStop(key, index, hex) {
     var s = Object.assign({}, root.sensorStops)
-    var arr = (s[key] || ["", "", ""]).slice()
+    var arr = stops3(s[key])
     arr[index] = hex || ""
     if (arr.every(function (h) { return !h })) delete s[key]
     else s[key] = arr
     root.persistSettings({ sensorStops: s })
   }
-  // Effective gradient stops for a sensor: its own stop where set, else the
-  // section's (which itself falls back to the theme defaults).
-  function sensorStopsFor(key, section) {
-    var sec = root.sectionStops(section)
-    var own = (key && root.sensorStops[key]) || []
-    return [0, 1, 2].map(function (i) {
-      var h = own[i]
-      return (h && /^#[0-9a-fA-F]{6}$/.test(h)) ? Qt.color(h) : sec[i]
-    })
+  function setSectionAllStops(section, index, hex) {
+    var s = Object.assign({}, root.sectionAllStops)
+    var arr = stops3(s[section])
+    arr[index] = hex || ""
+    if (arr.every(function (h) { return !h })) delete s[section]
+    else s[section] = arr
+    root.persistSettings({ sectionAllStops: s })
   }
-  function setSectionColor(section, hex) {
-    var c = Object.assign({}, root.sectionColors)
-    if (hex) c[section] = hex
-    else delete c[section]
-    root.persistSettings({ sectionColors: c })
-  }
-  function setAllColor(hex) {
-    root.persistSettings({ allColor: hex || "" })
+  function setAllStops(index, hex) {
+    var arr = stops3(root.allStops)
+    arr[index] = hex || ""
+    root.persistSettings({ allStops: arr })
   }
   function setFillFade(on) {
     root.persistSettings({ fillFade: on === true })
@@ -1681,10 +1686,6 @@ Panel {
   // keeps the flat base colour.
   function statColor(target, baseColor, pct) {
     var key = root.boundKey(target)
-    // Flat colour override (sensor > section > all) replaces the gradient
-    // entirely — it wins over even the gradual-off tick.
-    var flat = root.flatColorFor(key, root.targetSection(target))
-    if (flat) return root.hexColor(Qt.color(flat))
     if (root.gradualOff(key)) return root.hexColor(baseColor)
     var rng = root.rangeOf(key) || root.defaultRangeOf(key)
     var s = root.sensorByKey(key)
@@ -1828,10 +1829,8 @@ Panel {
   // Disk used %: gradual fade over the effective range (manual or default);
   // ticked off reverts to the old levelColor thresholds.
   function diskStatColor(target) {
-    var key = root.boundKey(target)
-    var flat = root.flatColorFor(key, root.targetSection(target))
-    if (flat) return root.hexColor(Qt.color(flat))
-    if (root.gradualOff(key)) return root.levelColor(root.palDiskBar, root.targetFrac(target))
+    if (root.gradualOff(root.boundKey(target)))
+      return root.levelColor(root.palDiskBar, root.targetFrac(target))
     return root.statColor(target, root.palDiskBar, true)
   }
 
@@ -2914,11 +2913,6 @@ Panel {
     // `section` explicitly (targets whose resolved key keySection() can't map);
     // otherwise resolve from the buffer key.
     var heatSection = canvas.section || root.keySection(key)
-    // Flat colour override for this canvas's sensor (sensor > section > all):
-    // when set, the primary series draws flat in that colour — no heat
-    // gradient — matching the readout's statColor override.
-    var flatHex = root.flatColorFor(rk, heatSection)
-    var flatCol = flatHex ? Qt.color(flatHex) : null
     function series(arr, max, color, up, base, noFill, heat, lo) {
       if (arr.length < 2) return
       var span = up ? base - 1 : h - 1 - base
@@ -3006,10 +3000,7 @@ Panel {
     var negBase = twoWay ? axisY + 0.75 : h - 1
     var lineCol = canvas.lineColor
     var negCol = canvas.negLineColor || lineCol
-    // A flat colour override draws the primary series flat (no heat
-    // gradient); the negative series keeps its own identity colour.
-    var posCol = flatCol !== null ? flatCol : lineCol
-    series(pts, posMax, posCol, true, posBase, false, flatCol === null, posLo)
+    series(pts, posMax, lineCol, true, posBase, false, true, posLo)
     if (twoWay) series(negPts, negMax, negCol, false, negBase, false, true)
     // Optional overlay (e.g. power on a load graph): scaled to the overlay
     // sensor's effective range (saved, else fixed per-kind default), falling

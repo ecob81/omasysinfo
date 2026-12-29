@@ -364,20 +364,20 @@
         "key": "sensorStops",
         "type": "object",
         "label": "Sensor range colours",
-        "description": "Per-sensor gradient stops {\"<sensor-key>\": [\"#rrggbb\",\"#rrggbb\",\"#rrggbb\"]} — replace that sensor's section stops (an empty stop falls back to the section's). Wins over the section/global ALL colours. Edit via the Ranges tab (Colours)."
+        "description": "Per-sensor gradient stops {\"<sensor-key>\": [\"#rrggbb\",\"#rrggbb\",\"#rrggbb\"]} — the top level of the range-colour cascade; empty stops fall through to the section-ALL, global-ALL and section stops. Edit via the Ranges tab (Colours)."
       },
       {
-        "key": "sectionColors",
+        "key": "sectionAllStops",
         "type": "object",
-        "label": "Section flat colours",
-        "description": "Per-section flat colour overrides {\"<Section>\": \"#rrggbb\"} — replaces the range gradient for every sensor in the section unless the sensor has its own colour. Edit via the Ranges tab (Colours)."
+        "label": "Section gradient overrides",
+        "description": "Per-section gradient overrides {\"<Section>\": [\"#rrggbb\",\"#rrggbb\",\"#rrggbb\"]} — these stops beat the section's base range colours for every sensor in it; empty stops fall through. Individual sensor stops still win. Edit via the Ranges tab (Colours)."
       },
       {
-        "key": "allColor",
-        "type": "string",
-        "label": "All sensors flat colour",
-        "defaultValue": "",
-        "description": "Global flat colour override — replaces the range gradient for every sensor unless a section or sensor colour wins. Empty = gradient colours. Edit via the Ranges tab (Colours)."
+        "key": "allStops",
+        "type": "array",
+        "label": "Global gradient override",
+        "defaultValue": ["", "", ""],
+        "description": "Global gradient override — three stops that beat every section's base range colours; section-ALL and individual stops still win. Empty stops fall through. Edit via the Ranges tab (Colours)."
       },
       {
         "key": "fillFade",

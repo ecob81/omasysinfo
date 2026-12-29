@@ -3,6 +3,30 @@
 Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
 (CPU/RAM/GPU/disk/WiFi/AI sections + a process table) that opens from the bar.
 
+## 2026-12-29: ALL pickers upgraded to 3 stops + column-aligned Colours tab
+
+- Every "ALL" colour picker now has three gradient stops like everything
+  else: the global ALL row (`allStops`, 3-array) and each section's ALL
+  row (`sectionAllStops`, {section: [c1,c2,c3]}). The old single flat
+  swatches (`allColor`/`sectionColors`) are gone.
+- Cascade is per-stop: sensor stops > section ALL > global ALL > section
+  base stops > theme default (`sensorStopsFor`, hex-validated by `stops3`
+  in Panel.qml). An empty stop falls through one level at a time;
+  individual stops still beat both ALLs, as requested.
+- Colours tab rebuilt as one column-aligned grid: every row is
+  [150px label + 3 pickers] with identical geometry, so all pickers line
+  up in columns down the tab (matching the Min/Max tab). Rows: ALL
+  SECTIONS, ALL, then per section: title, ALL, base stops, one row per
+  sensor — a single Repeater over a flat row model (kinds: sections/all/
+  title/secall/stops/sensor) with one shared RangeColorPicker delegate.
+- The flat-override path (flatColorFor/flatCol/posCol) is removed:
+  readouts, graphs and stat colours all resolve through the stop cascade.
+  Usage bars still use sectionStops() (section base gradient).
+- Tests: pins updated (stops3, setSectionAllStops, setAllStops, schema
+  types object/array, picker count 1) — 18/18. Deployed Panel.qml +
+  settings/RangesTab.qml + manifest.json (md5-verified), restart-shell
+  clean, log clean.
+
 ## 2026-12-29: Per-sensor 3-stop range colours + ALL overrides + fill fade
 
 - Colours tab: every Min/Max element gets its own THREE gradient stops
