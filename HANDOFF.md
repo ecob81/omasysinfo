@@ -4099,3 +4099,19 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
   change; delete can be added on request).
 - manifest: customThemes schema entry. Test: test_theme_custom (17/17 static,
   9/9 sampler). qmllint clean, deployed (3 md5 pairs), clean restart, 0 errors.
+
+## 2026-12-29 — Custom-theme base fix (latte surprise)
+
+Bug: saving a custom theme while in plugin/grey mode captured the STALE
+appearanceTheme as base and forced appearanceMode "omarchy" — the palette
+jumped to the OS/pinned Omarchy theme (user saw "everything became
+catppuccin-latte"). Fix: custom themes now store `mode`; saveCustomTheme
+captures the current mode and only uses appearanceTheme as base when mode is
+omarchy (plugin/grey base = ""). setAppearanceTheme re-applies ct.mode;
+effectiveThemeName returns "" for non-omarchy custom themes. setAppearanceMode
+now also clears appearanceTheme (mode+theme are one pair). themeDisplayValue
+shows a selected custom theme's name even in plugin/grey mode. Status line
+wording covers plugin/grey bases. User's mis-saved "GreenMachine" entry in
+shell.json repaired to { mode: "plugin", base: "" } (their green #9ece6a icon
+overrides kept) and shell restarted. 17/17 + 9/9, qmllint clean, deployed,
+0 log errors.

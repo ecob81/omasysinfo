@@ -31,12 +31,16 @@ semantic versioning. Development builds toward the next release carry an
 - Custom themes: individual role colours (plus the one-colour swatch) can be
   saved under a name ("Save as theme…" in the Appearance tab) and re-selected
   from the theme dropdown, which re-applies their colours on top of the saved
-  base theme. New `customThemes` object setting.
+  base. A theme captures the base palette mode it was made on (plugin default,
+  white/grey, or a pinned/followed Omarchy theme). New `customThemes` object
+  setting.
 
 ### Changed
 - Theme and mode picks (including Follow OS / Plugin default / White-grey)
-  now overwrite individual colours, so a theme shows cleanly; while individual
-  colours are set, the dropdown entry shows "Custom" until saved.
+  now overwrite individual colours and reset the theme name, so a theme shows
+  cleanly; while individual colours are set, the dropdown entry shows "Custom"
+  until saved. A selected custom theme keeps its own name in the dropdown even
+  in plugin/grey mode.
 - Replaced the per-sensor Auto-max ticks with one master switch, "Auto-range
   everything" (new `autoRangeAll` bool setting): when on, every sensor's max
   chases the session peak; when off, sensors use their manual/default ranges.

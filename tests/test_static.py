@@ -531,6 +531,11 @@ def test_theme_custom():
     sam = re.search(r"function setAppearanceMode\(m\) \{.*?\n  \}", panel, re.S).group(0)
     assert 'appearanceOverrides: {}, appearanceSingle: ""' in sam
     assert "root.effectiveThemeName" in panel                        # FileView base resolution
+    # custom themes capture the base mode (plugin/grey bases are "", not a
+    # stale appearanceTheme) and re-apply their own mode on select
+    assert 'mode === "omarchy" ? root.appearanceTheme : ""' in panel
+    assert 'appearanceMode: String(ct.mode || "omarchy")' in panel
+    assert 'String(ct.mode || "omarchy") === "omarchy"' in panel     # effectiveThemeName
     tab = (ROOT / "appearance/AppearanceTab.qml").read_text()
     assert '"Save as theme…"' in tab
     assert 'label: "Custom"' in tab

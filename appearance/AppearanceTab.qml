@@ -42,9 +42,12 @@ Column {
   // The dropdown's current entry: mode sentinels first, else the theme name
   // ("" = follow OS). Individual colours on top swap the entry's label to
   // "Custom" (see the options builder below).
-  readonly property string themeDisplayValue: host.appearanceMode === "plugin" ? root.pluginValue
-    : (host.appearanceMode === "grey" ? root.greyValue
-       : (host.appearanceTheme === "" ? root.followValue : host.appearanceTheme))
+  readonly property string themeDisplayValue: {
+    if (host.customThemes[host.appearanceTheme]) return host.appearanceTheme
+    return host.appearanceMode === "plugin" ? root.pluginValue
+      : (host.appearanceMode === "grey" ? root.greyValue
+         : (host.appearanceTheme === "" ? root.followValue : host.appearanceTheme))
+  }
   // "Save as theme…" reveals the name field (2026-12-29).
   property bool savingTheme: false
 
@@ -155,8 +158,11 @@ Column {
     font.pixelSize: Style.font.bodySmall
     text: host.omarchyThemeColors
       ? (host.colorsModified
-         ? "Custom colours" + (host.effectiveThemeName === "" ? " on the OS theme"
-             : " on top of \"" + AT.themeLabel(host.appearanceTheme) + "\"")
+         ? "Custom colours on top of "
+           + (host.appearanceMode === "plugin" ? "the plugin default"
+              : (host.appearanceMode === "grey" ? "the white/grey base"
+                 : (host.effectiveThemeName === "" ? "the OS theme"
+                    : "\"" + AT.themeLabel(host.appearanceTheme) + "\"")))
            + " — save them via \"Save as theme\"."
          : (host.appearanceTheme === "" ? "Following the active OS theme."
             : "Pinned to \"" + AT.themeLabel(host.appearanceTheme) + "\"."))

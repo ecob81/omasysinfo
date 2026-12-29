@@ -144,7 +144,8 @@ Panel {
   // Mode switches (plugin default / white-grey) also overwrite individual
   // colours, like theme picks do (2026-12-29).
   function setAppearanceMode(m) {
-    root.persistSettings({ appearanceMode: m, appearanceOverrides: {}, appearanceSingle: "" })
+    root.persistSettings({ appearanceMode: m, appearanceTheme: "",
+                           appearanceOverrides: {}, appearanceSingle: "" })
   }
   // Picking a theme (or Follow current OS theme) from the dropdown always
   // switches the base palette to Omarchy mode, so the dropdown works from
@@ -153,7 +154,7 @@ Panel {
   function setAppearanceTheme(t) {
     var ct = root.customThemes[t]
     if (ct) {
-      root.persistSettings({ appearanceTheme: t, appearanceMode: "omarchy",
+      root.persistSettings({ appearanceTheme: t, appearanceMode: String(ct.mode || "omarchy"),
                              appearanceOverrides: copyObj(ct.overrides || {}),
                              appearanceSingle: String(ct.single || "") })
       return
@@ -187,7 +188,8 @@ Panel {
   // resolves through its stored base ("" = follow the OS theme).
   readonly property string effectiveThemeName: {
     var ct = root.customThemes[root.appearanceTheme]
-    return ct ? String(ct.base || "") : root.appearanceTheme
+    if (ct) return String(ct.mode || "omarchy") === "omarchy" ? String(ct.base || "") : ""
+    return root.appearanceTheme
   }
   // Save the current individual colours as a named theme and select it.
   // Re-saving an existing name overwrites it (rename/update).
@@ -198,10 +200,17 @@ Panel {
     var out = {}
     var keys = Object.keys(root.customThemes)
     for (var i = 0; i < keys.length; i++) out[keys[i]] = root.customThemes[keys[i]]
-    out[n] = { base: ct ? String(ct.base || "") : root.appearanceTheme,
+    // Capture the base the colours were actually seen on: plugin/grey modes
+    // have no Omarchy theme (appearanceTheme may be stale from an earlier
+    // pick), so their base is "". Re-saving the selected custom theme keeps
+    // its original base/mode.
+    var mode = ct ? String(ct.mode || "omarchy") : root.appearanceMode
+    var base = ct ? String(ct.base || "")
+                  : (mode === "omarchy" ? root.appearanceTheme : "")
+    out[n] = { mode: mode, base: base,
                overrides: copyObj(root.appearanceOverrides),
                single: String(root.appearanceSingle || "") }
-    root.persistSettings({ customThemes: out, appearanceTheme: n, appearanceMode: "omarchy" })
+    root.persistSettings({ customThemes: out, appearanceTheme: n, appearanceMode: mode })
   }
   function setAppearanceColor(role, hex) {
     var m = copyObj(root.appearanceOverrides)
