@@ -151,9 +151,10 @@ Item {
     popup.y = (scene.y + h > winH)
       ? -(popup.implicitHeight + 2 * popup.padding + Style.spacing.xxs)
       : trigger.height + Style.spacing.xxs
+    // Centre the popup over its swatch, then clamp inside the window.
     var maxX = winW - popup.width - scene.x
     var minX = -scene.x
-    popup.x = Math.max(minX, Math.min(0, maxX))
+    popup.x = Math.max(minX, Math.min(-(popup.width - trigger.width) / 2, maxX))
   }
 
   Popup {
