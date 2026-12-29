@@ -274,7 +274,7 @@ Column {
         foreground: host.uiForeground
         accent: host.uiAccent
         text: ""
-        onVisibleChanged: if (visible) text = ""
+        onTextChanged: root.saveError = ""
         onEditingFinished: root.trySaveTheme(text)
       }
       Text {
@@ -369,6 +369,7 @@ Column {
         foreground: host.uiForeground
         accent: host.uiAccent
         text: root.renameText
+        onTextChanged: root.renameError = ""
         onEditingFinished: root.renameText = text
       }
       Text {

@@ -4222,3 +4222,9 @@ User: with a custom theme selected the base palette dropdown showed the base
 preset instead of "Custom". themeDisplayValue now returns "Custom" whenever
 host.customThemes[host.appearanceTheme] exists (trigger shows the unmatched
 value as-is). 17/17 + 9/9, deployed, 0 log errors.
+
+## 2026-12-29 — Error messages clear on typing
+
+User: "Enter a theme name." stuck around after it should have gone. Both
+error labels (save + rename) now clear via onTextChanged on their fields, so
+typing a name dismisses the stale error. 17/17 + 9/9, deployed, 0 log errors.
