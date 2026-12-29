@@ -375,6 +375,9 @@ Item {
           id: hexField
           width: parent.width - applyButton.width - parent.spacing
           height: Style.space(22)
+          // Match the plugin's other compact fields: the default 7px
+          // vertical padding inside a 22px box clipped the hex text.
+          verticalPadding: Style.space(1)
           anchors.verticalCenter: parent.verticalCenter
           font.family: root.fontFamily
           font.pixelSize: Style.font.bodySmall

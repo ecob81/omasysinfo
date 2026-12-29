@@ -3,6 +3,14 @@
 Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
 (CPU/RAM/GPU/disk/WiFi/AI sections + a process table) that opens from the bar.
 
+## 2026-12-29: Picker hex field un-clipped
+
+- RangeColorPicker's hex TextField kept the qs.Ui default 7px vertical
+  padding inside its fixed 22px height, leaving a ~6px content area that
+  clipped the 11px hex text ("cutoff and not visible"). Now sets
+  `verticalPadding: Style.space(1)` like every other compact field in the
+  plugin. 18/18 pass.
+
 ## 2026-12-29: Ranges sub-tab rename (kill the "Ranges" triple)
 
 - The Ranges top-tab showed "Ranges" (top tab) / "Ranges" (sub-tab) /
