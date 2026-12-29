@@ -69,11 +69,11 @@ def test_alert_behaviour_settings():
     assert "if (!root.alertNotify) return" in panel
     assert panel.count("active: root.alertAny && root.alertRedText") == 2
     assert '"-t", root.alertNotifyPersistent ? "0" : "5000"' in panel
-    ranges = (ROOT / "settings" / "RangesTab.qml").read_text()
+    alerts = (ROOT / "settings" / "AlertsTab.qml").read_text()
     for label in ("Red bar text during alerts",
                   "Desktop notifications",
                   "Notifications stay until dismissed"):
-        assert label in ranges, label
+        assert label in alerts, label
 
 
 def test_ranges_use_fixed_defaults_not_sampler_max():
@@ -356,7 +356,7 @@ def test_show_case_diagram_checkbox_lives_in_case_tab():
     popup = (ROOT / "SettingsPopup.qml").read_text()
     window_start = popup.index("settingsTabIndex === 1")
     bar_start = popup.index("settingsTabIndex === 2")
-    case_start = popup.index("settingsTabIndex === 5")
+    case_start = popup.index("settingsTabIndex === 6")
     assert window_start < bar_start < case_start
     # Tab bodies live in per-tab files since A3 (settings/); the checkbox
     # must be on the Case tab, not the Window tab.
@@ -369,6 +369,22 @@ def test_show_case_diagram_checkbox_lives_in_case_tab():
     manifest = json.loads((ROOT / "manifest.json").read_text())
     schema = {s["key"]: s for s in manifest["barWidget"]["schema"]}
     assert "Case settings tab" in schema["showCaseDiagram"]["description"]
+def test_alerts_tab_split():
+    # The Ranges tab was split (2026-12-29): alert thresholds and
+    # behaviour moved to their own Alerts tab; ranges/colouring stay.
+    popup = (ROOT / "SettingsPopup.qml").read_text()
+    assert '{ id: "alerts", label: "Alerts" }' in popup
+    assert "AlertsTab {" in popup
+    ranges = (ROOT / "settings" / "RangesTab.qml").read_text()
+    assert "THRESHOLD ALERTS" not in ranges
+    assert "ALERT BEHAVIOUR" not in ranges
+    alerts = (ROOT / "settings" / "AlertsTab.qml").read_text()
+    assert "THRESHOLD ALERTS" in alerts
+    assert "ALERT BEHAVIOUR" in alerts
+    # Units sit after the fields, not inside the labels
+    for label in ("Disk alert", "RAM alert", "Temp alarm", "Fan alarm"):
+        assert f'text: "{label}"' in alerts, label
+    assert "Fan alarm (RPM" not in alerts
 def test_appearance_single_colour_and_icons():
     # One-colour mode: a single swatch paints every element; per-element
     # icons and the process list text have their own roles; CPU value and

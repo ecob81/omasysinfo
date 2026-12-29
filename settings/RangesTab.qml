@@ -20,6 +20,14 @@ Column {
                                parseFloat(bandF3.text))
   }
 
+  // Sensor labels carry their unit ("CPU load %", "RAM used GiB"); the
+  // rows show the unit once, after the max field, so strip the
+  // trailing unit word here. RAM/VRAM "used" range in % of total,
+  // so their "GiB" suffix goes too — the % unit says it all.
+  function rowLabel(name) {
+    return String(name || "").replace(/\s+(GiB|%|°C|W|RPM|MB\/s|GHz|MHz|V|A)$/, "")
+  }
+
   Text {
     textFormat: Text.PlainText
     topPadding: Style.space(10)
@@ -49,220 +57,6 @@ Column {
       tooltipBorder: host.uiBorder
       tooltipText: "Reset all ranges to defaults"
       onClicked: host.resetSensorRanges()
-    }
-  }
-
-  Text {
-    textFormat: Text.PlainText
-    text: "THRESHOLD ALERTS"
-    color: host.uiAccent
-    font.family: host.bar.fontFamily
-    font.pixelSize: Style.font.subtitle
-    font.bold: true
-    MouseArea {
-      anchors.fill: parent
-      hoverEnabled: true
-      PanelToolTip {
-        visible: parent.containsMouse && host.hintsEnabled
-        text: "0 turns an alarm off. Temp: alerts above X% of range. Fan: alerts below X RPM."
-        width: Math.min(implicitWidth, Style.space(320))
-      }
-    }
-  }
-  Row {
-    width: parent.width
-    spacing: Style.space(16)
-    Column {
-      spacing: Style.space(2)
-      Text {
-        textFormat: Text.PlainText
-        text: "Disk alert (%)"
-        color: host.uiMuted
-        font.family: host.bar.fontFamily
-        font.pixelSize: Style.font.bodySmall
-      }
-      TextField {
-        foreground: host.uiForeground
-        accent: host.uiAccent
-        id: diskAlertField
-        width: Style.space(64)
-        verticalPadding: Style.space(1)
-        text: String(host.alertDiskPct)
-        font.family: host.bar.fontFamily
-        font.pixelSize: Style.font.body
-        onEditingFinished: {
-          var v = parseInt(diskAlertField.text)
-          if (isNaN(v)) { diskAlertField.text = String(host.alertDiskPct); return }
-          v = Math.max(0, Math.min(100, v))
-          diskAlertField.text = String(v)
-          host.persistSettings({ alertDiskPct: v })
-        }
-      }
-    }
-    Column {
-      spacing: Style.space(2)
-      Text {
-        textFormat: Text.PlainText
-        text: "RAM alert (%)"
-        color: host.uiMuted
-        font.family: host.bar.fontFamily
-        font.pixelSize: Style.font.bodySmall
-      }
-      TextField {
-        foreground: host.uiForeground
-        accent: host.uiAccent
-        id: ramAlertField
-        width: Style.space(64)
-        verticalPadding: Style.space(1)
-        text: String(host.alertRamPct)
-        font.family: host.bar.fontFamily
-        font.pixelSize: Style.font.body
-        onEditingFinished: {
-          var v = parseInt(ramAlertField.text)
-          if (isNaN(v)) { ramAlertField.text = String(host.alertRamPct); return }
-          v = Math.max(0, Math.min(100, v))
-          ramAlertField.text = String(v)
-          host.persistSettings({ alertRamPct: v })
-        }
-      }
-    }
-    Column {
-      spacing: Style.space(2)
-      Text {
-        textFormat: Text.PlainText
-        text: "Temp alarm (% of range)"
-        color: host.uiMuted
-        font.family: host.bar.fontFamily
-        font.pixelSize: Style.font.bodySmall
-      }
-      TextField {
-        foreground: host.uiForeground
-        accent: host.uiAccent
-        id: tempAlertField
-        width: Style.space(64)
-        verticalPadding: Style.space(1)
-        text: String(host.alertTempPct)
-        font.family: host.bar.fontFamily
-        font.pixelSize: Style.font.body
-        onEditingFinished: {
-          var v = parseInt(tempAlertField.text)
-          if (isNaN(v)) { tempAlertField.text = String(host.alertTempPct); return }
-          v = Math.max(0, Math.min(100, v))
-          tempAlertField.text = String(v)
-          host.persistSettings({ alertTempPct: v })
-        }
-      }
-    }
-    Column {
-      spacing: Style.space(2)
-      Text {
-        textFormat: Text.PlainText
-        text: "Fan alarm (RPM, low)"
-        color: host.uiMuted
-        font.family: host.bar.fontFamily
-        font.pixelSize: Style.font.bodySmall
-      }
-      TextField {
-        foreground: host.uiForeground
-        accent: host.uiAccent
-        id: fanAlertField
-        width: Style.space(64)
-        verticalPadding: Style.space(1)
-        text: String(host.alertFanRpm)
-        font.family: host.bar.fontFamily
-        font.pixelSize: Style.font.body
-        onEditingFinished: {
-          var v = parseInt(fanAlertField.text)
-          if (isNaN(v)) { fanAlertField.text = String(host.alertFanRpm); return }
-          // R5-7: upper clamp — a typo like 50000 would arm a
-          // low-speed alarm that fires for every spun fan.
-          v = Math.max(0, Math.min(60000, v))
-          fanAlertField.text = String(v)
-          host.persistSettings({ alertFanRpm: v })
-        }
-      }
-    }
-  }
-
-  Text {
-    textFormat: Text.PlainText
-    text: "ALERT BEHAVIOUR"
-    color: host.uiAccent
-    font.family: host.bar.fontFamily
-    font.pixelSize: Style.font.subtitle
-    font.bold: true
-  }
-  Row {
-    spacing: Style.space(8)
-    Rectangle {
-      anchors.verticalCenter: parent.verticalCenter
-      width: Style.space(14)
-      height: Style.space(14)
-      radius: Style.space(3)
-      color: host.alertRedText ? host.uiAccent : "transparent"
-      border.width: 1.5
-      border.color: host.alertRedText ? host.uiAccent : host.uiMuted
-      MouseArea {
-        anchors.fill: parent
-        onClicked: host.persistSettings({ alertRedText: !host.alertRedText })
-      }
-    }
-    Text {
-      textFormat: Text.PlainText
-      anchors.verticalCenter: parent.verticalCenter
-      text: "Red bar text during alerts"
-      color: host.uiForeground
-      font.family: host.bar.fontFamily
-      font.pixelSize: Style.font.body
-    }
-  }
-  Row {
-    spacing: Style.space(8)
-    Rectangle {
-      anchors.verticalCenter: parent.verticalCenter
-      width: Style.space(14)
-      height: Style.space(14)
-      radius: Style.space(3)
-      color: host.alertNotify ? host.uiAccent : "transparent"
-      border.width: 1.5
-      border.color: host.alertNotify ? host.uiAccent : host.uiMuted
-      MouseArea {
-        anchors.fill: parent
-        onClicked: host.persistSettings({ alertNotify: !host.alertNotify })
-      }
-    }
-    Text {
-      textFormat: Text.PlainText
-      anchors.verticalCenter: parent.verticalCenter
-      text: "Desktop notifications"
-      color: host.uiForeground
-      font.family: host.bar.fontFamily
-      font.pixelSize: Style.font.body
-    }
-  }
-  Row {
-    spacing: Style.space(8)
-    visible: host.alertNotify
-    Rectangle {
-      anchors.verticalCenter: parent.verticalCenter
-      width: Style.space(14)
-      height: Style.space(14)
-      radius: Style.space(3)
-      color: host.alertNotifyPersistent ? host.uiAccent : "transparent"
-      border.width: 1.5
-      border.color: host.alertNotifyPersistent ? host.uiAccent : host.uiMuted
-      MouseArea {
-        anchors.fill: parent
-        onClicked: host.persistSettings({ alertNotifyPersistent: !host.alertNotifyPersistent })
-      }
-    }
-    Text {
-      textFormat: Text.PlainText
-      anchors.verticalCenter: parent.verticalCenter
-      text: "Notifications stay until dismissed"
-      color: host.uiForeground
-      font.family: host.bar.fontFamily
-      font.pixelSize: Style.font.body
     }
   }
 
@@ -314,17 +108,16 @@ Column {
     }
     Repeater {
       model: ["All", "None"]
-      delegate: Text {
-        textFormat: Text.PlainText
+      delegate: Button {
         text: modelData
-        color: host.uiAccent
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
-        MouseArea {
-          anchors.fill: parent
-          cursorShape: Qt.PointingHandCursor
-          onClicked: host.setAllGradual(modelData === "All")
-        }
+        foreground: host.uiForeground
+        accent: host.uiAccent
+        tooltipText: modelData === "All"
+                     ? "Gradual colouring on for every sensor"
+                     : "Gradual colouring off for every sensor"
+        onClicked: host.setAllGradual(modelData === "All")
       }
     }
   }
@@ -414,6 +207,39 @@ Column {
     }
   }
 
+  // Column captions for the grid below: same cell geometry as every
+  // section's rows (tick, label, min, max, unit), so these stay
+  // aligned with all the min/max fields.
+  Row {
+    width: parent.width
+    spacing: Style.space(16)
+    Repeater {
+      model: 2
+      delegate: Row {
+        readonly property real cellW: (parent.width - Style.space(16)) / 2
+        spacing: Style.space(6)
+        Item { width: cellW - Style.space(146) }
+        Text {
+          width: Style.space(54)
+          textFormat: Text.PlainText
+          text: "MIN"
+          color: host.uiMuted
+          font.family: host.bar.fontFamily
+          font.pixelSize: Style.font.bodySmall
+        }
+        Text {
+          width: Style.space(54)
+          textFormat: Text.PlainText
+          text: "MAX"
+          color: host.uiMuted
+          font.family: host.bar.fontFamily
+          font.pixelSize: Style.font.bodySmall
+        }
+        Item { width: Style.space(26) }
+      }
+    }
+  }
+
   Repeater {
     model: host.rangesGroups || []
     delegate: Column {
@@ -447,7 +273,7 @@ Column {
           textFormat: Text.PlainText
           anchors.verticalCenter: parent.verticalCenter
           text: host.sectionTitle(modelData.name)
-          color: host.uiMuted
+          color: host.uiAccent
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
           font.bold: true
@@ -469,6 +295,15 @@ Column {
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
           opacity: 0.75
+          MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            PanelToolTip {
+              visible: parent.containsMouse && host.hintsEnabled
+              text: "Swatches = the section's gradient stops, low → high: amber, then alarm red (the top end stays the unified alarm red). Empty swatch = theme default."
+              width: Math.min(implicitWidth, Style.space(320))
+            }
+          }
         }
         Repeater {
           model: 3
@@ -537,7 +372,7 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
             elide: Text.ElideRight
-            text: modelData.name || modelData.short
+            text: rowLabel(modelData.name || modelData.short)
             color: host.uiForeground
             font.family: host.bar.fontFamily
             font.pixelSize: Style.font.bodySmall

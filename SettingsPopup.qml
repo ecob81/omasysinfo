@@ -52,6 +52,7 @@ KeyboardPanel {
       { id: "window", label: "Window" },
       { id: "bar", label: "Bar" },
       { id: "ranges", label: "Ranges" },
+      { id: "alerts", label: "Alerts" },
       { id: "appearance", label: "Appearance" },
       { id: "case", label: "Case" }
     ]
@@ -216,13 +217,19 @@ KeyboardPanel {
             visible: settingsPanel.settingsTabIndex === 3
           }
 
-          // ---------- Tab 5: Appearance ----------
+          // ---------- Tab 5: alert thresholds and behaviour ----------
+          AlertsTab {
+            host: settingsPanel.host
+            visible: settingsPanel.settingsTabIndex === 4
+          }
+
+          // ---------- Tab 6: Appearance ----------
           // Base palette mode + per-role and per-sensor colour overrides
           // (moved here from the Ranges tab; docs/IMPROVEMENTS.md C8).
           Column {
             width: parent.width
             spacing: Style.space(6)
-            visible: settingsPanel.settingsTabIndex === 4
+            visible: settingsPanel.settingsTabIndex === 5
 
             AppearanceTab {
               width: parent.width
@@ -230,10 +237,10 @@ KeyboardPanel {
             }
           }
 
-          // ---------- Tab 6: case diagram layout ----------
+          // ---------- Tab 7: case diagram layout ----------
           CaseTab {
             host: settingsPanel.host
-            visible: settingsPanel.settingsTabIndex === 5
+            visible: settingsPanel.settingsTabIndex === 6
           }
         }
         }
