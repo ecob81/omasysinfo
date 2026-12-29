@@ -19,6 +19,11 @@ Canvas {
 
   property var host: null          // Panel root: hist, paintGraph, targetMax
   property string key: ""          // resolved buffer key of the primary series
+  property string section: ""      // Ranges section that colours this graph's
+                                   // gradient. Delegates set it explicitly for
+                                   // targets whose resolved buffer key
+                                   // keySection() can't map (WiFi net:<iface>,
+                                   // extra-sensor temp slots, k10temp CPU temp).
   property string negKey: ""       // two-way negative series (disk write / wifi up)
   property string overlayKey: ""   // overlay series (power on a load graph)
   property string overlay2Key: ""  // second overlay (Tj on the VRAM graph)

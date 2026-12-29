@@ -3,6 +3,41 @@
 Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
 (CPU/RAM/GPU/disk/WiFi/AI sections + a process table) that opens from the bar.
 
+## 2026-12-29: red graph-line fix (WiFi / extra / CPU-temp section mapping)
+
+**Bug:** after graph lines began following the text's range colours (`fbdd00b`),
+some graphs still drew in alarm red (`palUrgent`) instead of the user's
+per-section range colours.
+
+**Root cause:** `paintGraph` resolved the gradient section via
+`keySection(key)` on the *resolved buffer key*, but several sensors resolve to
+keys that carry no section prefix:
+- WiFi throughput: `boundKey("wifi-down")` → `net:<iface>:down` (the sampler
+  keys WiFi as `net:*`, not `wifi*`).
+- Extra sensors: slots resolve to arbitrary temp-sensor keys (nvme, aquero, …),
+  not `extra*`.
+- CPU temp: resolves to the `k10temp` hwmon key (AMD), not `cpu*`.
+None matched a `keySection` prefix → `heatSection === ""` → the no-section
+alarm-red fade. (Disk `disk:<mount>:*`, cpu-usage `cpu.usage`, and the
+ram/gpu/vram `*.used`/`*.temp` keys all mapped fine.)
+
+**Fix:** `GraphCanvas` gained a `section` property; `paintGraph` now uses
+`canvas.section || keySection(key)`. Delegates for unmappable targets declare
+their section explicitly: `section: "CPU"` (cpu-temp), `section: "Extra Sensors"`
+(both extra delegates). WiFi is additionally covered by teaching `keySection`
+the `net:` → WiFi prefix (global, any `net:*` key). `targetSection(target)`
+stays the authoritative mapper for readouts; graphs now sidestep the fragile
+key-prefix guess.
+
+**Verified:** 18/18 static + 9/9 sampler tests (`test_range_gradients` updated
+to assert the section override + net fix). Deployed Panel.qml + GraphCanvas.qml
+(md5-verified), `./scripts/restart-shell` → "shell ready", log `eeplpz9tqt`
+clean. **Not yet visually confirmed on screen** — the fix is a deterministic
+code-path trace; ask the user to confirm the graphs now use their range colours.
+
+**Screenshot budget:** user authorised one screenshot ("take screenshot if you
+need to i'm going afk now"); do not take more without asking.
+
 ## In progress (2026-12-19): manual ranges, per-sensor colours, red-fade toggle
 User wants full-manual scaling (no auto-scale), a per-sensor colour picker
 (swatch palette, "option A"), stats that change colour gradually to follow the

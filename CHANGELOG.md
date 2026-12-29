@@ -39,6 +39,15 @@ semantic versioning. Development builds toward the next release carry an
   settings; test_range_gradients.
 
 ### Fixed
+- Graph lines drew in alarm red instead of the per-section range colours for
+  sensors whose resolved buffer key matched no section prefix (2026-12-29):
+  WiFi throughput keys resolve to `net:<iface>:down/up`, extra-sensor slots
+  resolve to arbitrary temp-sensor keys (nvme, aquero, …), and CPU temp
+  resolves to the `k10temp` hwmon key — none start with a prefix `keySection()`
+  matches, so they fell through to the no-section alarm-red fade. `GraphCanvas`
+  now has a `section` property delegates set explicitly, `paintGraph` prefers
+  it over `keySection(key)`, and `keySection` also recognises the `net:` prefix
+  as WiFi.
 - Process table: the Program/Command/User columns could render empty —
   `host: host` on the three ProcScrollColumn instances self-shadowed the
   instance's own property (null), silently killing the model binding.

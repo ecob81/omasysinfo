@@ -1697,7 +1697,8 @@ Panel {
     if (key.indexOf("ram") === 0 || key.indexOf("mem") === 0
         || key.indexOf("swap") === 0) return "RAM"
     if (key.indexOf("gpu") === 0) return "GPU"
-    if (key.indexOf("wifi") === 0 || key.indexOf("wlan") === 0) return "WiFi"
+    if (key.indexOf("wifi") === 0 || key.indexOf("wlan") === 0
+        || key.indexOf("net") === 0) return "WiFi"
     return ""
   }
   // Persist the global band positions (one edit rewrites all three).
@@ -2832,8 +2833,10 @@ Panel {
     // Two-way graphs keep their zero axis, so posLo stays 0 there.
     var posLo = (!twoWay && rng && rng.min !== 0 && rng.min != null) ? rng.min : 0
 
-    // Section whose range gradient colours the line (resolved buffer key).
-    var heatSection = root.keySection(key)
+    // Section whose range gradient colours the line. Delegates may declare
+    // `section` explicitly (targets whose resolved key keySection() can't map);
+    // otherwise resolve from the buffer key.
+    var heatSection = canvas.section || root.keySection(key)
     function series(arr, max, color, up, base, noFill, heat, lo) {
       if (arr.length < 2) return
       var span = up ? base - 1 : h - 1 - base
@@ -4050,6 +4053,7 @@ Panel {
                   width: (parent.width - Style.space(8)) / 2
                   height: root.sectionGraphH
                   key: root.boundKey("cpu-temp")
+                  section: "CPU"
                   maxValue: 100
                   lineColor: root.palCpuTemp
                 }
@@ -4735,6 +4739,7 @@ Panel {
                       width: parent.width
                       height: root.sectionGraphH
                       key: root.boundKey(slotId)
+                      section: "Extra Sensors"
                       lineColor: root.extraSlotColor(slotId)
                     }
                   }
@@ -4763,6 +4768,7 @@ Panel {
                       width: parent.width
                       height: root.sectionGraphH
                       key: root.boundKey(slotId)
+                      section: "Extra Sensors"
                       lineColor: root.extraSlotColor(slotId)
                     }
                   }

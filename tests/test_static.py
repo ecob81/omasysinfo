@@ -489,9 +489,16 @@ def test_range_gradients():
     assert "root.gradientColor(base, root.sectionStops(section), frac)" in fade
     assert "root.targetSection(target)" in panel  # statColor wiring
     assert 'root.fadeColor(baseColor, cp[i], rng, "CPU")' in panel  # per-core
-    # graphs: heat fade uses the section stops when mapped
-    assert "var heatSection = root.keySection(key)" in panel
+    # graphs: heat fade uses the section stops when mapped. Delegates whose
+    # resolved key keySection can't map (WiFi net:<iface>, extra-sensor temp
+    # slots, k10temp CPU temp) declare `section`; paintGraph prefers it.
+    assert "var heatSection = canvas.section || root.keySection(key)" in panel
     assert "root.sectionStops(heatSection)" in panel
+    assert 'key.indexOf("net") === 0) return "WiFi"' in panel  # WiFi net: keys
+    gc = (ROOT / "GraphCanvas.qml").read_text()
+    assert 'property string section: ""' in gc
+    assert 'section: "Extra Sensors"' in panel  # extra-sensor delegates
+    assert 'section: "CPU"' in panel  # cpu-temp delegate (k10temp key)
     # Graph lines follow the readout text: gated by the per-sensor gradual
     # tick (gradualOff), not a separate global "red fade" switch.
     assert "if (heat && !root.gradualOff(rk) && span > 0)" in panel
