@@ -14,10 +14,13 @@ semantic versioning. Development builds toward the next release carry an
   value text (a sensor ticked off draws a flat line, one ticked on climbs from
   its base colour through its range stops), instead of the old global "Red fade
   at graph top" switch. Mapped sensors fade base → their section's range
-  colours across the same bands the text uses; unmapped sensors keep the text's
-  default fade (base held to 62 %, then alarm red). The separate graph redline
-  gate, its Colours-tab checkbox and the `graphRedline` manifest key are
-  removed.
+  colours across the same bands the text uses; unmapped sensors draw flat in
+  their base colour (the alarm-red graph redline — gate, Colours-tab checkbox
+  and `graphRedline` manifest key — was removed the same day by user
+  decision; alarm red now drives only alerts, >=90 % warnings, the default
+  gradient's top end, bar alert blends and error text). Separate **Line
+  fade** and **Fill fade** checkboxes (Colours tab, both default on) gate
+  the stroke and the fill independently.
 - Ranges tab reorganised into three sub-tabs (2026-12-29): **Ranges** (min/max
   per sensor + the auto-range switch), **Colours** (gradual-colouring checkbox,
   BANDS fields, and the per-section RANGE COLOURS pickers, now grouped under
@@ -28,10 +31,10 @@ semantic versioning. Development builds toward the next release carry an
 ### Added
 - Per-section range gradients: each Ranges-tab section (CPU, RAM, GPU, VRAM,
   Disks, WiFi, Extra Sensors) gets three colour selectors for the range fade —
-  base colour held 0–70 % of the sensor's range, then colour 1 (70–80 %),
-  colour 2 (80–90 %) and colour 3 (90–100 %), with smooth transitions centred
-  in each band. Unset stops fall back to theme defaults (UsageWarn amber, then
-  alarm red). Dashboard readouts, per-core colours, graph redline heat fades
+  base colour held to the first band, then colour 1/2/3 centred within the
+  configurable bands over the sensor's range, with smooth transitions. Unset
+  stops fall back to theme defaults (UsageWarn amber, then alarm red).
+  Dashboard readouts, per-core colours, graph line heat fades
   and the RAM/disk usage bars all follow the section gradient — no separate
   selectors. Band positions (default 70/80/90 %) are a global setting
   editable in the Ranges tab (BANDS fields) and drive readouts, graphs and
@@ -39,6 +42,20 @@ semantic versioning. Development builds toward the next release carry an
   settings; test_range_gradients.
 
 ### Fixed
+- Black readout values (ram-used, wifi-temp, …) after the redline removal
+  (2026-12-29): `gradientColor()`'s second and third ramp segments divided
+  by half the distance between neighbouring stop positions, so the blend
+  factor reached 2 and extrapolated past the stop colours into invalid hex
+  (`#108020d`, `#10a-907` …) that Qt's rich-text parser rejected, falling
+  back to black. Denominators are now the full width between stop positions;
+  regression-pinned in test_range_gradients.
+- CPU/GPU power graph lines ignored the range colour settings (2026-12-29):
+  the power overlays on the usage graphs were drawn with heat off (flat
+  amber). `series()` takes a `heatKey`; the overlays now colour by their own
+  sensor key against the canvas section's gradient (Line fade still gates
+  the stroke). The negative direction of two-way graphs (disk write, wifi
+  up) likewise colours by its own sensor key, so its gradual tick and stop
+  pickers take effect.
 - Graph lines drew in alarm red instead of the per-section range colours for
   sensors whose resolved buffer key matched no section prefix (2026-12-29):
   WiFi throughput keys resolve to `net:<iface>:down/up`, extra-sensor slots

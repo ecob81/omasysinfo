@@ -505,6 +505,8 @@ def test_range_gradients():
     # Regression (2026-12-29): the power overlays (cpu/gpu power) colour by
     # their own key + the canvas section's gradient, not a flat overlayColor.
     assert "series(ov, ovMax, canvas.overlayColor || root.uiUrgent, true, posBase, true, true, ovLo, extraKey)" in panel
+    # Two-way graphs: the negative direction colours by its own sensor key.
+    assert "series(negPts, negMax, negCol, false, negBase, false, true, undefined, extraKey)" in panel
     assert 'key.indexOf("net") === 0) return "WiFi"' in panel  # WiFi net: keys
     gc = (ROOT / "GraphCanvas.qml").read_text()
     assert 'property string section: ""' in gc

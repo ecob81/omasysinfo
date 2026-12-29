@@ -575,9 +575,9 @@ Column {
     }
 
     // Per-section RANGE COLOURS: each section's three configurable stops
-    // (70-80 / 80-90 / 90-100 % of each sensor's range). An empty swatch
-    // means the theme default (amber, then alarm red). The 0 % stop is the
-    // sensor's base colour and is not selector-driven.
+    // (centred within the bands set above, over each sensor's range). An
+    // empty swatch means the theme default (amber, then alarm red). The 0 %
+    // stop is the sensor's base colour and is not selector-driven.
     Text {
       textFormat: Text.PlainText
       topPadding: Style.space(8)

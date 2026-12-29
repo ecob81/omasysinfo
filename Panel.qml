@@ -1076,7 +1076,7 @@ Panel {
   // section that is never renamed keeps its built-in title.
   readonly property var sectionNames: objectFrom(setting("windowSectionNames", ({})))
   // Per-section range gradient stops (Ranges tab): { "CPU": [c1, c2, c3] } —
-  // hex strings for the 70-80 / 80-90 / 90-100 % bands of a sensor's range.
+  // hex strings for the three gradient-stop bands of a sensor's range.
   // Missing or empty entries fall back to the theme defaults (amber, red,
   // red). The 0 % stop is always the target's base colour.
   readonly property var rangeGradientStops: stopsFrom(setting("rangeGradientStops", {}))
@@ -1667,12 +1667,12 @@ Panel {
 
   // ---- Gradual stat colouring -------------------------------------------
   // Mirror the graph's range gradient on the numeric readouts: the section
-  // range gradient (base held 0-70 %, then the section's three configurable
-  // stops across 70-80 / 80-90 / 90-100 % — see gradientColor). Unmapped
-  // targets stay flat — the legacy hold-62 %-then-alarm-red fade was removed
-  // 2026-12-29. With no range set (or no numeric value) the readout keeps
-  // its base colour, so nothing moves until a range is configured. Colours
-  // are QML `color` values; results are "#rrggbb".
+  // range gradient (base held to the first band, then the section's three
+  // configurable stops centred across the remaining bands — see
+  // gradientColor). Unmapped targets stay flat — the legacy hold-62 %-then-
+  // alarm-red fade was removed 2026-12-29. With no range set (or no numeric
+  // value) the readout keeps its base colour, so nothing moves until a range
+  // is configured. Colours are QML `color` values; results are "#rrggbb".
   function hex2(n) { var s = Math.round(n).toString(16); return s.length < 2 ? "0" + s : s }
   function hexColor(c) { return "#" + hex2(255 * c.r) + hex2(255 * c.g) + hex2(255 * c.b) }
   function blendColor(c1, c2, t) {
@@ -1682,8 +1682,8 @@ Panel {
   }
   // Colour for a target's readout value, matching its graph line: baseColor
   // by default, then the section range gradient by the value's position in
-  // the effective range (base held 0-70 %, stops across 70-100 %). The
-  // effective range is the manual one when set, else the sensor's default
+  // the effective range (base held to the first band, stops across the rest).
+  // The effective range is the manual one when set, else the sensor's default
   // scale (defaultRangeOf), so the fade works out of the box; gradualOff
   // keeps the flat base colour.
   function statColor(target, baseColor, pct) {
@@ -1703,10 +1703,10 @@ Panel {
     return root.fadeColor(baseColor, val, rng, root.targetSection(target), key)
   }
 
-  // Range gradient engine: four bands over a sensor's manual range —
-  // base colour 0-70 %, then the section's three configurable stops across
-  // 70-80 / 80-90 / 90-100 %. Transitions are centred in each band (75/85/
-  // 95 %) so the ramp is smooth, matching the usage-bar gradient style.
+  // Range gradient engine: four bands over a sensor's manual range — base
+  // held to the first band, then the section's three configurable stops
+  // centred across the remaining bands. Transitions are centred in each band
+  // so the ramp is smooth, matching the usage-bar gradient style.
   // Unset stops fall back to theme defaults: UsageWarn amber, then the alarm
   // colour twice (keeps the unified alarm-red top end).
   function sectionStops(section) {
@@ -3009,7 +3009,9 @@ Panel {
     var lineCol = canvas.lineColor
     var negCol = canvas.negLineColor || lineCol
     series(pts, posMax, lineCol, true, posBase, false, true, posLo)
-    if (twoWay) series(negPts, negMax, negCol, false, negBase, false, true)
+    // The negative direction colours by its OWN sensor key (write/up), so its
+    // gradual tick and stop pickers in Ranges take effect (extraKey = negKey).
+    if (twoWay) series(negPts, negMax, negCol, false, negBase, false, true, undefined, extraKey)
     // Optional overlay (e.g. power on a load graph): scaled to the overlay
     // sensor's effective range (saved, else fixed per-kind default), falling
     // back to canvas.overlayMax (default 0-100 °C). Drawn on top, no fill.

@@ -240,6 +240,85 @@ Priority order: P1, P2, P5, P6, P4, P7, then the rest.
 
 ---
 
+## C. Colour audit + final bug/polish pass (2026-12-29)
+
+After the redline removal, the Line/Fill fade toggles and the black-readout
+fix, audited every colour consumer and every sensor's range controls.
+
+### C0. Verified OK (no action needed)
+
+- **Readouts:** every numeric readout goes through `statColor` →
+  `fadeColor` → `gradientColor`; every target prefix maps to a section
+  (`cpu-`/`gpu-`/`ram-`/`vram-`/`wifi-`/`disk:`/`extra-sensor-`), with
+  `targetSection` falling back to `keySection` for rebound keys.
+- **Graphs:** primary/negative/overlay series share one `gStops` builder at
+  the configurable band positions; the fill reuses the line's stops (Fill
+  fade) and the stroke is gated by Line fade.
+- **Bars:** UsageBar (swap/disk) uses `sectionStops` (section level — correct
+  for section bars); per-core sparkline/bar colours go through
+  `coreStatColor` → `statColor`; bar-widget values through `keyStatColor` →
+  `statColor`.
+- **Alarm red** is intentional where it remains: alert red-out, >=90 %
+  warnings, the default gradient's top end, bar alert blends, error text.
+- **Sensor coverage:** `rangesGroups` = windowTargets x resolved keys x
+  enabled/detected sensors, so every sensor target gets a Min/Max row, a
+  gradual tick and three stop pickers (Colours tab); rebound sensors get
+  controls via their resolved key. Text-only targets (model, kernel, uptime,
+  ESSID/IP, spec lines) have no sensor key and are correctly excluded.
+- Latest shell log: zero invalid-colour warnings. `#aarrggbb` string
+  concatenations (`palLabel` etc.) are accepted by Qt's rich-text parser —
+  only `hexColor`'s malformed hex (the black-readout bug) was rejected.
+
+### C1. FIXED: power overlays were flat (`heat = false`)
+
+- **Where:** `Panel.qml` `paintGraph()` overlay branch.
+- **Issue:** the cpu/gpu power lines (overlays on the usage graphs) never
+  followed the range colours — drawn flat amber regardless of settings,
+  since the overlay was introduced.
+- **Fix (commit `21ccfca`):** `series()` takes a `heatKey`; overlays colour
+  by their own sensor key (gradual tick + per-sensor/section stop cascade)
+  against the canvas section's gradient, positioned by the overlay's own
+  value on its own scale. Line fade still gates the stroke; overlays keep no
+  fill. Regression-pinned.
+
+### C2. FIXED: two-way negative direction used the primary sensor's controls
+
+- **Where:** `Panel.qml` `paintGraph()` negative-series call.
+- **Issue:** disk-write / wifi-up lines coloured by the PRIMARY (read/down)
+  sensor's gradual tick and stops — the write/up sensor's own Ranges
+  controls were dead for the line colour.
+- **Fix:** the negative series now passes `extraKey` (= its own sensor key)
+  as `heatKey`. Regression-pinned.
+
+### C3. FIXED: stale fixed-band comments
+
+- Comments in `Panel.qml` (4 spots), `settings/RangesTab.qml` and
+  `docs/MAP.md` still described the gradient as fixed "70-80 / 80-90 /
+  90-100 %" bands; the band positions are configurable (`rangeGradientBands`).
+  Reworded to band-agnostic phrasing.
+
+### C4. OPEN: disk rate readouts are flat (low, decide)
+
+- **Where:** `Panel.qml` disk read/write text (`palDiskRead`/`palDiskWrite`)
+  and `keyStatColor`'s rate branch.
+- **Issue:** rate sensors have a gradual tick and stop pickers in Ranges, but
+  their readout text ignores them (flat base colour). Their graph lines do
+  follow the gradient (per direction, after C2).
+- **Suggested:** decide — route rate text through `statColor` (consistent
+  with every other sensor), or hide the gradual tick/pickers for rate
+  targets (honest controls). Rates are throughput rather than load %, so
+  flat may be intentional.
+
+### C5. OPEN: vram-tj overlay line is flat (low, decide)
+
+- **Where:** `Panel.qml` `paintGraph()` ov2 branch (`heat = false`).
+- **Issue:** same class as C1 — the Tj readout fades, but the Tj overlay line
+  on the VRAM graph is flat.
+- **Suggested:** if consistency is wanted, apply the C1 treatment:
+  `series(ov2, ov2Max, …, true, ov2Lo, extraKey2)`.
+
+---
+
 ## Suggested order for the fixing agent
 
 1. Run the two test suites + qmllint to establish a green baseline.

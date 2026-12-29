@@ -5,6 +5,12 @@ Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
 
 ## 2026-12-29 (later): Black readouts fixed — gradient ramp maths
 
+- Full colour audit (docs/review2.md section C): readouts/graphs/bars/coverage
+  all verified following the range settings. Fixed: power overlays flat
+  (`heatKey`, `21ccfca`), two-way negative direction used the primary sensor's
+  controls (now `extraKey`), stale fixed-band comments. Open decisions: C4
+  (disk-rate text flat) and C5 (vram-tj overlay flat).
+
 - Power overlays (cpu/gpu power lines on the usage graphs) now follow the
   section range gradient by their own value/key (`series()` heatKey param,
   commit `21ccfca`); they were flat amber before.
