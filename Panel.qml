@@ -1666,13 +1666,13 @@ Panel {
   function resetSensorRanges() { root.persistSettings({ sensorRanges: {}, autoRangeAll: false, autoRanges: [] }) }
 
   // ---- Gradual stat colouring -------------------------------------------
-  // Mirror the graph's redline on the numeric readouts: the section range
-  // gradient (base held 0-70 %, then the section's three configurable stops
-  // across 70-80 / 80-90 / 90-100 % — see gradientColor). Unmapped targets
-  // keep the legacy hold-62 %-then-alarm-red fade. With no range set (or no
-  // numeric value) the readout keeps its base colour, so nothing moves until
-  // a range is configured. Colours are QML `color` values; results are
-  // "#rrggbb".
+  // Mirror the graph's range gradient on the numeric readouts: the section
+  // range gradient (base held 0-70 %, then the section's three configurable
+  // stops across 70-80 / 80-90 / 90-100 % — see gradientColor). Unmapped
+  // targets stay flat — the legacy hold-62 %-then-alarm-red fade was removed
+  // 2026-12-29. With no range set (or no numeric value) the readout keeps
+  // its base colour, so nothing moves until a range is configured. Colours
+  // are QML `color` values; results are "#rrggbb".
   function hex2(n) { var s = Math.round(n).toString(16); return s.length < 2 ? "0" + s : s }
   function hexColor(c) { return "#" + hex2(255 * c.r) + hex2(255 * c.g) + hex2(255 * c.b) }
   function blendColor(c1, c2, t) {
@@ -1784,21 +1784,18 @@ Panel {
     root.persistSettings({ rangeGradientStops: g })
   }
 
-  // Range fade used by statColor and coreStatColor: with a section, the
-  // four-band gradient above; without one (unmapped target), the legacy
-  // hold-base-then-alarm-red fade.
+  // Range fade used by statColor and coreStatColor: the four-band gradient
+  // over the sensor's stops. Unmapped targets (no section) stay flat — the
+  // legacy hold-62 %-then-alarm-red redline fade was removed 2026-12-29.
   function fadeColor(base, val, rng, section, key) {
     if (val === null || val === undefined || isNaN(val)) return root.hexColor(base)
     if (!rng) return root.hexColor(base)
     var span = rng.max - rng.min
     if (span <= 0) return root.hexColor(base)
+    if (!section) return root.hexColor(base)
     var frac = (val - rng.min) / span
     if (frac < 0) frac = 0
     if (frac > 1) frac = 1
-    if (!section) {
-      if (frac <= 0.62) return root.hexColor(base)
-      return root.blendColor(base, root.palUrgent, (frac - 0.62) / 0.38)
-    }
     return root.gradientColor(base, root.sensorStopsFor(key, section), frac)
   }
 
@@ -2189,9 +2186,9 @@ Panel {
   readonly property color palCardFg:     root.palColor("CardFg", root.uiChrome.foreground)
   readonly property color palMuted:      root.palColor("Muted", root.uiChrome.muted)
   readonly property color palAccent:     root.palColor("Accent", root.uiChrome.accent)
-  // The single alarm colour (user decision 2026-12-28): alert red-out, graph
-  // redline, range heat blend, >=90% warnings and error text all derive
-  // from this one picker row ("Alarm red").
+  // The single alarm colour (user decision 2026-12-28): alert red-out,
+  // range heat blend, >=90% warnings and error text all derive from this
+  // one picker row ("Alarm red"). The graph redline was removed 2026-12-29.
   readonly property color palUrgent:     root.palColor("Urgent", root.uiChrome.urgent)
   readonly property color palBrand:      root.palColor("Brand", root.uiChrome.brand)
   readonly property color palBorder:     root.palColor("Border", root.uiChrome.border)
@@ -2291,7 +2288,7 @@ Panel {
   // sample is available (so the graph never advances faster than the data).
   property int sampleSeq: 0
   // Bumped by every persistSettings() so graph canvases repaint immediately when
-  // a range/colour/redline/rebinding/visibility changes, instead of waiting for
+  // a range/colour/rebinding/visibility changes, instead of waiting for
   // the next sample tick (CODE-REVIEW #17).
   property int paintRevision: 0
   property int lastGraphSeq: -1
@@ -2946,28 +2943,25 @@ Panel {
       // off draws a flat band of the gradient's base colour. The Line fade
       // toggle (2026-12-29) independently gates the STROKE: off keeps the
       // line flat while the fill still shows the gradient.
-      var heatOn = heat && !root.gradualOff(rk) && span > 0
+      // The legacy section-less redline fade was removed 2026-12-29 (alarm
+      // red no longer touches the graph line): every graphed sensor maps to
+      // a section — delegates declare `section` when keySection() can't map
+      // the rebound key — and follows its range colours; an unmapped key
+      // paints a flat line.
+      var heatOn = heat && heatSection && !root.gradualOff(rk) && span > 0
       var gStops = null   // [{pos, color}] range stops; fill + (optional) line
       if (heatOn) {
-        if (heatSection) {
-          // Section gradient: base held to band 1, then the three stops.
-          var hs = root.sensorStopsFor(rk, heatSection)
-          var hb = root.rangeGradientBands
-          gStops = [
-            { pos: 0, color: color },
-            { pos: hb[0] / 100, color: color },
-            { pos: (hb[0] + hb[1]) / 200, color: hs[0] },
-            { pos: (hb[1] + hb[2]) / 200, color: hs[1] },
-            { pos: (hb[2] + 100) / 200, color: hs[2] },
-            { pos: 1, color: hs[2] }
-          ]
-        } else {
-          gStops = [
-            { pos: 0, color: color },
-            { pos: 0.62, color: color },
-            { pos: 1, color: root.palUrgent }
-          ]
-        }
+        // Section gradient: base held to band 1, then the three stops.
+        var hs = root.sensorStopsFor(rk, heatSection)
+        var hb = root.rangeGradientBands
+        gStops = [
+          { pos: 0, color: color },
+          { pos: hb[0] / 100, color: color },
+          { pos: (hb[0] + hb[1]) / 200, color: hs[0] },
+          { pos: (hb[1] + hb[2]) / 200, color: hs[1] },
+          { pos: (hb[2] + 100) / 200, color: hs[2] },
+          { pos: 1, color: hs[2] }
+        ]
       }
       if (gStops && root.lineFade) {
         var g = ctx.createLinearGradient(0, base, 0, up ? base - span : base + span)
@@ -5763,7 +5757,7 @@ Panel {
   }
 
   // CODE-REVIEW #17: repaint every graph canvas when a setting (range/colour/
-  // redline/rebinding/visibility) changes. Reassigning hist to a fresh object
+  // rebinding/visibility) changes. Reassigning hist to a fresh object
   // re-evaluates every `pts: root.hist[...]` binding, so onPtsChanged fires and
   // each canvas calls requestPaint() — the same repaint path a new sample takes.
   onPaintRevisionChanged: {

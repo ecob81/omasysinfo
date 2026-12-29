@@ -3,6 +3,27 @@
 Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
 (CPU/RAM/GPU/disk/WiFi/AI sections + a process table) that opens from the bar.
 
+## 2026-12-29: Graph redline removed; Fill/Line fade are checkboxes
+
+- The legacy section-less **redline** is gone — alarm red no longer touches
+  the graph line or unmapped readouts (user decision):
+  - `series()`: the no-section gradient (`base → 62% → palUrgent`) removed;
+    `heatOn` now also requires `heatSection`, so an unmapped key paints a
+    flat line. Every graphed sensor is mapped (delegates declare `section:`
+    when `keySection()` can't map the rebound key) and follows its section's
+    range colours.
+  - `fadeColor()`: the unmapped-target branch (hold base through 62%, then
+    blend to `palUrgent`) removed — unmapped targets stay flat base colour.
+    Mapped targets keep the range-gradient heat blend.
+  - Appearance tab: the Urgent role label drops "redline" → "Alarm red
+    (alerts, heat)". Alarm red still drives alerts, the >=90% warnings, the
+    default range-stop top end and the bar alert blends.
+- Fill fade + Line fade rows in the Colours tab converted from On/Off button
+  rows to checkboxes (the master auto-range tick pattern): accent-filled box
+  + label, `host.setFillFade(!host.fillFade)` / `host.setLineFade(!host.lineFade)`.
+- Tests repinned (redline pins inverted to "gone", checkbox pins, heatOn
+  gate, fillFade default false) — 18/18. Deployed, restart-shell clean.
+
 ## 2026-12-29: Line fade toggle (line range-colouring on/off)
 
 - New Colours-tab On/Off toggle "Line fade" (`lineFade`, default on) directly

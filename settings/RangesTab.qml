@@ -445,63 +445,64 @@ Column {
       }
     }
 
-    // Fill fade toggle: the area under each graph line fades from the line
-    // colour at the trace down to transparent at the baseline (off = the
-    // flat 13% band). Same two-button pattern as Gradual above.
+    // Fill fade checkbox (2026-12-29): the area under each graph line fades
+    // from the line colour at the trace down to transparent at the baseline
+    // (off = the flat 13% band). Same tick pattern as the master auto-range
+    // switch in the Min/Max tab.
     Row {
       width: parent.width
-      spacing: Style.space(14)
-      Text {
-        textFormat: Text.PlainText
+      spacing: Style.space(8)
+      Rectangle {
         anchors.verticalCenter: parent.verticalCenter
-        text: "Fill fade:"
-        color: host.uiMuted
-        font.family: host.bar.fontFamily
-        font.pixelSize: Style.font.bodySmall
-      }
-      Repeater {
-        model: ["On", "Off"]
-        delegate: Button {
-          text: modelData
-          fontFamily: host.bar.fontFamily
-          fontSize: Style.font.bodySmall
-          foreground: host.uiForeground
-          accent: host.uiAccent
-          tooltipText: modelData === "On"
-                       ? "Fade the graph fill from the line colour at the trace to transparent at the baseline"
-                       : "Flat translucent fill band under the graph line"
-          onClicked: host.setFillFade(modelData === "On")
+        width: Style.space(14)
+        height: Style.space(14)
+        radius: Style.space(3)
+        color: host.fillFade ? host.uiAccent : "transparent"
+        border.width: 1.5
+        border.color: host.fillFade ? host.uiAccent : host.uiMuted
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: host.setFillFade(!host.fillFade)
         }
+      }
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: "Fill fade"
+        color: host.uiForeground
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.body
       }
     }
 
-    // Line fade toggle (2026-12-29): whether the graph LINE follows the
+    // Line fade checkbox (2026-12-29): whether the graph LINE follows the
     // range-gradient colours. Off keeps the line flat while Fill fade can
-    // still show the gradient in the fill. Same two-button pattern.
+    // still show the gradient in the fill.
     Row {
       width: parent.width
-      spacing: Style.space(14)
-      Text {
-        textFormat: Text.PlainText
+      spacing: Style.space(8)
+      Rectangle {
         anchors.verticalCenter: parent.verticalCenter
-        text: "Line fade:"
-        color: host.uiMuted
-        font.family: host.bar.fontFamily
-        font.pixelSize: Style.font.bodySmall
-      }
-      Repeater {
-        model: ["On", "Off"]
-        delegate: Button {
-          text: modelData
-          fontFamily: host.bar.fontFamily
-          fontSize: Style.font.bodySmall
-          foreground: host.uiForeground
-          accent: host.uiAccent
-          tooltipText: modelData === "On"
-                       ? "Colour the graph line with the range gradient"
-                       : "Keep the graph line flat (the fill can still show the gradient)"
-          onClicked: host.setLineFade(modelData === "On")
+        width: Style.space(14)
+        height: Style.space(14)
+        radius: Style.space(3)
+        color: host.lineFade ? host.uiAccent : "transparent"
+        border.width: 1.5
+        border.color: host.lineFade ? host.uiAccent : host.uiMuted
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: host.setLineFade(!host.lineFade)
         }
+      }
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: "Line fade"
+        color: host.uiForeground
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.body
       }
     }
 

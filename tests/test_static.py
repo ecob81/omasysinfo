@@ -87,24 +87,28 @@ def test_ranges_use_fixed_defaults_not_sampler_max():
 
 def test_unified_alarm_colour():
     # One alarm colour drives everything alarm-ish (user decision
-    # 2026-12-28): the GraphHot role is gone; the redline fade and the
-    # range heat blend use palUrgent, and both bar alert blends set
-    # activeColor to it so the alarm colour overrides the gradual value
-    # colour and the shell's bar.urgent default. Icons keep category
-    # colours (explicit font tags beat the blend).
+    # 2026-12-28): the GraphHot role is gone; the default range stops end
+    # in palUrgent and both bar alert blends set activeColor to it so the
+    # alarm colour overrides the gradual value colour and the shell's
+    # bar.urgent default. Icons keep category colours (explicit font tags
+    # beat the blend). The 2026-12-29 redline removal took the hardcoded
+    # alarm red out of the graph line and the unmapped readout fade —
+    # mapped sensors follow their (configurable) range colours instead.
     panel = (ROOT / "Panel.qml").read_text()
     theme = (ROOT / "appearance" / "AppearanceTheme.js").read_text()
     assert "palGraphHot" not in panel, \
         "palGraphHot still referenced — alarm colour is not unified"
     assert "GraphHot" not in theme, "GraphHot role still in the theme"
-    assert "blendColor(base, root.palUrgent" in panel, \
-        "range heat blend does not use the alarm colour"
-    assert "{ pos: 1, color: root.palUrgent }" in panel, \
-        "graph redline does not fade to the alarm colour"
+    assert "root.palUsageWarn, root.palUrgent, root.palUrgent" in panel, \
+        "default range stops still end in the alarm colour"
+    assert "pos: 0.62" not in panel, \
+        "the graph redline hold is gone"
+    assert "{ pos: 1, color: root.palUrgent }" not in panel, \
+        "the graph redline top stop is gone"
     assert panel.count("activeColor: root.palUrgent") == 2, \
         "chip and value segment must both blend alerts to the alarm colour"
-    assert 'label: "Alarm red (alerts, redline, heat)"' in theme, \
-        "Urgent row is not labelled as the alarm colour"
+    assert 'label: "Alarm red (alerts, heat)"' in theme, \
+        "Urgent row is not labelled as the alarm colour (redline removed)"
     # The alert red-out gating stays behind the user's toggle.
     assert panel.count("active: root.alertAny && root.alertRedText") == 2
 
@@ -508,9 +512,11 @@ def test_range_gradients():
     assert 'key: root.boundKey("gpu-temp")\n                    section: "GPU"' in panel
     assert 'key: root.boundKey("vram-temp")\n                    section: "VRAM"' in panel
     # Graph lines follow the readout text: gated by the per-sensor gradual
-    # tick (gradualOff), not a separate global "red fade" switch. The fill
-    # reuses the same stops (gStops) so it shifts through the range colours.
-    assert "var heatOn = heat && !root.gradualOff(rk) && span > 0" in panel
+    # tick (gradualOff), not a separate global "red fade" switch. Mapped
+    # sensors only (heatSection gate) — the legacy section-less redline was
+    # removed 2026-12-29; unmapped keys paint a flat line. The fill reuses
+    # the same stops (gStops) so it shifts through the range colours.
+    assert "var heatOn = heat && heatSection && !root.gradualOff(rk) && span > 0" in panel
     assert "var gStops = null" in panel  # fill + line share one stop list
     assert "graphRedline" not in panel  # old alarm-red gate removed
     # usage bars follow the section gradients
@@ -546,15 +552,21 @@ def test_range_gradients():
     assert "host.setSensorStop(key, index, hex)" in tab
     assert "host.setSectionAllStops(section, index, hex)" in tab
     assert "setAllStops" not in panel
-    assert 'text: "Fill fade:"' in tab
-    assert 'host.setFillFade(modelData === "On")' in tab
-    # Fill fade ramps into the range gradient (gStops), so the fill shifts
-    # through the stop colours with the value (2026-12-29).
+    # Fill fade checkbox (2026-12-29): ticks like the rest of the tab, not
+    # On/Off button rows. The ramp is gated on fillFade; off keeps the flat
+    # band, and it ramps into the range gradient (gStops) so the fill
+    # shifts through the stop colours with the value.
+    assert "function setFillFade(on)" in panel
+    assert 'readonly property bool fillFade: setting("fillFade", false) === true' in panel
     assert "if (root.fillFade && gStops) {" in panel
+    assert 'text: "Fill fade"' in tab
+    assert "host.setFillFade(!host.fillFade)" in tab
     # Line fade toggle (2026-12-29): gates the LINE's range gradient only —
     # off keeps the line flat while the fill can still show the gradient.
-    assert 'text: "Line fade:"' in tab
-    assert 'host.setLineFade(modelData === "On")' in tab
+    assert "function setLineFade(on)" in panel
+    assert 'readonly property bool lineFade: setting("lineFade", true) === true' in panel
+    assert 'text: "Line fade"' in tab
+    assert "host.setLineFade(!host.lineFade)" in tab
     assert "if (gStops && root.lineFade) {" in panel
     assert 'text: "RANGE COLOURS"' in tab
     # The old global "Red fade at graph top" checkbox is gone (graph now

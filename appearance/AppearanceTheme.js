@@ -94,7 +94,7 @@ var ROLES = [
   { id: "CardFg",      fallback: "#a9b1d6", label: "Card foreground (default text)", section: "Chrome" },
   { id: "Muted",       fallback: "#414868", label: "Muted text", section: "Chrome" },
   { id: "Accent",      fallback: "#7aa2f7", label: "Accent", section: "Chrome" },
-  { id: "Urgent",      fallback: "#f7768e", label: "Alarm red (alerts, redline, heat)", section: "Chrome" },
+  { id: "Urgent",      fallback: "#f7768e", label: "Alarm red (alerts, heat)", section: "Chrome" },
   { id: "Brand",       fallback: "#7aa2f7", label: "Logo & header brand", section: "Chrome" },
   { id: "Border",      fallback: "#7aa2f7", label: "Card border", section: "Chrome" },
   { id: "ChipFill",    fallback: "#3b4261", label: "Chip fill", section: "Chrome" },
