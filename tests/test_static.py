@@ -472,7 +472,8 @@ def test_range_gradients():
     assert "function targetSection(target)" in panel
     assert "function keySection(key)" in panel
     assert "function setRangeGradientStop(section, idx, hex)" in panel
-    assert 'readonly property var rangeGradientStops: objectFrom(setting("rangeGradientStops", {}))' in panel
+    assert 'readonly property var rangeGradientStops: stopsFrom(setting("rangeGradientStops", {}))' in panel
+    assert "function stopsFrom(v)" in panel
     # band-driven interpolation: positions come from rangeGradientBands
     grad = re.search(r"function gradientColor\(base, stops, frac\) \{.*?\n  \}", panel, re.S).group(0)
     assert "root.rangeGradientBands" in grad

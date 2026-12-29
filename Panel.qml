@@ -343,6 +343,22 @@ Panel {
     return out
   }
 
+  // rangeGradientStops is an object of 3-stop arrays, but objectFrom()
+  // stringifies every value (String(array) comma-joins it), which broke the
+  // [section][index] lookups in RangesTab (a single char like "#" is not a
+  // valid hex, so the swatch rendered black). Normalise each value back to a
+  // real array: comma-joined strings and arrays both survive String().split.
+  function stopsFrom(v) {
+    var out = {}
+    if (!v || typeof v !== "object") return out
+    for (var k in v) {
+      var val = v[k]
+      if (val === undefined || val === null) continue
+      out[k] = String(val).split(",")
+    }
+    return out
+  }
+
   // ---- Discovered sensors ------------------------------------------------
   // The sampler publishes every sensor this machine exposes (see
   // bin/omasysinfo). Keys are stable; names/labels are defaults the user
@@ -1063,7 +1079,7 @@ Panel {
   // hex strings for the 70-80 / 80-90 / 90-100 % bands of a sensor's range.
   // Missing or empty entries fall back to the theme defaults (amber, red,
   // red). The 0 % stop is always the target's base colour.
-  readonly property var rangeGradientStops: objectFrom(setting("rangeGradientStops", {}))
+  readonly property var rangeGradientStops: stopsFrom(setting("rangeGradientStops", {}))
   // Global gradient band starts in % of the range [b1, b2, b3] (Ranges tab):
   // base held 0-b1, colour 1 up to b2, colour 2 up to b3, colour 3 to 100.
   // Defaults [70, 80, 90]. Transitions are centred inside each band; invalid
@@ -1634,11 +1650,8 @@ Panel {
   // Unset stops fall back to theme defaults: UsageWarn amber, then the alarm
   // colour twice (keeps the unified alarm-red top end).
   function sectionStops(section) {
+    // stopsFrom() guarantees each value is a 3-stop array.
     var saved = (root.rangeGradientStops && root.rangeGradientStops[section]) || []
-    // objectFrom stringifies every value, so a saved 3-stop array arrives
-    // comma-joined ("#f7768e,,"). Split it back; indexing the raw string
-    // would yield single chars that fail the hex test and drop to defaults.
-    if (typeof saved === "string") saved = saved.split(",")
     var d = [root.palUsageWarn, root.palUrgent, root.palUrgent]
     return [0, 1, 2].map(function (i) {
       var h = saved[i]
@@ -1693,9 +1706,8 @@ Panel {
   // Persist one gradient stop ("" clears it back to the theme default).
   function setRangeGradientStop(section, idx, hex) {
     var g = Object.assign({}, root.rangeGradientStops)
-    // rangeGradientStops values are comma-joined strings after objectFrom;
-    // split back to an array or .slice()/.push()/[idx]= silently no-op.
-    var stops = typeof g[section] === "string" ? g[section].split(",") : (g[section] || []).slice()
+    // stopsFrom() guarantees each value is a 3-stop array.
+    var stops = (g[section] || []).slice()
     while (stops.length < 3) stops.push("")
     stops[idx] = hex || ""
     var empty = true
