@@ -1650,12 +1650,14 @@ Panel {
   // Unset stops fall back to theme defaults: UsageWarn amber, then the alarm
   // colour twice (keeps the unified alarm-red top end).
   function sectionStops(section) {
-    // stopsFrom() guarantees each value is a 3-stop array.
+    // stopsFrom() guarantees each value is a 3-stop array. Return QML colour
+    // values, never raw "#rrggbb" strings: blendColor()/hexColor()/Util.alpha()
+    // read .r/.g/.b, and a string has none of those (-> #NaNNaNNaN -> black).
     var saved = (root.rangeGradientStops && root.rangeGradientStops[section]) || []
     var d = [root.palUsageWarn, root.palUrgent, root.palUrgent]
     return [0, 1, 2].map(function (i) {
       var h = saved[i]
-      return (h && /^#[0-9a-fA-F]{6}$/.test(h)) ? h : d[i]
+      return (h && /^#[0-9a-fA-F]{6}$/.test(h)) ? Qt.color(h) : d[i]
     })
   }
   function gradientColor(base, stops, frac) {
