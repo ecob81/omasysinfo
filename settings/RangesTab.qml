@@ -526,16 +526,19 @@ Column {
         }
       }
     }
-    // All range-colour rows share one geometry — 150px label column, then
-    // three pickers at fixed spacing — so every picker lines up in columns
-    // down the tab (matching the Min/Max tab's aligned rows).
-    // Row kinds: sections (ALL SECTIONS), all (global ALL), title, secall
-    // (section ALL), stops (section base), sensor (per-element).
+    // Per-section RANGE COLOURS, organised exactly like the Min/Max tab:
+    // a tight rule above every section but the first, the section title,
+    // then that section's rows. Every picker row shares one geometry —
+    // 150px label column, then three pickers at fixed spacing — so all
+    // pickers line up in columns down the tab. Row kinds: sections (ALL
+    // SECTIONS), all (global ALL), title, secall (section ALL), stops
+    // (section base), sensor (per-element).
     Repeater {
       model: {
         var rows = [{ kind: "sections" }, { kind: "all" }]
         var gs = host.rangesGroups || []
         for (var i = 0; i < gs.length; i++) {
+          if (i > 0) rows.push({ kind: "sep" })
           rows.push({ kind: "title", section: gs[i].name })
           rows.push({ kind: "secall", section: gs[i].name })
           rows.push({ kind: "stops", section: gs[i].name })
@@ -550,9 +553,20 @@ Column {
         readonly property var row: modelData
         readonly property bool heading: row.kind === "title" || row.kind === "sections" || row.kind === "all"
         width: parent.width
-        height: Style.space(24)
+        height: row.kind === "sep" ? Style.space(12) : Style.space(24)
         spacing: Style.space(8)
+        // Separator rule between sections (Min/Max tab spec).
+        Rectangle {
+          visible: row.kind === "sep"
+          y: Style.space(6)
+          width: parent.width - Style.space(10)
+          height: Style.space(2)
+          anchors.horizontalCenter: parent.horizontalCenter
+          color: host.uiMuted
+          opacity: 0.4
+        }
         Text {
+          visible: row.kind !== "sep"
           textFormat: Text.PlainText
           anchors.verticalCenter: parent.verticalCenter
           width: Style.space(150)
@@ -580,7 +594,7 @@ Column {
           }
         }
         Repeater {
-          model: row.kind === "title" ? 0 : 3
+          model: (row.kind === "sep" || row.kind === "title") ? 0 : 3
           delegate: RangeColorPicker {
             anchors.verticalCenter: parent.verticalCenter
             value: {

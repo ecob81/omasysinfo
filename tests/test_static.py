@@ -525,7 +525,8 @@ def test_range_gradients():
     assert 'import "../appearance"' in tab
     assert 'kind: "secall"' in tab
     assert tab.count("RangeColorPicker {") == 1
-    assert 'model: row.kind === "title" ? 0 : 3' in tab
+    assert '(row.kind === "sep" || row.kind === "title") ? 0 : 3' in tab
+    assert 'kind: "sep"' in tab
     assert "host.setRangeGradientStop(r.section, index, hex)" in tab
     assert '"ALL SECTIONS"' in tab
     assert "host.setAllRangeGradientStops(index, hex)" in tab
