@@ -501,7 +501,10 @@ def test_range_gradients():
     # resolved key keySection can't map (WiFi net:<iface>, extra-sensor temp
     # slots, k10temp CPU temp) declare `section`; paintGraph prefers it.
     assert "var heatSection = canvas.section || root.keySection(key)" in panel
-    assert "root.sensorStopsFor(rk, heatSection)" in panel
+    assert "root.sensorStopsFor(hk, heatSection)" in panel
+    # Regression (2026-12-29): the power overlays (cpu/gpu power) colour by
+    # their own key + the canvas section's gradient, not a flat overlayColor.
+    assert "series(ov, ovMax, canvas.overlayColor || root.uiUrgent, true, posBase, true, true, ovLo, extraKey)" in panel
     assert 'key.indexOf("net") === 0) return "WiFi"' in panel  # WiFi net: keys
     gc = (ROOT / "GraphCanvas.qml").read_text()
     assert 'property string section: ""' in gc
@@ -516,7 +519,7 @@ def test_range_gradients():
     # sensors only (heatSection gate) — the legacy section-less redline was
     # removed 2026-12-29; unmapped keys paint a flat line. The fill reuses
     # the same stops (gStops) so it shifts through the range colours.
-    assert "var heatOn = heat && heatSection && !root.gradualOff(rk) && span > 0" in panel
+    assert "var heatOn = heat && heatSection && !root.gradualOff(hk) && span > 0" in panel
     assert "var gStops = null" in panel  # fill + line share one stop list
     assert "graphRedline" not in panel  # old alarm-red gate removed
     # usage bars follow the section gradients

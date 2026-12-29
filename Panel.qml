@@ -2902,7 +2902,10 @@ Panel {
     // `section` explicitly (targets whose resolved key keySection() can't map);
     // otherwise resolve from the buffer key.
     var heatSection = canvas.section || root.keySection(key)
-    function series(arr, max, color, up, base, noFill, heat, lo) {
+    // heatKey overrides which sensor key drives the gradient (gradual-off +
+    // stop cascade) — the power overlays colour by their OWN key, not the
+    // canvas's primary series.
+    function series(arr, max, color, up, base, noFill, heat, lo, heatKey) {
       if (arr.length < 2) return
       var span = up ? base - 1 : h - 1 - base
       // Long ranges hold far more points than pixels; draw at most two per
@@ -2951,11 +2954,12 @@ Panel {
       // a section — delegates declare `section` when keySection() can't map
       // the rebound key — and follows its range colours; an unmapped key
       // paints a flat line.
-      var heatOn = heat && heatSection && !root.gradualOff(rk) && span > 0
+      var hk = heatKey || rk
+      var heatOn = heat && heatSection && !root.gradualOff(hk) && span > 0
       var gStops = null   // [{pos, color}] range stops; fill + (optional) line
       if (heatOn) {
         // Section gradient: base held to band 1, then the three stops.
-        var hs = root.sensorStopsFor(rk, heatSection)
+        var hs = root.sensorStopsFor(hk, heatSection)
         var hb = root.rangeGradientBands
         gStops = [
           { pos: 0, color: color },
@@ -3009,6 +3013,8 @@ Panel {
     // Optional overlay (e.g. power on a load graph): scaled to the overlay
     // sensor's effective range (saved, else fixed per-kind default), falling
     // back to canvas.overlayMax (default 0-100 °C). Drawn on top, no fill.
+    // The line follows the canvas section's range gradient by the overlay's
+    // own value position (Line fade on), same cascade as the readout.
     var ov = canvas.overlayPts || []
     if (ov.length > 1) {
       // Manual range for the overlay too (e.g. CPU/GPU power on a load
@@ -3017,7 +3023,7 @@ Panel {
       var ovRng = extraKey ? (root.rangeOf(extraKey) || root.defaultRangeOf(extraKey)) : null
       var ovMax = (ovRng && ovRng.max > 0) ? ovRng.max : (canvas.overlayMax || 100)
       var ovLo = (!twoWay && ovRng && ovRng.min !== 0 && ovRng.min != null) ? ovRng.min : 0
-      series(ov, ovMax, canvas.overlayColor || root.uiUrgent, true, posBase, true, false, ovLo)
+      series(ov, ovMax, canvas.overlayColor || root.uiUrgent, true, posBase, true, true, ovLo, extraKey)
     }
     // Second overlay (e.g. junction temp on the VRAM graph).
     var ov2 = canvas.overlay2Pts || []
