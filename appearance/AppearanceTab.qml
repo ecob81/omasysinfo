@@ -59,6 +59,12 @@ Column {
   property string renameText: ""
   property string renameError: ""
   property string confirmDelete: ""      // custom theme name pending delete confirm
+  // The custom theme selected in the My Themes dropdown ("" = none): rename
+  // and delete act on it, so no per-theme list is needed.
+  readonly property string selectedCustom:
+    host.customThemes[host.appearanceTheme] ? host.appearanceTheme : ""
+  readonly property bool renamingSelected:
+    root.renamingTheme !== "" && root.renamingTheme === root.selectedCustom
 
   // Save-stage validation: empty / built-in names refused, existing custom
   // names go to the overwrite confirmation instead of saving directly.
@@ -340,104 +346,104 @@ Column {
       font.pixelSize: Style.font.bodySmall
     }
 
-    Repeater {
-      model: Object.keys(host.customThemes)
-      delegate: Row {
-        width: parent.width
-        spacing: Style.space(8)
-        required property var modelData
-        readonly property bool renaming: root.renamingTheme === modelData
-        Text {
-          anchors.verticalCenter: parent.verticalCenter
-          visible: !parent.renaming
-          textFormat: Text.PlainText
-          text: modelData
-          color: host.uiForeground
-          font.family: host.bar.fontFamily
-          font.pixelSize: Style.font.bodySmall
-        }
-        TextField {
-          anchors.verticalCenter: parent.verticalCenter
-          visible: parent.renaming
-          width: Style.space(180)
-          verticalPadding: Style.space(1)
-          foreground: host.uiForeground
-          accent: host.uiAccent
-          text: root.renameText
-          onVisibleChanged: if (visible) text = root.renameText
-          onEditingFinished: root.renameText = text
-        }
-        Text {
-          anchors.verticalCenter: parent.verticalCenter
-          visible: !parent.renaming
-          textFormat: Text.PlainText
-          text: "Rename"
-          color: host.uiAccent
-          font.family: host.bar.fontFamily
-          font.pixelSize: Style.font.bodySmall
-          MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: {
-              root.renamingTheme = modelData
-              root.renameText = modelData
-              root.renameError = ""
-            }
+    // Rename / delete act on the theme selected in the My Themes dropdown.
+    Row {
+      width: parent.width
+      spacing: Style.space(8)
+      visible: root.selectedCustom !== ""
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: !root.renamingSelected
+        textFormat: Text.PlainText
+        text: "Rename"
+        color: host.uiAccent
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: {
+            root.renamingTheme = root.selectedCustom
+            root.renameText = root.selectedCustom
+            root.renameError = ""
           }
-        }
-        Text {
-          anchors.verticalCenter: parent.verticalCenter
-          visible: !parent.renaming
-          textFormat: Text.PlainText
-          text: "Delete"
-          color: host.uiAccent
-          font.family: host.bar.fontFamily
-          font.pixelSize: Style.font.bodySmall
-          MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: root.confirmDelete = modelData
-          }
-        }
-        Text {
-          anchors.verticalCenter: parent.verticalCenter
-          visible: parent.renaming
-          textFormat: Text.PlainText
-          text: "Save"
-          color: host.uiAccent
-          font.family: host.bar.fontFamily
-          font.pixelSize: Style.font.bodySmall
-          MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: root.commitRename()
-          }
-        }
-        Text {
-          anchors.verticalCenter: parent.verticalCenter
-          visible: parent.renaming
-          textFormat: Text.PlainText
-          text: "Cancel"
-          color: host.uiMuted
-          font.family: host.bar.fontFamily
-          font.pixelSize: Style.font.bodySmall
-          MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: { root.renamingTheme = ""; root.renameError = "" }
-          }
-        }
-        Text {
-          anchors.verticalCenter: parent.verticalCenter
-          visible: parent.renaming && root.renameError !== ""
-          textFormat: Text.PlainText
-          text: root.renameError
-          color: host.palUrgent
-          font.family: host.bar.fontFamily
-          font.pixelSize: Style.font.bodySmall
         }
       }
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: !root.renamingSelected
+        textFormat: Text.PlainText
+        text: "Delete"
+        color: host.uiAccent
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: root.confirmDelete = root.selectedCustom
+        }
+      }
+      TextField {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: root.renamingSelected
+        width: Style.space(180)
+        verticalPadding: Style.space(1)
+        foreground: host.uiForeground
+        accent: host.uiAccent
+        text: root.renameText
+        onVisibleChanged: if (visible) text = root.renameText
+        onEditingFinished: root.renameText = text
+      }
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: root.renamingSelected
+        textFormat: Text.PlainText
+        text: "Save"
+        color: host.uiAccent
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: root.commitRename()
+        }
+      }
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: root.renamingSelected
+        textFormat: Text.PlainText
+        text: "Cancel"
+        color: host.uiMuted
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: { root.renamingTheme = ""; root.renameError = "" }
+        }
+      }
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: root.renamingSelected && root.renameError !== ""
+        textFormat: Text.PlainText
+        text: root.renameError
+        color: host.palUrgent
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+      }
     }
+    Text {
+      width: parent.width
+      visible: Object.keys(host.customThemes).length > 0 && root.selectedCustom === ""
+               && root.confirmDelete === ""
+      wrapMode: Text.WordWrap
+      textFormat: Text.PlainText
+      text: "Pick one of your themes in the dropdown above to rename or delete it."
+      color: host.uiMuted
+      font.family: host.bar.fontFamily
+      font.pixelSize: Style.font.bodySmall
+    }
+
     Row {
       width: parent.width
       spacing: Style.space(8)

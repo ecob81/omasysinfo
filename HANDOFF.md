@@ -4147,3 +4147,13 @@ dropdown, and save/rename/delete together, always available. Done:
   "Save as theme…" column deleted; savingTheme property gone (trySaveTheme
   clears themeNameField.text on success instead). Status line now says "save
   them under MY THEMES". 17/17 + 9/9, qmllint clean, deployed, 0 log errors.
+
+## 2026-12-29 — Rename/delete act on the dropdown selection (no theme list)
+
+User: don't list all custom themes all the time — they live in the dropdown;
+whichever is selected gets renamed/deleted. Replaced the per-theme Repeater
+with a single Rename/Delete row bound to `selectedCustom` (appearanceTheme if
+it's a custom theme, else ""). Rename swaps in an inline field (Save/Cancel,
+selection follows the new name); Delete reuses the confirm row. Muted hint
+"Pick one of your themes in the dropdown above…" when themes exist but none
+is selected. 17/17 + 9/9, qmllint clean, deployed, 0 log errors.

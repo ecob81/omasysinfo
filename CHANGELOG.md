@@ -35,8 +35,9 @@ semantic versioning. Development builds toward the next release carry an
   white/grey, or a pinned/followed Omarchy theme). Saving over an existing
   theme asks for confirmation; built-in theme names are refused. An always-
   visible "MY THEMES" section holds the save-current-colours row plus rename
-  and delete per theme (deleting the selected one keeps the colours as
-  unsaved "Custom" overrides). New `customThemes` object setting.
+  and delete, which act on the theme selected in the My Themes dropdown
+  (deleting the selected one keeps the colours as unsaved "Custom"
+  overrides). New `customThemes` object setting.
 
 ### Changed
 - Theme and mode picks (including Follow OS / Plugin default / White-grey)

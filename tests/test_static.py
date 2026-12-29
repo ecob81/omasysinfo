@@ -547,6 +547,9 @@ def test_theme_custom():
     assert "host.deleteCustomTheme(root.confirmDelete)" in tab
     assert "host.renameCustomTheme(root.renamingTheme, root.renameText)" in tab
     assert '"MY THEMES"' in tab
+    # rename/delete act on the dropdown selection, no per-theme list
+    assert "root.selectedCustom" in tab
+    assert "model: Object.keys(host.customThemes)" not in tab
     tab = (ROOT / "appearance/AppearanceTab.qml").read_text()
     # two dropdowns: base palette + My Themes; save row always visible in MY THEMES
     assert 'placeholderText: "No saved themes"' in tab
