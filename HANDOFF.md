@@ -4059,3 +4059,20 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
   graphRedline description fixed (was "top third", now section gradient).
 - Test: test_auto_range_master (16/16 static, 9/9 sampler). qmllint clean,
   deployed (3 md5 pairs), clean restart, 0 log errors.
+
+## 2026-12-29 — Global gradient band positions (rangeGradientBands)
+
+- The 70/80/90 % band starts are now a global setting: new
+  `rangeGradientBands` number[] setting ([70, 80, 90] default), edited via
+  three BANDS fields in the Ranges tab (below the auto-range switch).
+- `gradientColor` computes band centres from the setting (transition to each
+  stop centred inside its band); graph heat stops and UsageBar gradient stops
+  follow the same values (UsageBar gained band1/band2/band3 fraction props +
+  _c1/_c2/_c3 centres; call sites pass host.rangeGradientBands / 100).
+- Validation: non-finite or out-of-order values (b1<=0, b1>=b2, b2>=b3,
+  b3>=100) fall back to [70, 80, 90].
+- setRangeGradientBands(b1,b2,b3) persists all three; RangesTab commitBands()
+  reads the three fields.
+- Tests: stale hardcoded-band assertions in test_range_gradients replaced
+  with band-driven checks (16/16 static, 9/9 sampler). qmllint clean,
+  deployed (4 md5 pairs), clean restart, 0 log errors.

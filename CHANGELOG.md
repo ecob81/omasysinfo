@@ -16,7 +16,10 @@ semantic versioning. Development builds toward the next release carry an
   in each band. Unset stops fall back to theme defaults (UsageWarn amber, then
   alarm red). Dashboard readouts, per-core colours, graph redline heat fades
   and the RAM/disk usage bars all follow the section gradient — no separate
-  selectors. New `rangeGradientStops` object setting; test_range_gradients.
+  selectors. Band positions (default 70/80/90 %) are a global setting
+  editable in the Ranges tab (BANDS fields) and drive readouts, graphs and
+  bars alike. New `rangeGradientStops` object + `rangeGradientBands` array
+  settings; test_range_gradients.
 
 ### Fixed
 - Process table: the Program/Command/User columns could render empty —

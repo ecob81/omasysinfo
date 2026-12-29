@@ -353,6 +353,13 @@
         "description": "Legacy per-sensor auto-tracked ranges, superseded by autoRangeAll; only seeds the master switch on first load."
       },
       {
+        "key": "rangeGradientBands",
+        "type": "number[]",
+        "label": "Gradient band positions",
+        "defaultValue": [70, 80, 90],
+        "description": "Global range-gradient band starts [%]: base held 0-b1, colour 1 to b2, colour 2 to b3, colour 3 to 100. Edit via the Ranges tab (BANDS)."
+      },
+      {
         "key": "autoRangeAll",
         "type": "bool",
         "label": "Auto-range everything",

@@ -955,6 +955,17 @@ Panel {
   // Missing or empty entries fall back to the theme defaults (amber, red,
   // red). The 0 % stop is always the target's base colour.
   readonly property var rangeGradientStops: objectFrom(setting("rangeGradientStops", {}))
+  // Global gradient band starts in % of the range [b1, b2, b3] (Ranges tab):
+  // base held 0-b1, colour 1 up to b2, colour 2 up to b3, colour 3 to 100.
+  // Defaults [70, 80, 90]. Transitions are centred inside each band; invalid
+  // or out-of-order values fall back to the defaults.
+  readonly property var rangeGradientBands: {
+    var v = arrayFrom(setting("rangeGradientBands", []))
+    var b1 = Number(v[0]), b2 = Number(v[1]), b3 = Number(v[2])
+    if (!isFinite(b1) || !isFinite(b2) || !isFinite(b3)) return [70, 80, 90]
+    if (b1 <= 0 || b1 >= b2 || b2 >= b3 || b3 >= 100) return [70, 80, 90]
+    return [b1, b2, b3]
+  }
   // Built-in display titles; most are just the section name itself.
   readonly property var defaultSectionTitles: ({ "Disks": "DISKS", "Extra Sensors": "EXTRA SENSORS", "Processes": "PROCESSES", "RAM": "SYSTEM MEMORY", "WiFi": "WIFI" })
   // Built-in default title with no override applied — AI tracks the agent
@@ -1524,10 +1535,15 @@ Panel {
   function gradientColor(base, stops, frac) {
     if (frac < 0) frac = 0
     if (frac > 1) frac = 1
-    if (frac <= 0.70) return root.hexColor(base)
-    if (frac <= 0.75) return root.blendColor(base, stops[0], (frac - 0.70) / 0.05)
-    if (frac <= 0.85) return root.blendColor(stops[0], stops[1], (frac - 0.75) / 0.10)
-    if (frac <= 0.95) return root.blendColor(stops[1], stops[2], (frac - 0.85) / 0.10)
+    var b = root.rangeGradientBands
+    var b1 = b[0] / 100, b2 = b[1] / 100, b3 = b[2] / 100
+    if (frac <= b1) return root.hexColor(base)
+    if (frac <= (b1 + b2) / 2)
+      return root.blendColor(base, stops[0], (frac - b1) / ((b2 - b1) / 2))
+    if (frac <= (b2 + b3) / 2)
+      return root.blendColor(stops[0], stops[1], (frac - (b1 + b2) / 2) / ((b3 - b2) / 2))
+    if (frac <= (b3 + 1) / 2)
+      return root.blendColor(stops[1], stops[2], (frac - (b2 + b3) / 2) / ((1 - b3) / 2))
     return root.hexColor(stops[2])
   }
   // Which section a window target belongs to (the gradient selectors are
@@ -1556,6 +1572,10 @@ Panel {
     if (key.indexOf("gpu") === 0) return "GPU"
     if (key.indexOf("wifi") === 0 || key.indexOf("wlan") === 0) return "WiFi"
     return ""
+  }
+  // Persist the global band positions (one edit rewrites all three).
+  function setRangeGradientBands(b1, b2, b3) {
+    root.persistSettings({ rangeGradientBands: [Number(b1), Number(b2), Number(b3)] })
   }
   // Persist one gradient stop ("" clears it back to the theme default).
   function setRangeGradientStop(section, idx, hex) {
@@ -2726,13 +2746,14 @@ Panel {
       if (heat && root.graphRedline && span > 0) {
         var g = ctx.createLinearGradient(0, base, 0, up ? base - span : base + span)
         if (heatSection) {
-          // Section gradient: base held to 70 %, then the three stops.
+          // Section gradient: base held to band 1, then the three stops.
           var hs = root.sectionStops(heatSection)
+          var hb = root.rangeGradientBands
           g.addColorStop(0, Util.alpha(color, 1))
-          g.addColorStop(0.70, Util.alpha(color, 1))
-          g.addColorStop(0.75, Util.alpha(hs[0], 1))
-          g.addColorStop(0.85, Util.alpha(hs[1], 1))
-          g.addColorStop(0.95, Util.alpha(hs[2], 1))
+          g.addColorStop(hb[0] / 100, Util.alpha(color, 1))
+          g.addColorStop((hb[0] + hb[1]) / 200, Util.alpha(hs[0], 1))
+          g.addColorStop((hb[1] + hb[2]) / 200, Util.alpha(hs[1], 1))
+          g.addColorStop((hb[2] + 100) / 200, Util.alpha(hs[2], 1))
           g.addColorStop(1, Util.alpha(hs[2], 1))
         } else {
           g.addColorStop(0, Util.alpha(color, 1))
@@ -4134,6 +4155,9 @@ Panel {
                     midColor: root.sectionStops("RAM")[0]
                     mid2Color: root.sectionStops("RAM")[1]
                     endColor: root.sectionStops("RAM")[2]
+                    band1: root.rangeGradientBands[0] / 100
+                    band2: root.rangeGradientBands[1] / 100
+                    band3: root.rangeGradientBands[2] / 100
                     trackColor: Style.hoverFillFor(root.uiForeground, root.uiAccent)
                   }
                   Text {
@@ -4790,6 +4814,9 @@ Panel {
                             midColor: root.sectionStops("Disks")[0]
                             mid2Color: root.sectionStops("Disks")[1]
                             endColor: root.sectionStops("Disks")[2]
+                            band1: root.rangeGradientBands[0] / 100
+                            band2: root.rangeGradientBands[1] / 100
+                            band3: root.rangeGradientBands[2] / 100
                             trackColor: Style.hoverFillFor(root.uiForeground, root.uiAccent)
                           }
                           Text {

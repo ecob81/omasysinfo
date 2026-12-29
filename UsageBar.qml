@@ -12,6 +12,15 @@ Item {
   property color midColor: "#e0af68"
   property color mid2Color: root.endColor
   property color endColor: "#f7768e"
+  // Global gradient band starts as fractions (host.rangeGradientBands / 100):
+  // start held to band1, mid at the band1-band2 centre, mid2 at the band2-
+  // band3 centre, end at the band3-100 % centre.
+  property real band1: 0.70
+  property real band2: 0.80
+  property real band3: 0.90
+  readonly property real _c1: (band1 + band2) / 2
+  readonly property real _c2: (band2 + band3) / 2
+  readonly property real _c3: (band3 + 1) / 2
   property color trackColor: "transparent"
   property real radius: 3
 
@@ -41,10 +50,10 @@ Item {
       gradient: Gradient {
         orientation: Gradient.Horizontal
         GradientStop { position: 0.0; color: root.startColor }
-        GradientStop { position: 0.70; color: root.startColor }
-        GradientStop { position: 0.75; color: root.midColor }
-        GradientStop { position: 0.85; color: root.mid2Color }
-        GradientStop { position: 0.95; color: root.endColor }
+        GradientStop { position: root.band1; color: root.startColor }
+        GradientStop { position: root._c1; color: root.midColor }
+        GradientStop { position: root._c2; color: root.mid2Color }
+        GradientStop { position: root._c3; color: root.endColor }
         GradientStop { position: 1.0; color: root.endColor }
       }
     }

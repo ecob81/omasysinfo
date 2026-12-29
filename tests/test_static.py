@@ -457,10 +457,9 @@ def test_range_gradients():
     assert "function keySection(key)" in panel
     assert "function setRangeGradientStop(section, idx, hex)" in panel
     assert 'readonly property var rangeGradientStops: objectFrom(setting("rangeGradientStops", {}))' in panel
-    # band centres 70/75/85/95 in the interpolation
+    # band-driven interpolation: positions come from rangeGradientBands
     grad = re.search(r"function gradientColor\(base, stops, frac\) \{.*?\n  \}", panel, re.S).group(0)
-    for b in ("0.70", "0.75", "0.85", "0.95"):
-        assert b in grad, "band centre %s missing" % b
+    assert "root.rangeGradientBands" in grad
     # theme defaults: amber then alarm red twice
     stops_fn = re.search(r"function sectionStops\(section\) \{.*?\n  \}", panel, re.S).group(0)
     assert "root.palUsageWarn, root.palUrgent, root.palUrgent" in stops_fn
@@ -475,8 +474,8 @@ def test_range_gradients():
     # usage bars follow the section gradients
     bar = (ROOT / "UsageBar.qml").read_text()
     assert "mid2Color" in bar
-    for pos in ("0.70", "0.75", "0.85", "0.95"):
-        assert 'position: %s;' % pos in bar
+    assert "position: root.band1;" in bar
+    assert "position: root._c1;" in bar
     assert 'midColor: root.sectionStops("RAM")[0]' in panel
     assert 'endColor: root.sectionStops("Disks")[2]' in panel
     # Ranges tab: three pickers per section, wired to the setter
@@ -491,6 +490,18 @@ def test_range_gradients():
     manifest = json.loads((ROOT / "manifest.json").read_text())
     schema = {s["key"]: s for s in manifest["barWidget"]["schema"]}
     assert schema["rangeGradientStops"]["type"] == "object"
+    # global configurable band positions
+    assert "readonly property var rangeGradientBands:" in panel
+    assert "function setRangeGradientBands(b1, b2, b3)" in panel
+    grad = re.search(r"function gradientColor\(base, stops, frac\) \{.*?\n  \}", panel, re.S).group(0)
+    assert "root.rangeGradientBands" in grad
+    assert "root.rangeGradientBands[0] / 100" in panel         # graph heat
+    assert "band1: root.rangeGradientBands[0] / 100" in panel  # usage bars
+    assert "property real band1: 0.70" in bar
+    assert "position: root.band1;" in bar
+    assert "function commitBands()" in tab
+    assert 'text: "BANDS:"' in tab
+    assert schema["rangeGradientBands"]["type"] == "number[]"
 def test_auto_range_master():
     # Per-sensor Auto ticks replaced by one master switch (autoRangeAll).
     panel = (ROOT / "Panel.qml").read_text()

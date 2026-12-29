@@ -13,6 +13,13 @@ Column {
   width: parent.width
   spacing: Style.space(6)
 
+  // Persist the three band fields together (one global setting).
+  function commitBands() {
+    host.setRangeGradientBands(parseFloat(bandF1.text),
+                               parseFloat(bandF2.text),
+                               parseFloat(bandF3.text))
+  }
+
   Text {
     width: parent.width
     topPadding: Style.space(10)
@@ -338,6 +345,62 @@ Column {
       textFormat: Text.PlainText
       text: "Auto-range everything — every sensor's max chases the highest value seen"
       color: host.uiForeground
+      font.family: host.bar.fontFamily
+      font.pixelSize: Style.font.bodySmall
+    }
+  }
+
+  // Global gradient band positions (one setting for every section and
+  // surface): the base colour is held 0-band1 %, colour 1 runs to band2 %,
+  // colour 2 to band3 % and colour 3 to 100 %, with each colour change
+  // centred inside its band. Invalid or out-of-order values fall back to
+  // the 70/80/90 defaults.
+  Row {
+    width: parent.width
+    spacing: Style.space(6)
+    Text {
+      anchors.verticalCenter: parent.verticalCenter
+      textFormat: Text.PlainText
+      text: "BANDS:"
+      color: host.uiMuted
+      font.family: host.bar.fontFamily
+      font.pixelSize: Style.font.bodySmall
+    }
+    TextField {
+      id: bandF1
+      foreground: host.uiForeground
+      accent: host.uiAccent
+      width: Style.space(46)
+      verticalPadding: Style.space(1)
+      anchors.verticalCenter: parent.verticalCenter
+      text: String(host.rangeGradientBands[0])
+      onEditingFinished: host.commitBands()
+    }
+    TextField {
+      id: bandF2
+      foreground: host.uiForeground
+      accent: host.uiAccent
+      width: Style.space(46)
+      verticalPadding: Style.space(1)
+      anchors.verticalCenter: parent.verticalCenter
+      text: String(host.rangeGradientBands[1])
+      onEditingFinished: host.commitBands()
+    }
+    TextField {
+      id: bandF3
+      foreground: host.uiForeground
+      accent: host.uiAccent
+      width: Style.space(46)
+      verticalPadding: Style.space(1)
+      anchors.verticalCenter: parent.verticalCenter
+      text: String(host.rangeGradientBands[2])
+      onEditingFinished: host.commitBands()
+    }
+    Text {
+      anchors.verticalCenter: parent.verticalCenter
+      textFormat: Text.PlainText
+      text: "% — colour 1 / 2 / 3 band starts (base held to the first)"
+      color: host.uiMuted
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.bodySmall
     }
