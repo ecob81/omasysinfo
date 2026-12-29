@@ -4187,3 +4187,11 @@ User: drop the helper texts and move the one-colour control under COLOURS.
 - One-colour row moved below the COLOURS heading (order: COLOURS + Reset
   colours, spacer, one-colour row, spacer, role groups); 6px spacer Items
   added for breathing room. 17/17 + 9/9, qmllint clean, deployed, 0 errors.
+
+## 2026-12-29 — Reset colours moves to the manager row; top spacing
+
+User: Reset colours after Delete, and a line space above the BASE PALETTE /
+MY THEMES headings. The Reset colours link left the COLOURS header (now just
+the heading) and sits after Delete in the manager row (same
+countKeys>0 visibility). 8px spacer Item added above the dropdown row.
+17/17 + 9/9, qmllint clean, deployed, 0 log errors.

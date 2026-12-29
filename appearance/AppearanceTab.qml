@@ -133,6 +133,8 @@ Column {
     return out
   }
 
+  Item { width: parent.width; height: Style.space(8) }
+
   // ---- base palette + my themes -------------------------------------------
   // Two labelled dropdowns side by side: the base palette (plugin default,
   // follow or pin an Omarchy theme, white/grey monochrome — non-empty
@@ -320,6 +322,20 @@ Column {
           anchors.fill: parent
           cursorShape: Qt.PointingHandCursor
           onClicked: root.confirmDelete = root.selectedCustom
+        }
+      }
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: root.countKeys(host.appearanceOverrides) > 0
+        textFormat: Text.PlainText
+        text: "Reset colours"
+        color: host.uiAccent
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: host.resetAppearanceOverrides()
         }
       }
     }
@@ -514,22 +530,6 @@ Column {
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.subtitle
       font.bold: true
-    }
-    Text {
-      anchors.right: parent.right
-      anchors.verticalCenter: parent.verticalCenter
-      visible: root.countKeys(host.appearanceOverrides) > 0
-      textFormat: Text.PlainText
-      text: "Reset colours"
-      color: host.uiAccent
-      font.family: host.bar.fontFamily
-      font.pixelSize: Style.font.bodySmall
-
-      MouseArea {
-        anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
-        onClicked: host.resetAppearanceOverrides()
-      }
     }
   }
 
