@@ -500,46 +500,6 @@ Column {
     }
   }
 
-  // One-colour mode: a single swatch paints every element the same colour;
-  // clear the swatch to return to the per-role colours below.
-  Row {
-    width: parent.width
-    spacing: Style.space(8)
-    RangeColorPicker {
-      id: singleSwatch
-      anchors.verticalCenter: parent.verticalCenter
-      value: host.appearanceSingle || ""
-      defaultValue: ""
-      foreground: host.uiForeground
-      muted: host.uiMuted
-      background: host.uiBackground
-      popupBorder: host.uiBorder
-      accent: host.uiAccent
-      onChanged: function(hex) { host.setAppearanceSingle(hex) }
-    }
-    Text {
-      id: oneColourTitle
-      textFormat: Text.PlainText
-      anchors.verticalCenter: parent.verticalCenter
-      text: "One colour for everything"
-      color: host.uiForeground
-      font.family: host.bar.fontFamily
-      font.pixelSize: Style.font.bodySmall
-      font.bold: true
-    }
-    Text {
-      textFormat: Text.PlainText
-      elide: Text.ElideRight
-      width: parent.width - singleSwatch.width
-        - oneColourTitle.width - 2 * parent.spacing
-      anchors.verticalCenter: parent.verticalCenter
-      text: host.appearanceSingle !== "" ? "(not backgrounds; picks win)" : "(empty = base palette)"
-      color: host.uiMuted
-      font.family: host.bar.fontFamily
-      font.pixelSize: Style.font.bodySmall
-    }
-  }
-
   // ---- colours list --------------------------------------------------------
   Item {
     width: parent.width
@@ -573,16 +533,37 @@ Column {
     }
   }
 
-  Text {
+  Item { width: parent.width; height: Style.space(6) }
+
+  // One-colour mode: a single swatch paints every element the same colour;
+  // clear the swatch to return to the per-role colours below.
+  Row {
     width: parent.width
-    wrapMode: Text.WordWrap
-    textFormat: Text.PlainText
-    color: host.uiMuted
-    font.family: host.bar.fontFamily
-    font.pixelSize: Style.font.bodySmall
-    text: "Empty swatch = base palette · hex shows the colour in use."
+    spacing: Style.space(8)
+    RangeColorPicker {
+      id: singleSwatch
+      anchors.verticalCenter: parent.verticalCenter
+      value: host.appearanceSingle || ""
+      defaultValue: ""
+      foreground: host.uiForeground
+      muted: host.uiMuted
+      background: host.uiBackground
+      popupBorder: host.uiBorder
+      accent: host.uiAccent
+      onChanged: function(hex) { host.setAppearanceSingle(hex) }
+    }
+    Text {
+      textFormat: Text.PlainText
+      anchors.verticalCenter: parent.verticalCenter
+      text: "One colour for everything"
+      color: host.uiForeground
+      font.family: host.bar.fontFamily
+      font.pixelSize: Style.font.bodySmall
+      font.bold: true
+    }
   }
 
+  Item { width: parent.width; height: Style.space(6) }
   Repeater {
     model: root.colourGroups
 

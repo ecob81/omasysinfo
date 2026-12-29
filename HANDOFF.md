@@ -4177,3 +4177,13 @@ when a custom theme is selected). Renaming swaps in its own RowLayout stage
 line and empty hint re-added below (they were caught in an over-broad range
 replace mid-edit — restored and byte-checked; no double-backslash this time).
 17/17 + 9/9, qmllint clean, deployed, 0 log errors.
+
+## 2026-12-29 — COLOURS section tidy-up
+
+User: drop the helper texts and move the one-colour control under COLOURS.
+- Removed "Empty swatch = base palette · hex shows the colour in use." and
+  the "(empty = base palette)"/"(not backgrounds; picks win)" hint next to the
+  one-colour swatch (id oneColourTitle dropped with it).
+- One-colour row moved below the COLOURS heading (order: COLOURS + Reset
+  colours, spacer, one-colour row, spacer, role groups); 6px spacer Items
+  added for breathing room. 17/17 + 9/9, qmllint clean, deployed, 0 errors.
