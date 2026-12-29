@@ -499,6 +499,10 @@ def test_range_gradients():
     assert 'property string section: ""' in gc
     assert 'section: "Extra Sensors"' in panel  # extra-sensor delegates
     assert 'section: "CPU"' in panel  # cpu-temp delegate (k10temp key)
+    # gpu-temp/vram-temp resolve to hwmon.amdgpu.* keys that keySection()
+    # can't map, so their delegates declare the section explicitly.
+    assert 'key: root.boundKey("gpu-temp")\n                    section: "GPU"' in panel
+    assert 'key: root.boundKey("vram-temp")\n                    section: "VRAM"' in panel
     # Graph lines follow the readout text: gated by the per-sensor gradual
     # tick (gradualOff), not a separate global "red fade" switch.
     assert "if (heat && !root.gradualOff(rk) && span > 0)" in panel
@@ -510,13 +514,17 @@ def test_range_gradients():
     assert "position: root._c1;" in bar
     assert 'midColor: root.sectionStops("RAM")[0]' in panel
     assert 'endColor: root.sectionStops("Disks")[2]' in panel
-    # Ranges tab: three pickers per section, wired to the setter
+    # Ranges tab: three pickers per section plus one ALL SECTIONS row that
+    # writes the same stop to every section, both wired to their setters
     tab = (ROOT / "settings/RangesTab.qml").read_text()
     assert 'import "../appearance"' in tab
     assert "readonly property string secName: modelData.name" in tab
-    assert tab.count("RangeColorPicker {") == 1
+    assert tab.count("RangeColorPicker {") == 2
     assert "model: 3" in tab
     assert "host.setRangeGradientStop(secName, index, hex)" in tab
+    assert 'text: "ALL SECTIONS"' in tab
+    assert "host.setAllRangeGradientStops(index, hex)" in tab
+    assert "function setAllRangeGradientStops(idx, hex)" in panel
     assert 'text: "RANGE COLOURS"' in tab
     # The old global "Red fade at graph top" checkbox is gone (graph now
     # follows the per-sensor gradual tick).

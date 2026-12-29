@@ -3,6 +3,23 @@
 Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
 (CPU/RAM/GPU/disk/WiFi/AI sections + a process table) that opens from the bar.
 
+## 2026-12-29: GPU/VRAM graph colours + ALL SECTIONS picker
+
+- **Fix (`fd83696`):** GPU/VRAM temp graph lines ignored the section range
+  colours — `gpu-temp`/`vram-temp` resolve to `hwmon.amdgpu.*` keys that
+  `keySection()` can't map, so they fell back to the legacy fade. Both
+  delegates now declare `section:` explicitly (same pattern as the
+  CPU/WiFi/extra fixes). `gpu-busy`/`vram-used` were never affected
+  (`gpu.busy`/`vram.used` map fine).
+- **Feature:** Ranges tab > Colours gains an **ALL SECTIONS** row above the
+  per-section pickers: three swatches; picking one writes that gradient
+  stop to every section in `rangesGroups` at once
+  (`setAllRangeGradientStops(idx, hex)` in Panel.qml). The row's swatch
+  shows the stop only when every section agrees on it, else the theme
+  default. Per-section rows still override individually.
+- test_static.py pins both (picker count 2, the `section:` lines, the new
+  host function). 18/18 pass. Deployed + shell restarted.
+
 ## 2026-12-29: red graph-line fix (WiFi / extra / CPU-temp section mapping)
 
 **Bug:** after graph lines began following the text's range colours (`fbdd00b`),

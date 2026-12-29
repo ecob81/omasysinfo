@@ -1718,6 +1718,23 @@ Panel {
     else g[section] = stops
     root.persistSettings({ rangeGradientStops: g })
   }
+  // Set one gradient stop for every section at once (the Ranges tab's
+  // "All sections" row). Same pad-to-3 / drop-when-empty rules as
+  // setRangeGradientStop, applied to every group in one persist call.
+  function setAllRangeGradientStops(idx, hex) {
+    var g = Object.assign({}, root.rangeGradientStops)
+    var groups = root.rangesGroups || []
+    for (var i = 0; i < groups.length; i++) {
+      var stops = (g[groups[i].name] || []).slice()
+      while (stops.length < 3) stops.push("")
+      stops[idx] = hex || ""
+      var empty = true
+      for (var j = 0; j < 3; j++) if (stops[j]) empty = false
+      if (empty) delete g[groups[i].name]
+      else g[groups[i].name] = stops
+    }
+    root.persistSettings({ rangeGradientStops: g })
+  }
 
   // Range fade used by statColor and coreStatColor: with a section, the
   // four-band gradient above; without one (unmapped target), the legacy

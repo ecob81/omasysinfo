@@ -483,6 +483,61 @@ Column {
         }
       }
     }
+    // All-sections row: the same three stops, applied to every section at
+    // once. The swatch shows the stop when every section agrees on it, and
+    // the theme default when they differ.
+    Row {
+      width: parent.width
+      height: Style.space(16)
+      spacing: Style.space(8)
+      Text {
+        textFormat: Text.PlainText
+        anchors.verticalCenter: parent.verticalCenter
+        text: "ALL SECTIONS"
+        color: host.uiAccent
+        font.family: host.bar.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        font.bold: true
+        MouseArea {
+          anchors.fill: parent
+          hoverEnabled: true
+          PanelToolTip {
+            visible: parent.containsMouse && host.hintsEnabled
+            text: "Sets this stop for every section at once."
+            width: Math.min(implicitWidth, Style.space(320))
+          }
+        }
+      }
+    }
+    Row {
+      width: parent.width
+      height: Style.space(26)
+      spacing: Style.space(6)
+      Repeater {
+        model: 3
+        delegate: RangeColorPicker {
+          anchors.verticalCenter: parent.verticalCenter
+          value: {
+            var gs = host.rangesGroups || []
+            if (!gs.length) return ""
+            var first = ""
+            for (var i = 0; i < gs.length; i++) {
+              var v = (host.rangeGradientStops[gs[i].name] || [])[index] || ""
+              if (i === 0) first = v
+              else if (v !== first) return ""
+            }
+            return first
+          }
+          defaultValue: [host.palUsageWarn, host.palUrgent, host.palUrgent][index]
+          foreground: host.uiForeground
+          muted: host.uiMuted
+          background: host.uiBackground
+          popupBorder: host.uiBorder
+          accent: host.uiAccent
+          onChanged: function(hex) { host.setAllRangeGradientStops(index, hex) }
+        }
+      }
+    }
     Repeater {
       model: host.rangesGroups || []
       delegate: Column {
