@@ -141,12 +141,67 @@ Panel {
   // "" = follow the current OS theme; a theme name pins that theme's palette
   // regardless of what the OS is set to (dropdown in the Appearance tab).
   readonly property string appearanceTheme: setting("appearanceTheme", "")
-  function setAppearanceMode(m) { root.persistSettings({ appearanceMode: m }) }
+  // Mode switches (plugin default / white-grey) also overwrite individual
+  // colours, like theme picks do (2026-12-29).
+  function setAppearanceMode(m) {
+    root.persistSettings({ appearanceMode: m, appearanceOverrides: {}, appearanceSingle: "" })
+  }
   // Picking a theme (or Follow current OS theme) from the dropdown always
   // switches the base palette to Omarchy mode, so the dropdown works from
-  // any mode.
+  // any mode. A plain theme pick overwrites individual colours; selecting a
+  // saved custom theme re-applies ITS colours on top of its base.
   function setAppearanceTheme(t) {
-    root.persistSettings({ appearanceTheme: t, appearanceMode: "omarchy" })
+    var ct = root.customThemes[t]
+    if (ct) {
+      root.persistSettings({ appearanceTheme: t, appearanceMode: "omarchy",
+                             appearanceOverrides: copyObj(ct.overrides || {}),
+                             appearanceSingle: String(ct.single || "") })
+      return
+    }
+    root.persistSettings({ appearanceTheme: t, appearanceMode: "omarchy",
+                           appearanceOverrides: {}, appearanceSingle: "" })
+  }
+  // User-saved themes: { "<name>": { base, overrides, single } }. base ""
+  // follows the OS theme; the colours are the individual role overrides +
+  // one-colour swatch saved together under a name.
+  readonly property var customThemes: copyObj(setting("customThemes", {}))
+  function overridesEqual(a, b) {
+    var ka = Object.keys(a || {}), kb = Object.keys(b || {})
+    if (ka.length !== kb.length) return false
+    for (var i = 0; i < ka.length; i++)
+      if (a[ka[i]] !== b[ka[i]]) return false
+    return true
+  }
+  // True when individual colours exist and differ from the selected theme's
+  // saved custom colours — i.e. unsaved changes on top of the theme.
+  readonly property bool colorsModified: {
+    if (Object.keys(root.appearanceOverrides).length === 0 && root.appearanceSingle === "")
+      return false
+    var ct = root.customThemes[root.appearanceTheme]
+    if (ct && root.overridesEqual(ct.overrides, root.appearanceOverrides)
+        && String(ct.single || "") === root.appearanceSingle)
+      return false
+    return true
+  }
+  // Effective Omarchy theme name for colours.toml resolution: a custom theme
+  // resolves through its stored base ("" = follow the OS theme).
+  readonly property string effectiveThemeName: {
+    var ct = root.customThemes[root.appearanceTheme]
+    return ct ? String(ct.base || "") : root.appearanceTheme
+  }
+  // Save the current individual colours as a named theme and select it.
+  // Re-saving an existing name overwrites it (rename/update).
+  function saveCustomTheme(name) {
+    var n = String(name || "").trim()
+    if (n === "") return
+    var ct = root.customThemes[root.appearanceTheme]
+    var out = {}
+    var keys = Object.keys(root.customThemes)
+    for (var i = 0; i < keys.length; i++) out[keys[i]] = root.customThemes[keys[i]]
+    out[n] = { base: ct ? String(ct.base || "") : root.appearanceTheme,
+               overrides: copyObj(root.appearanceOverrides),
+               single: String(root.appearanceSingle || "") }
+    root.persistSettings({ customThemes: out, appearanceTheme: n, appearanceMode: "omarchy" })
   }
   function setAppearanceColor(role, hex) {
     var m = copyObj(root.appearanceOverrides)
@@ -3033,11 +3088,11 @@ Panel {
   // theme (watched, so switching themes in Omarchy recolours the dashboard);
   // a theme name pins that theme's colors.toml regardless of the OS setting.
   FileView {
-    path: root.appearanceTheme === ""
+    path: root.effectiveThemeName === ""
       ? (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state")
         + "/omarchy/current/theme/colors.toml"
-      : ((root.omarchyThemePaths[root.appearanceTheme] || "")
-         || ("/usr/share/omarchy/themes/" + root.appearanceTheme)) + "/colors.toml"
+      : ((root.omarchyThemePaths[root.effectiveThemeName] || "")
+         || ("/usr/share/omarchy/themes/" + root.effectiveThemeName)) + "/colors.toml"
     watchChanges: true
     printErrors: false
     onLoaded: {

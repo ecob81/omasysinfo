@@ -4076,3 +4076,26 @@ Implemented the C8 appearance system. Deploy incidents worth remembering:
 - Tests: stale hardcoded-band assertions in test_range_gradients replaced
   with band-driven checks (16/16 static, 9/9 sampler). qmllint clean,
   deployed (4 md5 pairs), clean restart, 0 log errors.
+
+## 2026-12-29 — Custom themes + theme-pick overwrite
+
+- Theme/mode picks now overwrite individual colours: setAppearanceTheme (plain
+  theme) and setAppearanceMode clear appearanceOverrides + appearanceSingle.
+  Selecting a saved custom theme instead re-applies its stored colours.
+- "Custom" indicator: colorsModified (Panel) is true when individual colours
+  exist and differ from the selected theme's saved custom colours; the
+  dropdown injects a "Custom" label for the current entry and the status line
+  reads "Custom colours on top of X — save them via Save as theme."
+- saveCustomTheme(name): stores { base, overrides, single } under customThemes
+  (re-save = overwrite/rename) and selects it; base preserves the underlying
+  theme (or "" = follow OS) when re-saving an existing custom theme.
+- effectiveThemeName resolves a custom theme's base for the colors.toml
+  FileView path (custom themes with base "" follow the OS theme).
+- AppearanceTab: themeDisplayValue property, custom themes listed in the
+  dropdown, no-op guard on re-picking the current entry, "Save as theme…" row
+  with inline name field + Save/Cancel (visible while colours are modified).
+- Range gradient stops (sensor colours) are NOT part of this — theme picks do
+  not touch them (user decision). No delete UI for custom themes (re-save to
+  change; delete can be added on request).
+- manifest: customThemes schema entry. Test: test_theme_custom (17/17 static,
+  9/9 sampler). qmllint clean, deployed (3 md5 pairs), clean restart, 0 errors.

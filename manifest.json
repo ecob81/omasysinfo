@@ -360,6 +360,12 @@
         "description": "Global range-gradient band starts [%]: base held 0-b1, colour 1 to b2, colour 2 to b3, colour 3 to 100. Edit via the Ranges tab (BANDS)."
       },
       {
+        "key": "customThemes",
+        "type": "object",
+        "label": "Custom themes",
+        "description": "User-saved themes: { \"<name>\": { base, overrides, single } }. Selecting one re-applies its colours; theme picks overwrite individual colours. Edit via the Appearance tab (Save as theme)."
+      },
+      {
         "key": "autoRangeAll",
         "type": "bool",
         "label": "Auto-range everything",

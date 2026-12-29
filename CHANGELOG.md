@@ -27,7 +27,16 @@ semantic versioning. Development builds toward the next release carry an
   instance's own property (null), silently killing the model binding.
   Call sites now use `host: procSec.host`.
 
+### Added
+- Custom themes: individual role colours (plus the one-colour swatch) can be
+  saved under a name ("Save as theme…" in the Appearance tab) and re-selected
+  from the theme dropdown, which re-applies their colours on top of the saved
+  base theme. New `customThemes` object setting.
+
 ### Changed
+- Theme and mode picks (including Follow OS / Plugin default / White-grey)
+  now overwrite individual colours, so a theme shows cleanly; while individual
+  colours are set, the dropdown entry shows "Custom" until saved.
 - Replaced the per-sensor Auto-max ticks with one master switch, "Auto-range
   everything" (new `autoRangeAll` bool setting): when on, every sensor's max
   chases the session peak; when off, sensors use their manual/default ranges.

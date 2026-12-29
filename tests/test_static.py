@@ -518,6 +518,26 @@ def test_auto_range_master():
     manifest = json.loads((ROOT / "manifest.json").read_text())
     schema = {s["key"]: s for s in manifest["barWidget"]["schema"]}
     assert schema["autoRangeAll"]["type"] == "bool"
+def test_theme_custom():
+    # Theme picks overwrite individual colours; custom themes save/re-apply.
+    panel = (ROOT / "Panel.qml").read_text()
+    assert "readonly property var customThemes:" in panel
+    assert "function saveCustomTheme(name)" in panel
+    assert "readonly property bool colorsModified:" in panel
+    assert "readonly property string effectiveThemeName:" in panel
+    sat = re.search(r"function setAppearanceTheme\(t\) \{.*?\n  \}", panel, re.S).group(0)
+    assert 'appearanceOverrides: {}, appearanceSingle: ""' in sat   # plain pick overwrites
+    assert "ct.overrides" in sat                                     # custom re-applies
+    sam = re.search(r"function setAppearanceMode\(m\) \{.*?\n  \}", panel, re.S).group(0)
+    assert 'appearanceOverrides: {}, appearanceSingle: ""' in sam
+    assert "root.effectiveThemeName" in panel                        # FileView base resolution
+    tab = (ROOT / "appearance/AppearanceTab.qml").read_text()
+    assert '"Save as theme…"' in tab
+    assert 'label: "Custom"' in tab
+    assert "host.saveCustomTheme(" in tab
+    manifest = json.loads((ROOT / "manifest.json").read_text())
+    schema = {s["key"]: s for s in manifest["barWidget"]["schema"]}
+    assert schema["customThemes"]["type"] == "object"
 def main():
     tests = [(n, f) for n, f in sorted(globals().items())
              if n.startswith("test_") and callable(f)]

@@ -39,6 +39,14 @@ Column {
   readonly property string followValue: "__follow__"
   readonly property string greyValue: "__grey__"
   readonly property real cellWidth: (width - Style.space(16)) / 2
+  // The dropdown's current entry: mode sentinels first, else the theme name
+  // ("" = follow OS). Individual colours on top swap the entry's label to
+  // "Custom" (see the options builder below).
+  readonly property string themeDisplayValue: host.appearanceMode === "plugin" ? root.pluginValue
+    : (host.appearanceMode === "grey" ? root.greyValue
+       : (host.appearanceTheme === "" ? root.followValue : host.appearanceTheme))
+  // "Save as theme…" reveals the name field (2026-12-29).
+  property bool savingTheme: false
 
   // Resolved base colour per role for the selected palette (before
   // overrides): grey in White / grey mode, theme-derived in Omarchy mode,
@@ -104,9 +112,7 @@ Column {
     background: host.uiBackground
     popupBorder: host.uiBorder
     accent: host.uiAccent
-    value: host.appearanceMode === "plugin" ? root.pluginValue
-      : (host.appearanceMode === "grey" ? root.greyValue
-         : (host.appearanceTheme === "" ? root.followValue : host.appearanceTheme))
+    value: root.themeDisplayValue
     options: {
       var out = [
         { value: root.pluginValue, label: "Plugin default (Tokyo Night)" },
@@ -116,9 +122,23 @@ Column {
       var names = host.omarchyThemes || []
       for (var i = 0; i < names.length; i++)
         out.push({ value: names[i], label: AT.themeLabel(names[i]) })
+      var customs = Object.keys(host.customThemes)
+      for (var c = 0; c < customs.length; c++)
+        out.push({ value: customs[c], label: customs[c] })
+      if (host.colorsModified) {
+        // Individual colours on top of the theme: show "Custom" for the
+        // currently selected entry instead of its name.
+        var dv = root.themeDisplayValue
+        var found = false
+        for (var j = 0; j < out.length; j++) {
+          if (out[j].value === dv) { out[j] = { value: dv, label: "Custom" }; found = true; break }
+        }
+        if (!found) out.push({ value: dv, label: "Custom" })
+      }
       return out
     }
     onChanged: function(v) {
+      if (v === root.themeDisplayValue) return   // re-pick of the current entry: no-op
       if (v === root.pluginValue) host.setAppearanceMode("plugin")
       else if (v === root.greyValue) host.setAppearanceMode("grey")
       else host.setAppearanceTheme(v === root.followValue ? "" : v)
@@ -134,8 +154,12 @@ Column {
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.bodySmall
     text: host.omarchyThemeColors
-      ? (host.appearanceTheme === "" ? "Following the active OS theme."
-         : "Pinned to \"" + AT.themeLabel(host.appearanceTheme) + "\".")
+      ? (host.colorsModified
+         ? "Custom colours" + (host.effectiveThemeName === "" ? " on the OS theme"
+             : " on top of \"" + AT.themeLabel(host.appearanceTheme) + "\"")
+           + " — save them via \"Save as theme\"."
+         : (host.appearanceTheme === "" ? "Following the active OS theme."
+            : "Pinned to \"" + AT.themeLabel(host.appearanceTheme) + "\"."))
       : "Theme colours not loaded yet — they appear after the next sample."
   }
 
@@ -208,6 +232,77 @@ Column {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
         onClicked: host.resetAppearanceOverrides()
+      }
+    }
+  }
+
+  // Save the current individual colours as a named theme (re-saving an
+  // existing name overwrites it). Shown while custom colours exist.
+  Row {
+    width: parent.width
+    spacing: Style.space(8)
+    visible: host.colorsModified || root.savingTheme
+    Text {
+      anchors.verticalCenter: parent.verticalCenter
+      visible: !root.savingTheme
+      textFormat: Text.PlainText
+      text: "Save as theme…"
+      color: host.uiAccent
+      font.family: host.bar.fontFamily
+      font.pixelSize: Style.font.bodySmall
+      MouseArea {
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.savingTheme = true
+      }
+    }
+    TextField {
+      id: themeNameField
+      anchors.verticalCenter: parent.verticalCenter
+      visible: root.savingTheme
+      width: Style.space(180)
+      verticalPadding: Style.space(1)
+      foreground: host.uiForeground
+      accent: host.uiAccent
+      text: ""
+      onEditingFinished: {
+        if (text.trim() !== "") {
+          host.saveCustomTheme(text)
+          root.savingTheme = false
+        }
+      }
+    }
+    Text {
+      anchors.verticalCenter: parent.verticalCenter
+      visible: root.savingTheme
+      textFormat: Text.PlainText
+      text: "Save"
+      color: host.uiAccent
+      font.family: host.bar.fontFamily
+      font.pixelSize: Style.font.bodySmall
+      MouseArea {
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+        onClicked: {
+          if (themeNameField.text.trim() !== "") {
+            host.saveCustomTheme(themeNameField.text)
+            root.savingTheme = false
+          }
+        }
+      }
+    }
+    Text {
+      anchors.verticalCenter: parent.verticalCenter
+      visible: root.savingTheme
+      textFormat: Text.PlainText
+      text: "Cancel"
+      color: host.uiMuted
+      font.family: host.bar.fontFamily
+      font.pixelSize: Style.font.bodySmall
+      MouseArea {
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.savingTheme = false
       }
     }
   }
