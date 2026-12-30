@@ -9,6 +9,16 @@ semantic versioning. Development builds toward the next release carry an
 ## [Unreleased]
 
 ### Changed
+- Settings surfaces now enforce a minimum contrast against the background
+  (2026-12-30, review2 A2): when a chrome-role pick (foreground, muted,
+  accent, border) lands below 2:1 WCAG contrast against the background, the
+  settings popup/tabs render the un-overridden chrome value instead — then
+  black/white by background luminance as a last resort. The dashboard still
+  honours picks exactly as chosen, raw override values stay stored (swatches
+  show the pick), and "Reset colours" keeps painting with the immune theme
+  chrome accent. New `AT.settingsSafeColor`/`contrastRatio` in
+  appearance/AppearanceTheme.js (node-tested); Panel.qml exposes the
+  `ui*Safe` variants the settings surfaces bind.
 - Portability hardening (2026-12-29, review2 P1–P12): sudo/nvidia-smi/
   vram-temp resolve via PATH with absolute-path fallback; RAPL zones are
   auto-detected (intel-rapl:0 first, then package-domain zones like
@@ -69,6 +79,18 @@ semantic versioning. Development builds toward the next release carry an
   settings; test_range_gradients.
 
 ### Fixed
+- Per-process GPU/VRAM silently empty under hardened procfs (2026-12-30,
+  review2 P10): the sampler now records pids whose amdgpu fdinfo reads were
+  permission-blocked (hidepid / other users' processes) and exposes a
+  `gpu_partial` flag; the process table shows a "some processes' GPU data
+  unreadable" hint instead of blank columns. Process-exit races (ENOENT)
+  deliberately don't set the flag.
+- Duplicate-chip sensor keys could re-bind after a reboot (2026-12-30,
+  review2 P8): the `#2`/`#3` suffixes now follow stable device order (the
+  hwmon's PCI/i2c bus address) instead of hwmon-number order, which kernel
+  enumeration can reorder across boots. Key format unchanged, so saved
+  settings stay valid. WiFi now prefers the interface with carrier over
+  pure list order.
 - Black readout values (ram-used, wifi-temp, …) after the redline removal
   (2026-12-29): `gradientColor()`'s second and third ramp segments divided
   by half the distance between neighbouring stop positions, so the blend
