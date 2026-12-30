@@ -45,6 +45,10 @@ Column {
         color: host.uiMutedSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
+        HintArea {
+          hintsEnabled: host.hintsEnabled
+          hintText: "Alert when any mounted disk's usage passes this % of capacity. 0 disables the disk alert."
+        }
       }
       Row {
         spacing: Style.space(6)
@@ -84,6 +88,10 @@ Column {
         color: host.uiMutedSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
+        HintArea {
+          hintsEnabled: host.hintsEnabled
+          hintText: "Alert when total RAM usage passes this % of capacity. 0 disables the RAM alert."
+        }
       }
       Row {
         spacing: Style.space(6)
@@ -123,6 +131,10 @@ Column {
         color: host.uiMutedSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
+        HintArea {
+          hintsEnabled: host.hintsEnabled
+          hintText: "Alert when a CPU/GPU temperature passes this % of its Ranges-tab range. 100 = only at the very top. 0 disables."
+        }
       }
       Row {
         spacing: Style.space(6)
@@ -162,6 +174,10 @@ Column {
         color: host.uiMutedSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
+        HintArea {
+          hintsEnabled: host.hintsEnabled
+          hintText: "Alert when any fan drops below this RPM (a stalled or failing fan). 0 disables the fan alarm."
+        }
       }
       Row {
         spacing: Style.space(6)
@@ -226,6 +242,10 @@ Column {
       color: host.uiForegroundSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
+      HintArea {
+        hintsEnabled: host.hintsEnabled
+        hintText: "While an alert is active, the bar's text also turns red — in addition to the alert itself."
+      }
     }
   }
   Row {
@@ -250,6 +270,10 @@ Column {
       color: host.uiForegroundSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
+      HintArea {
+        hintsEnabled: host.hintsEnabled
+        hintText: "Also fire a desktop notification (notify-send) when an alert triggers, not just the in-bar alarm. Needs a notification daemon."
+      }
     }
   }
   Row {
@@ -275,6 +299,10 @@ Column {
       color: host.uiForegroundSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
+      HintArea {
+        hintsEnabled: host.hintsEnabled
+        hintText: "Alert notifications linger until you dismiss them, instead of fading out after 5 seconds."
+      }
     }
   }
 }

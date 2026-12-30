@@ -176,6 +176,10 @@ Column {
         color: host.uiForegroundSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
+        HintArea {
+          hintsEnabled: host.hintsEnabled
+          hintText: "On: each sensor's graph max follows the highest value seen this session, so the scale adapts on its own. Turn off to pin a fixed max by typing it."
+        }
       }
     }
 
@@ -422,6 +426,10 @@ Column {
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.subtitle
       font.bold: true
+      HintArea {
+        hintsEnabled: host.hintsEnabled
+        hintText: "Colour each sensor's graph by where it sits in its range, using the section's gradient stops. The tick in each Min/Max row toggles a sensor; All/None here flips them all."
+      }
     }
 
     // C5: All/None for the Gradual tick column.
@@ -480,6 +488,10 @@ Column {
         color: host.uiForegroundSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.body
+        HintArea {
+          hintsEnabled: host.hintsEnabled
+          hintText: "The area under each graph line fades from the line colour down to transparent at the baseline. Off draws a flat 13% fill instead."
+        }
       }
     }
 
@@ -510,6 +522,10 @@ Column {
         color: host.uiForegroundSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.body
+        HintArea {
+          hintsEnabled: host.hintsEnabled
+          hintText: "The graph line itself follows the range-gradient colours. Off keeps the line a flat colour — Fill fade can still gradient the fill."
+        }
       }
     }
 
@@ -528,6 +544,10 @@ Column {
         color: host.uiMutedSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
+        HintArea {
+          hintsEnabled: host.hintsEnabled
+          hintText: "Where the gradient colours switch over each sensor's 0–100 % range: base colour holds to band 1, colour 1 to band 2, colour 2 to band 3, colour 3 to 100 %. Invalid or out-of-order values snap back to 70/80/90."
+        }
       }
       TextField {
         id: bandF1
@@ -594,6 +614,10 @@ Column {
         color: host.uiMutedSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
+        HintArea {
+          hintsEnabled: host.hintsEnabled
+          hintText: "The same band positions, but used by the case diagram's range fades instead of the global ones above."
+        }
       }
       TextField {
         id: dbandF1

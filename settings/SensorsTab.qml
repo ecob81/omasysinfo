@@ -104,6 +104,10 @@ Column {
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
           font.bold: true
+          HintArea {
+            hintsEnabled: host.hintsEnabled
+            hintText: "Ticking the category toggles every sensor under it at once."
+          }
         }
       }
       Repeater {

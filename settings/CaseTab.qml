@@ -90,6 +90,10 @@ Column {
       color: host.uiForegroundSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
+      HintArea {
+        hintsEnabled: host.hintsEnabled
+        hintText: "Adds the CASE tab to the dashboard window. Unticking hides it — and closes the tab if it's currently open."
+      }
     }
   }
   Text {
@@ -127,6 +131,10 @@ Column {
       color: host.uiForegroundSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
+      HintArea {
+        hintsEnabled: host.hintsEnabled
+        hintText: "Draw the KING 95 PRO build: water-cooled, with rad coolant and pump readouts fed from the Extra Sensors slots."
+      }
     }
   }
   Row {
@@ -153,6 +161,10 @@ Column {
       color: host.uiForegroundSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
+      HintArea {
+        hintsEnabled: host.hintsEnabled
+        hintText: "Draw the Fractal Ridge build: air-cooled with the GPU on a top riser, and its own fan channels for the bindings below."
+      }
     }
   }
 

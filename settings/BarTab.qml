@@ -62,6 +62,12 @@ Column {
           color: host.uiForegroundSafe
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.body
+          HintArea {
+            hintsEnabled: host.hintsEnabled
+            hintText: modelData.mode === "Value"
+              ? "Show live sensor readings (numbers) in the bar."
+              : "Show only sensor icons in the bar — numbers hidden."
+          }
         }
       }
     }
@@ -100,6 +106,10 @@ Text {
   color: host.uiForegroundSafe
   font.family: host.bar.fontFamily
   font.pixelSize: Style.font.body
+  HintArea {
+    hintsEnabled: host.hintsEnabled
+    hintText: "Hovering a bar item shows a tooltip with its details (icon chip and value segments)."
+  }
 }
 }
 Row {
@@ -126,6 +136,10 @@ Text {
   color: host.uiForegroundSafe
   font.family: host.bar.fontFamily
   font.pixelSize: Style.font.body
+  HintArea {
+    hintsEnabled: host.hintsEnabled
+    hintText: "Show each value's short description beside it in the bar, e.g. “CPUTemp 51°”."
+  }
 }
 }
     }
@@ -156,6 +170,10 @@ Text {
   color: host.uiForegroundSafe
   font.family: host.bar.fontFamily
   font.pixelSize: Style.font.body
+  HintArea {
+    hintsEnabled: host.hintsEnabled
+    hintText: "Put the sensor's device icon in front of each value segment in the bar."
+  }
 }
 }
 Row {
@@ -189,6 +207,10 @@ Text {
   color: host.uiForegroundSafe
   font.family: host.bar.fontFamily
   font.pixelSize: Style.font.body
+  HintArea {
+    hintsEnabled: host.hintsEnabled
+    hintText: "With icons on: show each category's glyph once instead of one per sensor. Turning this on also turns sensor icons on."
+  }
 }
 }
     }
@@ -201,6 +223,10 @@ Text {
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.subtitle
     font.bold: true
+    HintArea {
+      hintsEnabled: host.hintsEnabled
+      hintText: "Tick a sensor to show it in the bar; arrows reorder it; the field renames it (empty = default name). All/None toggles everything."
+    }
   }
 
   // C5: All/None — every sensor in the bar, or none.

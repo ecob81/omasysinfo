@@ -56,6 +56,10 @@ Column {
       color: host.uiForegroundSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
+      HintArea {
+        hintsEnabled: host.hintsEnabled
+        hintText: "When both are present, pick which takes the shared RAM slot: memory pressure instead of RAM temperature."
+      }
     }
   }
   Row {
@@ -82,6 +86,10 @@ Column {
       color: host.uiForegroundSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
+      HintArea {
+        hintsEnabled: host.hintsEnabled
+        hintText: "Show the process list inside the main window (below GPU/VRAM) instead of on its own tab."
+      }
     }
   }
   Text {
@@ -113,6 +121,10 @@ Column {
         color: host.uiForegroundSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.body
+        HintArea {
+          hintsEnabled: host.hintsEnabled
+          hintText: "How often system values are read, in seconds (1–10). Lower means smoother graphs but more CPU."
+        }
       }
       TextField {
         foreground: host.uiForegroundSafe
@@ -139,6 +151,10 @@ Column {
         color: host.uiForegroundSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.body
+        HintArea {
+          hintsEnabled: host.hintsEnabled
+          hintText: "How much time the graphs' x-axis covers, in minutes (1–30)."
+        }
       }
       TextField {
         foreground: host.uiForegroundSafe
@@ -165,6 +181,10 @@ Column {
         color: host.uiForegroundSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.body
+        HintArea {
+          hintsEnabled: host.hintsEnabled
+          hintText: "Sampling cadence while the dashboard is hidden, in seconds (0–600). 0 pauses sampling while hidden — no history is recorded then."
+        }
       }
       TextField {
         foreground: host.uiForegroundSafe
@@ -192,6 +212,10 @@ Column {
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.subtitle
     font.bold: true
+    HintArea {
+      hintsEnabled: host.hintsEnabled
+      hintText: "Each row picks the sensor feeding that dashboard readout; the field renames it. Sections group readouts and can be toggled or renamed; disks can be toggled and reordered. All/None flips everything."
+    }
   }
 
   // C5: All/None over the readings; sections keep their own ticks.
@@ -351,6 +375,10 @@ Column {
           color: host.uiForegroundSafe
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.body
+          HintArea {
+            hintsEnabled: host.hintsEnabled
+            hintText: "Prefer a local model (llama-server) when one is running."
+          }
         }
       }
       Row {
@@ -377,6 +405,10 @@ Column {
           color: host.uiForegroundSafe
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.body
+          HintArea {
+            hintsEnabled: host.hintsEnabled
+            hintText: "Force the cloud/agents view even when a local model is running."
+          }
         }
       }
       Row {
@@ -390,6 +422,10 @@ Column {
           color: host.uiForegroundSafe
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.body
+          HintArea {
+            hintsEnabled: host.hintsEnabled
+            hintText: "Pick which AI agent's stats the dashboard shows."
+          }
         }
         Dropdown {
           foreground: host.uiForegroundSafe

@@ -153,6 +153,10 @@ Column {
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.subtitle
         font.bold: true
+        HintArea {
+          hintsEnabled: host.hintsEnabled
+          hintText: "The plugin's colour scheme: its default palette, follow the OS theme, a white/grey monochrome base, or any installed Omarchy theme."
+        }
       }
       FlatDropdown {
         width: parent.width
@@ -202,6 +206,10 @@ Column {
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.subtitle
         font.bold: true
+        HintArea {
+          hintsEnabled: host.hintsEnabled
+          hintText: "Your saved custom themes. Selecting one applies its base palette and colours."
+        }
       }
       FlatDropdown {
         width: parent.width
@@ -547,6 +555,10 @@ Column {
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.subtitle
       font.bold: true
+      HintArea {
+        hintsEnabled: host.hintsEnabled
+        hintText: "Pick a colour for each dashboard element. An empty swatch uses the base palette's colour; picking one overrides it for that element."
+      }
     }
   }
 
@@ -577,6 +589,10 @@ Column {
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.bodySmall
       font.bold: true
+      HintArea {
+        hintsEnabled: host.hintsEnabled
+        hintText: "Paint every element with this single colour. Clear the swatch to go back to the per-role colours below."
+      }
     }
   }
 
