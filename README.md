@@ -103,12 +103,12 @@ Settings persist in `shell.json` with a backup at
   hardened (`hidepid`) procfs or other users' processes can block; those
   processes then show no GPU column and the process table notes that some
   processes' GPU data is unreadable.
-- Sensor keys for duplicate hwmon chips get `#2`, `#3`… suffixes in
-  enumeration order, which can differ across boots or kernel updates —
-  saved per-sensor picks may re-bind after a reboot on machines with
-  duplicate chips. The WiFi section follows the default-route interface; an
-  active VPN can swap which interface that is mid-session (counters reset,
-  the display follows the new interface).
+- Sensor keys for duplicate hwmon chips get `#2`, `#3`… suffixes in stable
+  device order (the chip's PCI/i2c bus address), so saved per-sensor picks
+  survive reboots even when kernel enumeration reorders the hwmon numbers.
+  The WiFi section follows the interface with carrier when there is one; an
+  active VPN can still swap which interface that is mid-session (counters
+  reset, the display follows the new interface).
 - CPU defaults favour AMD: temperature is read from `k10temp` first, then
   `zenpower`, then `coretemp` (`zenpower` also counts as a CPU chip). CPU
   package power comes from the RAPL powercap counter — the zone is found

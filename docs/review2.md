@@ -255,23 +255,23 @@ documented single-GPU limitation — README Notes now says so.
   scope: just `xe` now; multi-GPU stays a documented limitation.
 
 ### P8. Multi-interface / multi-NVMe naming (low)
-**PARTIAL (2026-12-29):** the reboot caveat (hwmon `#2` suffixes can
-reorder across boots, re-binding saved picks) and the VPN/default-iface
-caveat are now documented in README Notes. The deeper fix — keying hwmon
-identity on `realpath + chip + device model` — is deferred; carrier-
-preferred WiFi selection too.
-- **Where:** `wifi()` interface selection (default-route iface),
-  `hwmon_chip_keys()` duplicate suffixing (`k10temp#2`).
-- **Issue:** suffixing is stable per boot but hwmon enumeration order can
-  differ across boots/kernels, which would silently re-bind saved sensor
-  picks on another machine after a reboot. WiFi picks the route iface —
-  fine, but VPNs (e.g. an active tun) can change the "default" iface and
-  swap the counters mid-session (the state reset at line ~2222 already
-  guards correctness, only the display flips).
-- **Fix:** for hwmon identity, consider keying on
-  `realpath + chip name + device model` (e.g. include the nvme model) so
-  keys survive reordering; at minimum document the reboot caveat. For WiFi,
-  prefer the interface with a carrier over pure default-route order.
+
+**FIXED (2026-12-30, both halves).** hwmon identity: `hwmon_chip_keys()`
+assigns the `#2`/`#3` duplicate suffixes in stable device order — the
+realpath of each hwmon's `device` symlink (its PCI/i2c bus address, stable
+across boots), with the hwmon dir name as tiebreak — instead of hwmon-number
+order, which kernel enumeration can reorder across boots and would silently
+re-bind saved picks (ranges, colours, extra-sensor slots all key on the
+suffixed chip_key). The key *format* is unchanged, so existing saved settings
+stay valid; only the suffix assignment stabilises. New `hwmon_identity()`
+helper; verified on a 3×NVMe + 2×spd5118 + 2×prom21 machine: `hwmon.nvme`
+is now the physically first drive regardless of hwmon numbering.
+WiFi: `_pick_iface()` prefers the interface with carrier=1 over pure list
+order, so a present-but-unlinked radio (or a VPN tun that shows up in the
+scan) can't take the counters from the interface actually carrying traffic;
+falls back to the first interface when no carrier file is readable.
+Tests: `test_hwmon_chip_keys_stable_identity`, `test_pick_iface_carrier_first`.
+README Notes updated.
 
 ### P9. Locale / number parsing from external tools (low)
 **FIXED (2026-12-29):** `os.environ["LC_ALL"] = "C"` is set once at startup

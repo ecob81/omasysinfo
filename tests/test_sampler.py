@@ -252,6 +252,55 @@ def test_gpu_partial_flag():
     assert isinstance(doc.get("gpu_partial"), bool)
 
 
+def test_hwmon_chip_keys_stable_identity():
+    # P8: duplicate chip names get #2/#3 suffixes in stable device order
+    # (hwmon_identity), not hwmon-number order — kernel enumeration can
+    # reorder hwmon* across boots, and saved settings key on the suffixed
+    # chip_key, so hwmon order would silently re-bind a pick to a different
+    # physical chip after a reboot.
+    mod = _sampler_module()
+
+    class FakeGlob:
+        def glob(self, pattern):
+            # Names that do not exist on the test machine, so
+            # os.path.realpath() inside hwmon_chip_keys() is identity.
+            return ["/sys/class/hwmon/hwmon91", "/sys/class/hwmon/hwmon90"]
+
+    real_glob, real_read, real_ident = mod.glob, mod.read_str, mod.hwmon_identity
+    mod.glob = FakeGlob()  # type: ignore[assignment]
+    mod.read_str = lambda p: "nvme" if p.endswith("/name") else None  # type: ignore[assignment]
+    # hwmon91's device sorts AFTER hwmon90's, so hwmon90 keeps the
+    # unsuffixed key even though hwmon91 enumerates first.
+    mod.hwmon_identity = lambda d: "/dev/nvme" + d[-1]  # type: ignore[assignment]
+    try:
+        keys = mod.hwmon_chip_keys()
+    finally:
+        mod.glob = real_glob  # type: ignore[assignment]
+        mod.read_str = real_read  # type: ignore[assignment]
+        mod.hwmon_identity = real_ident  # type: ignore[assignment]
+    assert keys["/sys/class/hwmon/hwmon90"] == "nvme"
+    assert keys["/sys/class/hwmon/hwmon91"] == "nvme#2"
+
+
+def test_pick_iface_carrier_first():
+    # P8: prefer the interface with carrier over pure list order; an
+    # unreadable carrier file (virtual interface) just loses the preference.
+    mod = _sampler_module()
+    carriers = {"wlan0": "0", "wlan1": "1", "eth0": None}
+    real_read = mod.read_str
+    mod.read_str = lambda p: carriers.get(p.split("/")[-2])  # type: ignore[assignment]
+    try:
+        assert mod._pick_iface(["wlan0", "wlan1"]) == "wlan1"
+        assert mod._pick_iface(["wlan1", "wlan0"]) == "wlan1"
+        assert mod._pick_iface(["wlan0"]) == "wlan0"
+        # No carrier anywhere: fall back to the first interface (eth0's
+        # carrier file is unreadable here, wlan0's is 0 — neither wins).
+        assert mod._pick_iface(["eth0", "wlan0"]) == "eth0"
+        assert mod._pick_iface([]) == ""
+    finally:
+        mod.read_str = real_read  # type: ignore[assignment]
+
+
 def test_settings_backup_roundtrip():
     env, _ = sandbox()
     payload = json.dumps({"barMode": "Value", "refreshRate": 1})

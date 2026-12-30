@@ -228,6 +228,20 @@ def wifi_ifaces():
         return []
 
 
+def _pick_iface(ifaces):
+    """The interface to report: the first with carrier, else the first one.
+
+    A present-but-unlinked radio must not take the counters from the
+    interface actually carrying traffic (review2 P8). read_str returns None
+    when the carrier file is unreadable (virtual interfaces), which simply
+    loses the carrier preference for that interface.
+    """
+    for name in ifaces:
+        if read_str(os.path.join("/sys/class/net", name, "carrier")) == "1":
+            return name
+    return ifaces[0] if ifaces else ""
+
+
 _RAPL_PATH = None
 
 
@@ -1540,16 +1554,34 @@ HWMON_OVERRIDES = {
 }
 
 
+def hwmon_identity(directory):
+    """Stable hardware identity for a hwmon dir (review2 P8): the realpath
+    of its `device` symlink — the PCI/i2c bus address, stable across boots —
+    or the hwmon dir itself when there is no device link."""
+    devlink = os.path.join(directory, "device")
+    if os.path.lexists(devlink):
+        return os.path.realpath(devlink)
+    return os.path.realpath(directory)
+
+
 def hwmon_chip_keys():
     """Map each /sys/class/hwmon/hwmon* realpath to its sensor chip key.
 
-    Duplicate chip names get #2, #3… suffixes in sorted hwmon order, the same
-    naming hwmon_sensors() uses for sensor keys.
+    Duplicate chip names get #2, #3… suffixes, assigned in stable device
+    order (hwmon_identity, then the hwmon dir name as tiebreak) — NOT in
+    hwmon-number order: kernel enumeration can reorder hwmon* across boots,
+    and saved settings (ranges, colours, extra-sensor slots) key on the
+    suffixed chip_key, so hwmon order would silently re-bind a pick to a
+    different physical chip after a reboot. The key format is unchanged, so
+    existing saved settings stay valid; the suffix order is what stabilises.
     """
-    keys = {}
-    seen_chips = {}
+    entries = []
     for directory in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
         chip = read_str(os.path.join(directory, "name")) or os.path.basename(directory)
+        entries.append((chip, hwmon_identity(directory), directory))
+    keys = {}
+    seen_chips = {}
+    for chip, identity, directory in sorted(entries, key=lambda e: (e[0], e[1], e[2])):
         seen_chips[chip] = seen_chips.get(chip, 0) + 1
         suffix = "" if seen_chips[chip] == 1 else f"#{seen_chips[chip]}"
         keys[os.path.realpath(directory)] = chip + suffix
@@ -2380,7 +2412,7 @@ def run_tick(state):
         statics = {}
     prev_ts = state.get("ts")
     ifaces = wifi_ifaces()
-    iface = ifaces[0] if ifaces else ""
+    iface = _pick_iface(ifaces)
 
     usage_pct, cpu_stat_now = cpu_usage(state.get("cpu_stat"))
     cmap = cpu_core_map(statics.get("cpu_cmap"))
