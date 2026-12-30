@@ -3,6 +3,28 @@
 Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
 (CPU/RAM/GPU/disk/WiFi/AI sections + a process table) that opens from the bar.
 
+## 2026-12-30: review2 closeout — P10, A2, P8 implemented
+
+- **P10** (`81ea65c`): sampler records pids whose amdgpu fdinfo reads were
+  permission-blocked (EACCES, not ENOENT races) → top-level `gpu_partial`
+  doc key; Panel.qml `procGpuPartial` latch; ProcTable.qml hint row.
+- **A2** (`f04028f`): settings-scoped minimum-contrast guard. New
+  `AT.settingsSafeColor`/`contrastRatio` (MIN_SETTINGS_CONTRAST = 2.0,
+  node-tested in tests/test_static.py via node); Panel.qml `ui*Safe`
+  properties; 261 binding swaps across the settings surfaces. Dashboard
+  keeps raw roles; "Reset colours" stays on the immune theme chrome accent.
+  review2 A2 → FIXED.
+- **P8** (`80dfafe`): `hwmon_identity()` (realpath of the `device` symlink)
+  + `hwmon_chip_keys()` suffixes in stable device order — key format
+  unchanged so saved settings stay valid; `_pick_iface()` prefers carrier=1.
+  Verified live: hwmon.nvme = physically first drive; wlp16s0 picked.
+  review2 P8 → FIXED; README Notes updated.
+- CHANGELOG `[Unreleased]` entries for all three (`2a7d4c6`); IMPROVEMENTS
+  A7 status note (`901ce22`). Suites: sampler 12/12, static 20/20.
+- **Remaining:** deploy to ~/.config/omarchy/plugins/omasysinfo (gap spans
+  P10+A2+P8), then user visual check; A7 publishing (1.6.0 tag/release)
+  awaits explicit user confirmation + README screenshots (needs desktop).
+
 ## 2026-12-29 (portability batch): review2 P1–P12 done
 
 - All twelve portability findings (docs/review2.md section B) addressed:
@@ -17,8 +39,9 @@ Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
   P7 `xe` in CHIP_CATEGORY + HWMON_OVERRIDES (multi-GPU stays documented
   limitation); P9 `LC_ALL=C` at startup; P12 `doc.sys.notify_daemon`
   (True/False/None — None = check couldn't run, UI stays silent).
-  P8/P10 documented-only (identity-key redesign + `gpu_partial` marker
-  deferred); P11 verified 3.8-clean, README floor updated.
+  P8/P10 were documented-only at the time; both have since been implemented
+  (P10 `81ea65c`, P8 `80dfafe` — see the 2026-12-30 entry below); P11 verified
+  3.8-clean, README floor updated.
 - New `doc.sys` shape: `{priv_failed: [], keyboard_patch: bool,
   notify_daemon: bool|null, sudoers_hint?: str}`; BarTab.qml SYSTEM column
   renders hints, hidden when all fine. Verified on this machine: sampler
@@ -37,8 +60,8 @@ Quickshell plugin for the Omarchy shell: a system-monitor dashboard card
   them to `fadeColor`/`gradientColor` (6th param); global BANDS still drives
   dashboard/graphs/bars. Review2 low-priority items done: A3 (popup shrinks
   to narrow windows), A4 (comment), A5 (`colourSet` alpha checks), A6
-  (verified, no change); A2 partial — "Reset colours" escape hatch fixed,
-  full contrast guard still open (needs a settings-scoped resolution layer).
+  (verified, no change); A2 was partial then — "Reset colours" escape hatch
+  fixed, full contrast guard landed 2026-12-30 (see the entry above).
 
 - Power overlays (cpu/gpu power lines on the usage graphs) now follow the
   section range gradient by their own value/key (`series()` heatKey param,
