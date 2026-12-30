@@ -149,18 +149,18 @@ Column {
       Text {
         textFormat: Text.PlainText
         text: "BASE PALETTE"
-        color: host.uiAccent
+        color: host.uiAccentSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.subtitle
         font.bold: true
       }
       FlatDropdown {
         width: parent.width
-        foreground: host.uiForeground
-        muted: host.uiMuted
+        foreground: host.uiForegroundSafe
+        muted: host.uiMutedSafe
         background: host.uiBackground
-        popupBorder: host.uiBorder
-        accent: host.uiAccent
+        popupBorder: host.uiBorderSafe
+        accent: host.uiAccentSafe
         value: root.themeDisplayValue
         options: {
           var out = [
@@ -198,18 +198,18 @@ Column {
       Text {
         textFormat: Text.PlainText
         text: "MY THEMES"
-        color: host.uiAccent
+        color: host.uiAccentSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.subtitle
         font.bold: true
       }
       FlatDropdown {
         width: parent.width
-        foreground: host.uiForeground
-        muted: host.uiMuted
+        foreground: host.uiForegroundSafe
+        muted: host.uiMutedSafe
         background: host.uiBackground
-        popupBorder: host.uiBorder
-        accent: host.uiAccent
+        popupBorder: host.uiBorderSafe
+        accent: host.uiAccentSafe
         placeholderText: "No saved themes"
         value: host.customThemes[host.appearanceTheme] ? host.appearanceTheme : ""
         options: Object.keys(host.customThemes)
@@ -226,7 +226,7 @@ Column {
     visible: host.appearanceMode === "omarchy"
     wrapMode: Text.WordWrap
     textFormat: Text.PlainText
-    color: host.omarchyThemeColors ? host.uiMuted : host.uiAccent
+    color: host.omarchyThemeColors ? host.uiMutedSafe : host.uiAccentSafe
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.bodySmall
     text: host.omarchyThemeColors
@@ -262,7 +262,7 @@ Column {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "Save current colours as:"
-        color: host.uiMuted
+        color: host.uiMutedSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
       }
@@ -271,8 +271,8 @@ Column {
         id: themeNameField
         width: Style.space(180)
         verticalPadding: Style.space(1)
-        foreground: host.uiForeground
-        accent: host.uiAccent
+        foreground: host.uiForegroundSafe
+        accent: host.uiAccentSafe
         text: ""
         onTextChanged: root.saveError = ""
         onEditingFinished: root.trySaveTheme(text)
@@ -281,7 +281,7 @@ Column {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "Save"
-        color: host.uiAccent
+        color: host.uiAccentSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
         MouseArea {
@@ -296,7 +296,7 @@ Column {
         visible: root.selectedCustom !== ""
         textFormat: Text.PlainText
         text: "Rename"
-        color: host.uiAccent
+        color: host.uiAccentSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
         MouseArea {
@@ -314,7 +314,7 @@ Column {
         visible: root.selectedCustom !== ""
         textFormat: Text.PlainText
         text: "Delete"
-        color: host.uiAccent
+        color: host.uiAccentSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
         MouseArea {
@@ -330,7 +330,7 @@ Column {
         width: Style.space(2)
         height: Style.space(12)
         radius: Style.space(1)
-        color: host.uiMuted
+        color: host.uiMutedSafe
         opacity: 0.5
       }
       Text {
@@ -338,7 +338,7 @@ Column {
         visible: root.countKeys(host.appearanceOverrides) > 0
         textFormat: Text.PlainText
         text: "Reset colours"
-        // Deliberately NOT host.uiAccent: the escape hatch must stay visible
+        // Deliberately NOT host.uiAccentSafe: the escape hatch must stay visible
         // even when the user's own Accent override makes it unreadable
         // (review2 A2). uiChrome.accent is the theme/default accent, immune
         // to appearanceOverrides.
@@ -361,7 +361,7 @@ Column {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "Rename to:"
-        color: host.uiMuted
+        color: host.uiMutedSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
       }
@@ -370,8 +370,8 @@ Column {
         anchors.verticalCenter: parent.verticalCenter
         width: Style.space(180)
         verticalPadding: Style.space(1)
-        foreground: host.uiForeground
-        accent: host.uiAccent
+        foreground: host.uiForegroundSafe
+        accent: host.uiAccentSafe
         text: root.renameText
         onTextChanged: root.renameError = ""
         onEditingFinished: root.renameText = text
@@ -380,7 +380,7 @@ Column {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "Save"
-        color: host.uiAccent
+        color: host.uiAccentSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
         MouseArea {
@@ -393,7 +393,7 @@ Column {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "Cancel"
-        color: host.uiMuted
+        color: host.uiMutedSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
         MouseArea {
@@ -420,7 +420,7 @@ Column {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "Overwrite \"" + root.confirmOverwrite + "\"?"
-        color: host.uiForeground
+        color: host.uiForegroundSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
       }
@@ -428,7 +428,7 @@ Column {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "Overwrite"
-        color: host.uiAccent
+        color: host.uiAccentSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
         MouseArea {
@@ -444,7 +444,7 @@ Column {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "Cancel"
-        color: host.uiMuted
+        color: host.uiMutedSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
         MouseArea {
@@ -470,7 +470,7 @@ Column {
       wrapMode: Text.WordWrap
       textFormat: Text.PlainText
       text: "No saved themes yet — save the current colours above, or tweak a colour and save it."
-      color: host.uiMuted
+      color: host.uiMutedSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.bodySmall
     }
@@ -482,7 +482,7 @@ Column {
       wrapMode: Text.WordWrap
       textFormat: Text.PlainText
       text: "Pick one of your themes in the dropdown above to rename or delete it."
-      color: host.uiMuted
+      color: host.uiMutedSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.bodySmall
     }
@@ -495,7 +495,7 @@ Column {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "Delete \"" + root.confirmDelete + "\"? Colours stay as Custom."
-        color: host.uiForeground
+        color: host.uiForegroundSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
       }
@@ -519,7 +519,7 @@ Column {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "Cancel"
-        color: host.uiMuted
+        color: host.uiMutedSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
         MouseArea {
@@ -543,7 +543,7 @@ Column {
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
       text: "COLOURS"
-      color: host.uiAccent
+      color: host.uiAccentSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.subtitle
       font.bold: true
@@ -562,18 +562,18 @@ Column {
       anchors.verticalCenter: parent.verticalCenter
       value: host.appearanceSingle || ""
       defaultValue: ""
-      foreground: host.uiForeground
-      muted: host.uiMuted
+      foreground: host.uiForegroundSafe
+      muted: host.uiMutedSafe
       background: host.uiBackground
-      popupBorder: host.uiBorder
-      accent: host.uiAccent
+      popupBorder: host.uiBorderSafe
+      accent: host.uiAccentSafe
       onChanged: function(hex) { host.setAppearanceSingle(hex) }
     }
     Text {
       textFormat: Text.PlainText
       anchors.verticalCenter: parent.verticalCenter
       text: "One colour for everything"
-      color: host.uiForeground
+      color: host.uiForegroundSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.bodySmall
       font.bold: true
@@ -599,7 +599,7 @@ Column {
           width: parent.width - Style.space(10)
           height: Style.space(2)
           anchors.horizontalCenter: parent.horizontalCenter
-          color: host.uiMuted
+          color: host.uiMutedSafe
           opacity: 0.4
         }
       }
@@ -611,7 +611,7 @@ Column {
           anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
           text: modelData.title
-          color: host.uiMuted
+          color: host.uiMutedSafe
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
           font.bold: true
@@ -639,7 +639,7 @@ Column {
               textFormat: Text.PlainText
               elide: Text.ElideRight
               text: modelData.label
-              color: host.uiForeground
+              color: host.uiForegroundSafe
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
             }
@@ -650,11 +650,11 @@ Column {
               // Seed/shown colour: the colour in use — the one-colour
               // swatch's colour when it is set, else the base palette.
               defaultValue: root.effectiveHex(modelData.id)
-              foreground: host.uiForeground
-              muted: host.uiMuted
+              foreground: host.uiForegroundSafe
+              muted: host.uiMutedSafe
               background: host.uiBackground
-              popupBorder: host.uiBorder
-              accent: host.uiAccent
+              popupBorder: host.uiBorderSafe
+              accent: host.uiAccentSafe
               onChanged: function(hex) { host.setAppearanceColor(modelData.id, hex) }
             }
             Text {
@@ -663,7 +663,7 @@ Column {
               width: Style.space(52)
               textFormat: Text.PlainText
               text: root.effectiveHex(modelData.id)
-              color: host.uiMuted
+              color: host.uiMutedSafe
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
             }

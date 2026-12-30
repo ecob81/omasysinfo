@@ -103,7 +103,7 @@ Column {
           id: subTabText
           anchors.centerIn: parent
           text: modelData
-          color: subTab.active ? host.uiForeground : host.blendColor(host.uiMuted, host.uiForeground, 0.5)
+          color: subTab.active ? host.uiForegroundSafe : host.blendColor(host.uiMutedSafe, host.uiForegroundSafe, 0.5)
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.body
           font.bold: subTab.active
@@ -122,7 +122,7 @@ Column {
       textFormat: Text.PlainText
       topPadding: Style.space(10)
       text: "SENSOR RANGES"
-      color: host.uiAccent
+      color: host.uiAccentSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.subtitle
       font.bold: true
@@ -140,11 +140,11 @@ Column {
       spacing: Style.space(10)
       Button {
         text: "Reset ranges"
-        foreground: host.uiForeground
-        accent: host.uiAccent
+        foreground: host.uiForegroundSafe
+        accent: host.uiAccentSafe
         tooltipBackground: host.uiBackground
-        tooltipForeground: host.uiForeground
-        tooltipBorder: host.uiBorder
+        tooltipForeground: host.uiForegroundSafe
+        tooltipBorder: host.uiBorderSafe
         tooltipText: "Reset all ranges to defaults"
         onClicked: host.resetSensorRanges()
       }
@@ -160,9 +160,9 @@ Column {
         width: Style.space(14)
         height: Style.space(14)
         radius: Style.space(3)
-        color: host.autoRangeAll ? host.uiAccent : "transparent"
+        color: host.autoRangeAll ? host.uiAccentSafe : "transparent"
         border.width: 1.5
-        border.color: host.autoRangeAll ? host.uiAccent : host.uiMuted
+        border.color: host.autoRangeAll ? host.uiAccentSafe : host.uiMutedSafe
         MouseArea {
           anchors.fill: parent
           cursorShape: Qt.PointingHandCursor
@@ -173,7 +173,7 @@ Column {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "Auto-range everything — max chases the highest value seen"
-        color: host.uiForeground
+        color: host.uiForegroundSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
       }
@@ -201,7 +201,7 @@ Column {
             width: parent.width - Style.space(10)
             height: Style.space(2)
             anchors.horizontalCenter: parent.horizontalCenter
-            color: host.uiMuted
+            color: host.uiMutedSafe
             opacity: 0.4
           }
         }
@@ -227,7 +227,7 @@ Column {
                 horizontalAlignment: Text.AlignHCenter
                 textFormat: Text.PlainText
                 text: "MIN"
-                color: host.uiMuted
+                color: host.uiMutedSafe
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
               }
@@ -236,7 +236,7 @@ Column {
                 horizontalAlignment: Text.AlignHCenter
                 textFormat: Text.PlainText
                 text: "MAX"
-                color: host.uiMuted
+                color: host.uiMutedSafe
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
               }
@@ -252,7 +252,7 @@ Column {
             textFormat: Text.PlainText
             anchors.verticalCenter: parent.verticalCenter
             text: host.sectionTitle(modelData.name)
-            color: host.uiAccent
+            color: host.uiAccentSafe
             font.family: host.bar.fontFamily
             font.pixelSize: Style.font.bodySmall
             font.bold: true
@@ -293,9 +293,9 @@ Column {
                 width: Style.space(14)
                 height: Style.space(14)
                 radius: Style.space(3)
-                color: host.gradualOff(rangeRow.sensorKey) ? "transparent" : host.uiAccent
+                color: host.gradualOff(rangeRow.sensorKey) ? "transparent" : host.uiAccentSafe
                 border.width: 1.5
-                border.color: host.gradualOff(rangeRow.sensorKey) ? host.uiMuted : host.uiAccent
+                border.color: host.gradualOff(rangeRow.sensorKey) ? host.uiMutedSafe : host.uiAccentSafe
                 MouseArea {
                   anchors.fill: parent
                   cursorShape: Qt.PointingHandCursor
@@ -310,13 +310,13 @@ Column {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 text: rowLabel(modelData.name || modelData.short)
-                color: host.uiForeground
+                color: host.uiForegroundSafe
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
               }
               TextField {
-                foreground: host.uiForeground
-                accent: host.uiAccent
+                foreground: host.uiForegroundSafe
+                accent: host.uiAccentSafe
                 id: rangeMinF
                 // Wide enough for five-digit values (fan RPM etc.) plus the
                 // control's 10px side paddings without clipping; tight
@@ -357,8 +357,8 @@ Column {
                 }
               }
               TextField {
-                foreground: host.uiForeground
-                accent: host.uiAccent
+                foreground: host.uiForegroundSafe
+                accent: host.uiAccentSafe
                 id: rangeMaxF
                 width: Style.space(54)
                 verticalPadding: Style.space(1)
@@ -397,7 +397,7 @@ Column {
                 width: Style.space(26)
                 horizontalAlignment: Text.AlignLeft
                 text: host.rangeUnitOf(modelData.key)
-                color: host.uiForeground
+                color: host.uiForegroundSafe
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
               }
@@ -418,7 +418,7 @@ Column {
       textFormat: Text.PlainText
       topPadding: Style.space(10)
       text: "GRADUAL COLOURING"
-      color: host.uiAccent
+      color: host.uiAccentSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.subtitle
       font.bold: true
@@ -432,7 +432,7 @@ Column {
         textFormat: Text.PlainText
         anchors.verticalCenter: parent.verticalCenter
         text: "Gradual:"
-        color: host.uiMuted
+        color: host.uiMutedSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
       }
@@ -442,8 +442,8 @@ Column {
           text: modelData
           fontFamily: host.bar.fontFamily
           fontSize: Style.font.bodySmall
-          foreground: host.uiForeground
-          accent: host.uiAccent
+          foreground: host.uiForegroundSafe
+          accent: host.uiAccentSafe
           tooltipText: modelData === "All"
                        ? "Gradual colouring on for every sensor"
                        : "Gradual colouring off for every sensor"
@@ -464,9 +464,9 @@ Column {
         width: Style.space(14)
         height: Style.space(14)
         radius: Style.space(3)
-        color: host.fillFade ? host.uiAccent : "transparent"
+        color: host.fillFade ? host.uiAccentSafe : "transparent"
         border.width: 1.5
-        border.color: host.fillFade ? host.uiAccent : host.uiMuted
+        border.color: host.fillFade ? host.uiAccentSafe : host.uiMutedSafe
         MouseArea {
           anchors.fill: parent
           cursorShape: Qt.PointingHandCursor
@@ -477,7 +477,7 @@ Column {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "Fill fade"
-        color: host.uiForeground
+        color: host.uiForegroundSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.body
       }
@@ -494,9 +494,9 @@ Column {
         width: Style.space(14)
         height: Style.space(14)
         radius: Style.space(3)
-        color: host.lineFade ? host.uiAccent : "transparent"
+        color: host.lineFade ? host.uiAccentSafe : "transparent"
         border.width: 1.5
-        border.color: host.lineFade ? host.uiAccent : host.uiMuted
+        border.color: host.lineFade ? host.uiAccentSafe : host.uiMutedSafe
         MouseArea {
           anchors.fill: parent
           cursorShape: Qt.PointingHandCursor
@@ -507,7 +507,7 @@ Column {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "Line fade"
-        color: host.uiForeground
+        color: host.uiForegroundSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.body
       }
@@ -525,14 +525,14 @@ Column {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "BANDS:"
-        color: host.uiMuted
+        color: host.uiMutedSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
       }
       TextField {
         id: bandF1
-        foreground: host.uiForeground
-        accent: host.uiAccent
+        foreground: host.uiForegroundSafe
+        accent: host.uiAccentSafe
         width: Style.space(46)
         verticalPadding: Style.space(1)
         anchors.verticalCenter: parent.verticalCenter
@@ -541,8 +541,8 @@ Column {
       }
       TextField {
         id: bandF2
-        foreground: host.uiForeground
-        accent: host.uiAccent
+        foreground: host.uiForegroundSafe
+        accent: host.uiAccentSafe
         width: Style.space(46)
         verticalPadding: Style.space(1)
         anchors.verticalCenter: parent.verticalCenter
@@ -551,8 +551,8 @@ Column {
       }
       TextField {
         id: bandF3
-        foreground: host.uiForeground
-        accent: host.uiAccent
+        foreground: host.uiForegroundSafe
+        accent: host.uiAccentSafe
         width: Style.space(46)
         verticalPadding: Style.space(1)
         anchors.verticalCenter: parent.verticalCenter
@@ -563,7 +563,7 @@ Column {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "% — colour 1/2/3 band starts"
-        color: host.uiMuted
+        color: host.uiMutedSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
       }
@@ -591,14 +591,14 @@ Column {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "DIAGRAM:"
-        color: host.uiMuted
+        color: host.uiMutedSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
       }
       TextField {
         id: dbandF1
-        foreground: host.uiForeground
-        accent: host.uiAccent
+        foreground: host.uiForegroundSafe
+        accent: host.uiAccentSafe
         width: Style.space(46)
         verticalPadding: Style.space(1)
         anchors.verticalCenter: parent.verticalCenter
@@ -607,8 +607,8 @@ Column {
       }
       TextField {
         id: dbandF2
-        foreground: host.uiForeground
-        accent: host.uiAccent
+        foreground: host.uiForegroundSafe
+        accent: host.uiAccentSafe
         width: Style.space(46)
         verticalPadding: Style.space(1)
         anchors.verticalCenter: parent.verticalCenter
@@ -617,8 +617,8 @@ Column {
       }
       TextField {
         id: dbandF3
-        foreground: host.uiForeground
-        accent: host.uiAccent
+        foreground: host.uiForegroundSafe
+        accent: host.uiAccentSafe
         width: Style.space(46)
         verticalPadding: Style.space(1)
         anchors.verticalCenter: parent.verticalCenter
@@ -629,7 +629,7 @@ Column {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "% — case-diagram band starts"
-        color: host.uiMuted
+        color: host.uiMutedSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
       }
@@ -654,7 +654,7 @@ Column {
       textFormat: Text.PlainText
       topPadding: Style.space(8)
       text: "RANGE COLOURS"
-      color: host.uiAccent
+      color: host.uiAccentSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.subtitle
       font.bold: true
@@ -691,7 +691,7 @@ Column {
         width: rangesTab.width / 2 - Style.space(8) - Style.space(66)
         elide: Text.ElideRight
         text: "ALL SECTIONS"
-        color: host.uiAccent
+        color: host.uiAccentSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
         font.bold: true
@@ -711,11 +711,11 @@ Column {
           anchors.verticalCenter: parent.verticalCenter
           value: rangesTab.stopValue("sections", "", "", index)
           defaultValue: rangesTab.stopDefault("sections", "", "", index)
-          foreground: host.uiForeground
-          muted: host.uiMuted
+          foreground: host.uiForegroundSafe
+          muted: host.uiMutedSafe
           background: host.uiBackground
-          popupBorder: host.uiBorder
-          accent: host.uiAccent
+          popupBorder: host.uiBorderSafe
+          accent: host.uiAccentSafe
           onChanged: function(hex) { rangesTab.commitStop("sections", "", "", index, hex) }
         }
       }
@@ -743,7 +743,7 @@ Column {
             width: parent.width - Style.space(10)
             height: Style.space(2)
             anchors.horizontalCenter: parent.horizontalCenter
-            color: host.uiMuted
+            color: host.uiMutedSafe
             opacity: 0.4
           }
         }
@@ -767,7 +767,7 @@ Column {
                   horizontalAlignment: Text.AlignHCenter
                   textFormat: Text.PlainText
                   text: String(index + 1)
-                  color: host.uiMuted
+                  color: host.uiMutedSafe
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.bodySmall
                 }
@@ -783,7 +783,7 @@ Column {
             textFormat: Text.PlainText
             anchors.verticalCenter: parent.verticalCenter
             text: host.sectionTitle(colourGroup.secName)
-            color: host.uiAccent
+            color: host.uiAccentSafe
             font.family: host.bar.fontFamily
             font.pixelSize: Style.font.bodySmall
             font.bold: true
@@ -802,7 +802,7 @@ Column {
             width: colourGroup.cellW - Style.space(66)
             elide: Text.ElideRight
             text: "ALL"
-            color: host.uiMuted
+            color: host.uiMutedSafe
             font.family: host.bar.fontFamily
             font.pixelSize: Style.font.bodySmall
             MouseArea {
@@ -821,11 +821,11 @@ Column {
               anchors.verticalCenter: parent.verticalCenter
               value: rangesTab.stopValue("secall", colourGroup.secName, "", index)
               defaultValue: rangesTab.stopDefault("secall", colourGroup.secName, "", index)
-              foreground: host.uiForeground
-              muted: host.uiMuted
+              foreground: host.uiForegroundSafe
+              muted: host.uiMutedSafe
               background: host.uiBackground
-              popupBorder: host.uiBorder
-              accent: host.uiAccent
+              popupBorder: host.uiBorderSafe
+              accent: host.uiAccentSafe
               onChanged: function(hex) { rangesTab.commitStop("secall", colourGroup.secName, "", index, hex) }
             }
           }
@@ -851,7 +851,7 @@ Column {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 text: rowLabel(colourCell.sensor.name || colourCell.sensor.short)
-                color: host.uiForeground
+                color: host.uiForegroundSafe
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
               }
@@ -861,11 +861,11 @@ Column {
                   anchors.verticalCenter: parent.verticalCenter
                   value: rangesTab.stopValue("sensor", colourGroup.secName, colourCell.sensor.key, index)
                   defaultValue: rangesTab.stopDefault("sensor", colourGroup.secName, colourCell.sensor.key, index)
-                  foreground: host.uiForeground
-                  muted: host.uiMuted
+                  foreground: host.uiForegroundSafe
+                  muted: host.uiMutedSafe
                   background: host.uiBackground
-                  popupBorder: host.uiBorder
-                  accent: host.uiAccent
+                  popupBorder: host.uiBorderSafe
+                  accent: host.uiAccentSafe
                   onChanged: function(hex) { rangesTab.commitStop("sensor", colourGroup.secName, colourCell.sensor.key, index, hex) }
                 }
               }

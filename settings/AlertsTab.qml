@@ -17,7 +17,7 @@ Column {
     textFormat: Text.PlainText
     topPadding: Style.space(10)
     text: "THRESHOLD ALERTS"
-    color: host.uiAccent
+    color: host.uiAccentSafe
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.subtitle
     font.bold: true
@@ -42,15 +42,15 @@ Column {
       Text {
         textFormat: Text.PlainText
         text: "Disk alert"
-        color: host.uiMuted
+        color: host.uiMutedSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
       }
       Row {
         spacing: Style.space(6)
         TextField {
-          foreground: host.uiForeground
-          accent: host.uiAccent
+          foreground: host.uiForegroundSafe
+          accent: host.uiAccentSafe
           id: diskAlertField
           width: Style.space(64)
           verticalPadding: Style.space(1)
@@ -69,7 +69,7 @@ Column {
           anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
           text: "%"
-          color: host.uiMuted
+          color: host.uiMutedSafe
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
         }
@@ -81,15 +81,15 @@ Column {
       Text {
         textFormat: Text.PlainText
         text: "RAM alert"
-        color: host.uiMuted
+        color: host.uiMutedSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
       }
       Row {
         spacing: Style.space(6)
         TextField {
-          foreground: host.uiForeground
-          accent: host.uiAccent
+          foreground: host.uiForegroundSafe
+          accent: host.uiAccentSafe
           id: ramAlertField
           width: Style.space(64)
           verticalPadding: Style.space(1)
@@ -108,7 +108,7 @@ Column {
           anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
           text: "%"
-          color: host.uiMuted
+          color: host.uiMutedSafe
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
         }
@@ -120,15 +120,15 @@ Column {
       Text {
         textFormat: Text.PlainText
         text: "Temp alarm"
-        color: host.uiMuted
+        color: host.uiMutedSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
       }
       Row {
         spacing: Style.space(6)
         TextField {
-          foreground: host.uiForeground
-          accent: host.uiAccent
+          foreground: host.uiForegroundSafe
+          accent: host.uiAccentSafe
           id: tempAlertField
           width: Style.space(64)
           verticalPadding: Style.space(1)
@@ -147,7 +147,7 @@ Column {
           anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
           text: "% of range"
-          color: host.uiMuted
+          color: host.uiMutedSafe
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
         }
@@ -159,15 +159,15 @@ Column {
       Text {
         textFormat: Text.PlainText
         text: "Fan alarm"
-        color: host.uiMuted
+        color: host.uiMutedSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
       }
       Row {
         spacing: Style.space(6)
         TextField {
-          foreground: host.uiForeground
-          accent: host.uiAccent
+          foreground: host.uiForegroundSafe
+          accent: host.uiAccentSafe
           id: fanAlertField
           width: Style.space(64)
           verticalPadding: Style.space(1)
@@ -188,7 +188,7 @@ Column {
           anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
           text: "RPM"
-          color: host.uiMuted
+          color: host.uiMutedSafe
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
         }
@@ -199,7 +199,7 @@ Column {
   Text {
     textFormat: Text.PlainText
     text: "ALERT BEHAVIOUR"
-    color: host.uiAccent
+    color: host.uiAccentSafe
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.subtitle
     font.bold: true
@@ -211,9 +211,9 @@ Column {
       width: Style.space(14)
       height: Style.space(14)
       radius: Style.space(3)
-      color: host.alertRedText ? host.uiAccent : "transparent"
+      color: host.alertRedText ? host.uiAccentSafe : "transparent"
       border.width: 1.5
-      border.color: host.alertRedText ? host.uiAccent : host.uiMuted
+      border.color: host.alertRedText ? host.uiAccentSafe : host.uiMutedSafe
       MouseArea {
         anchors.fill: parent
         onClicked: host.persistSettings({ alertRedText: !host.alertRedText })
@@ -223,7 +223,7 @@ Column {
       textFormat: Text.PlainText
       anchors.verticalCenter: parent.verticalCenter
       text: "Red bar text during alerts"
-      color: host.uiForeground
+      color: host.uiForegroundSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
     }
@@ -235,9 +235,9 @@ Column {
       width: Style.space(14)
       height: Style.space(14)
       radius: Style.space(3)
-      color: host.alertNotify ? host.uiAccent : "transparent"
+      color: host.alertNotify ? host.uiAccentSafe : "transparent"
       border.width: 1.5
-      border.color: host.alertNotify ? host.uiAccent : host.uiMuted
+      border.color: host.alertNotify ? host.uiAccentSafe : host.uiMutedSafe
       MouseArea {
         anchors.fill: parent
         onClicked: host.persistSettings({ alertNotify: !host.alertNotify })
@@ -247,7 +247,7 @@ Column {
       textFormat: Text.PlainText
       anchors.verticalCenter: parent.verticalCenter
       text: "Desktop notifications"
-      color: host.uiForeground
+      color: host.uiForegroundSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
     }
@@ -260,9 +260,9 @@ Column {
       width: Style.space(14)
       height: Style.space(14)
       radius: Style.space(3)
-      color: host.alertNotifyPersistent ? host.uiAccent : "transparent"
+      color: host.alertNotifyPersistent ? host.uiAccentSafe : "transparent"
       border.width: 1.5
-      border.color: host.alertNotifyPersistent ? host.uiAccent : host.uiMuted
+      border.color: host.alertNotifyPersistent ? host.uiAccentSafe : host.uiMutedSafe
       MouseArea {
         anchors.fill: parent
         onClicked: host.persistSettings({ alertNotifyPersistent: !host.alertNotifyPersistent })
@@ -272,7 +272,7 @@ Column {
       textFormat: Text.PlainText
       anchors.verticalCenter: parent.verticalCenter
       text: "Notifications stay until dismissed"
-      color: host.uiForeground
+      color: host.uiForegroundSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
     }

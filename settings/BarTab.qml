@@ -19,7 +19,7 @@ Column {
   Text {
     textFormat: Text.PlainText
     text: "OPTIONS"
-    color: host.uiAccent
+    color: host.uiAccentSafe
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.subtitle
     font.bold: true
@@ -45,9 +45,9 @@ Column {
           width: Style.space(14)
           height: Style.space(14)
           radius: Style.space(3)
-          color: host.barMode === modelData.mode ? host.uiAccent : "transparent"
+          color: host.barMode === modelData.mode ? host.uiAccentSafe : "transparent"
           border.width: 1.5
-          border.color: host.barMode === modelData.mode ? host.uiAccent : host.uiMuted
+          border.color: host.barMode === modelData.mode ? host.uiAccentSafe : host.uiMutedSafe
           MouseArea {
             anchors.fill: parent
             onClicked: host.persistSettings({ barMode: modelData.mode })
@@ -59,7 +59,7 @@ Column {
           width: parent.width - parent.spacing - Style.space(14)
           anchors.verticalCenter: parent.verticalCenter
           text: modelData.label
-          color: host.uiForeground
+          color: host.uiForegroundSafe
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.body
         }
@@ -84,9 +84,9 @@ Rectangle {
   width: Style.space(14)
   height: Style.space(14)
   radius: Style.space(3)
-  color: host.barTooltips ? host.uiAccent : "transparent"
+  color: host.barTooltips ? host.uiAccentSafe : "transparent"
   border.width: 1.5
-  border.color: host.barTooltips ? host.uiAccent : host.uiMuted
+  border.color: host.barTooltips ? host.uiAccentSafe : host.uiMutedSafe
   MouseArea {
     anchors.fill: parent
     onClicked: host.persistSettings({ barTooltips: !host.barTooltips })
@@ -97,7 +97,7 @@ Text {
   elide: Text.ElideRight
   anchors.verticalCenter: parent.verticalCenter
   text: "Bar tooltips"
-  color: host.uiForeground
+  color: host.uiForegroundSafe
   font.family: host.bar.fontFamily
   font.pixelSize: Style.font.body
 }
@@ -110,9 +110,9 @@ Rectangle {
   width: Style.space(14)
   height: Style.space(14)
   radius: Style.space(3)
-  color: host.barLabels ? host.uiAccent : "transparent"
+  color: host.barLabels ? host.uiAccentSafe : "transparent"
   border.width: 1.5
-  border.color: host.barLabels ? host.uiAccent : host.uiMuted
+  border.color: host.barLabels ? host.uiAccentSafe : host.uiMutedSafe
   MouseArea {
     anchors.fill: parent
     onClicked: host.persistSettings({ barLabels: !host.barLabels })
@@ -123,7 +123,7 @@ Text {
   elide: Text.ElideRight
   anchors.verticalCenter: parent.verticalCenter
   text: "Show sensor labels"
-  color: host.uiForeground
+  color: host.uiForegroundSafe
   font.family: host.bar.fontFamily
   font.pixelSize: Style.font.body
 }
@@ -140,9 +140,9 @@ Rectangle {
   width: Style.space(14)
   height: Style.space(14)
   radius: Style.space(3)
-  color: host.barSensorIcons ? host.uiAccent : "transparent"
+  color: host.barSensorIcons ? host.uiAccentSafe : "transparent"
   border.width: 1.5
-  border.color: host.barSensorIcons ? host.uiAccent : host.uiMuted
+  border.color: host.barSensorIcons ? host.uiAccentSafe : host.uiMutedSafe
   MouseArea {
     anchors.fill: parent
     onClicked: host.persistSettings({ barSensorIcons: !host.barSensorIcons })
@@ -153,7 +153,7 @@ Text {
   elide: Text.ElideRight
   anchors.verticalCenter: parent.verticalCenter
   text: "Sensor icons"
-  color: host.uiForeground
+  color: host.uiForegroundSafe
   font.family: host.bar.fontFamily
   font.pixelSize: Style.font.body
 }
@@ -166,9 +166,9 @@ Rectangle {
   width: Style.space(14)
   height: Style.space(14)
   radius: Style.space(3)
-  color: host.barIconsPerCategory ? host.uiAccent : "transparent"
+  color: host.barIconsPerCategory ? host.uiAccentSafe : "transparent"
   border.width: 1.5
-  border.color: host.barIconsPerCategory ? host.uiAccent : host.uiMuted
+  border.color: host.barIconsPerCategory ? host.uiAccentSafe : host.uiMutedSafe
   MouseArea {
     anchors.fill: parent
     onClicked: {
@@ -186,7 +186,7 @@ Text {
   elide: Text.ElideRight
   anchors.verticalCenter: parent.verticalCenter
   text: "One icon per category"
-  color: host.uiForeground
+  color: host.uiForegroundSafe
   font.family: host.bar.fontFamily
   font.pixelSize: Style.font.body
 }
@@ -197,7 +197,7 @@ Text {
   Text {
     textFormat: Text.PlainText
     text: "SENSORS"
-    color: host.uiAccent
+    color: host.uiAccentSafe
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.subtitle
     font.bold: true
@@ -212,7 +212,7 @@ Text {
       delegate: Text {
         textFormat: Text.PlainText
         text: modelData
-        color: host.uiAccent
+        color: host.uiAccentSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
         MouseArea {
@@ -245,7 +245,7 @@ Text {
                 width: parent.width - Style.space(10)
                 height: Style.space(2)
                 anchors.horizontalCenter: parent.horizontalCenter
-                color: host.uiMuted
+                color: host.uiMutedSafe
                 opacity: 0.4
               }
             }
@@ -254,7 +254,7 @@ Text {
         height: Style.space(14)
         verticalAlignment: Text.AlignVCenter
         text: modelData.name
-        color: host.uiMuted
+        color: host.uiMutedSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
         font.bold: true
@@ -279,9 +279,9 @@ Text {
               width: Style.space(14)
               height: Style.space(14)
               radius: Style.space(3)
-              color: isChecked ? host.uiAccent : "transparent"
+              color: isChecked ? host.uiAccentSafe : "transparent"
               border.width: 1.5
-              border.color: isChecked ? host.uiAccent : host.uiMuted
+              border.color: isChecked ? host.uiAccentSafe : host.uiMutedSafe
               MouseArea {
                 anchors.fill: parent
                 onClicked: host.toggleBarSensor(modelData.key)
@@ -300,14 +300,14 @@ Text {
                   anchors.fill: parent
                   radius: Style.space(3)
                   border.width: 1
-                  border.color: host.uiMuted
+                  border.color: host.uiMutedSafe
                   color: "transparent"
                 }
                 Text {
                   anchors.centerIn: parent
                   text: "\u2193"
                   color: visIndex >= 0 && visIndex < host.activeBarSensors.length - 1
-                    ? host.uiForeground : host.uiMuted
+                    ? host.uiForegroundSafe : host.uiMutedSafe
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.bodySmall
                 }
@@ -324,13 +324,13 @@ Text {
                   anchors.fill: parent
                   radius: Style.space(3)
                   border.width: 1
-                  border.color: host.uiMuted
+                  border.color: host.uiMutedSafe
                   color: "transparent"
                 }
                 Text {
                   anchors.centerIn: parent
                   text: "\u2191"
-                  color: visIndex > 0 ? host.uiForeground : host.uiMuted
+                  color: visIndex > 0 ? host.uiForegroundSafe : host.uiMutedSafe
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.bodySmall
                 }
@@ -348,13 +348,13 @@ Text {
               textFormat: Text.PlainText
               text: modelData.name
               elide: Text.ElideRight
-              color: host.uiForeground
+              color: host.uiForegroundSafe
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.body
             }
             TextField {
-              foreground: host.uiForeground
-              accent: host.uiAccent
+              foreground: host.uiForegroundSafe
+              accent: host.uiAccentSafe
               id: barNameField
               width: Style.space(96)
               verticalPadding: Style.space(1)
@@ -389,7 +389,7 @@ Text {
     Text {
       textFormat: Text.PlainText
       text: "SYSTEM"
-      color: host.uiAccent
+      color: host.uiAccentSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.subtitle
       font.bold: true
@@ -406,7 +406,7 @@ Text {
                + sysSection.sys.sudoers_hint
              : "")
         : ""
-      color: host.uiMuted
+      color: host.uiMutedSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.bodySmall
     }
@@ -417,7 +417,7 @@ Text {
       visible: sysSection.sys && sysSection.sys.keyboard_patch === false
       text: "Stay-open keyboard patch not applied — dashboard keys won't work "
             + "while the panel stays open. See the plugin README (patches/)."
-      color: host.uiMuted
+      color: host.uiMutedSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.bodySmall
     }
@@ -428,7 +428,7 @@ Text {
       visible: sysSection.sys && sysSection.sys.notify_daemon === false
       text: "No notification daemon answering — alerts will only show inside "
             + "the dashboard."
-      color: host.uiMuted
+      color: host.uiMutedSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.bodySmall
     }

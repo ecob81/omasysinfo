@@ -16,7 +16,7 @@ Column {
     textFormat: Text.PlainText
     topPadding: Style.space(10)
     text: "DASHBOARD"
-    color: host.uiAccent
+    color: host.uiAccentSafe
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.subtitle
     font.bold: true
@@ -41,9 +41,9 @@ Column {
       width: Style.space(14)
       height: Style.space(14)
       radius: Style.space(3)
-      color: host.ramSidePsi ? host.uiAccent : "transparent"
+      color: host.ramSidePsi ? host.uiAccentSafe : "transparent"
       border.width: 1.5
-      border.color: host.ramSidePsi ? host.uiAccent : host.uiMuted
+      border.color: host.ramSidePsi ? host.uiAccentSafe : host.uiMutedSafe
       MouseArea {
         anchors.fill: parent
         onClicked: host.persistSettings({ ramSidePsi: !host.ramSidePsi })
@@ -53,7 +53,7 @@ Column {
       textFormat: Text.PlainText
       anchors.verticalCenter: parent.verticalCenter
       text: "Use memory pressure graph instead of RAM temperature"
-      color: host.uiForeground
+      color: host.uiForegroundSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
     }
@@ -67,9 +67,9 @@ Column {
       width: Style.space(14)
       height: Style.space(14)
       radius: Style.space(3)
-      color: host.procsInMain ? host.uiAccent : "transparent"
+      color: host.procsInMain ? host.uiAccentSafe : "transparent"
       border.width: 1.5
-      border.color: host.procsInMain ? host.uiAccent : host.uiMuted
+      border.color: host.procsInMain ? host.uiAccentSafe : host.uiMutedSafe
       MouseArea {
         anchors.fill: parent
         onClicked: host.persistSettings({ procsInMain: !host.procsInMain })
@@ -79,7 +79,7 @@ Column {
       textFormat: Text.PlainText
       anchors.verticalCenter: parent.verticalCenter
       text: "Process list in main window"
-      color: host.uiForeground
+      color: host.uiForegroundSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
     }
@@ -87,7 +87,7 @@ Column {
   Text {
     textFormat: Text.PlainText
     text: "SAMPLING"
-    color: host.uiAccent
+    color: host.uiAccentSafe
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.subtitle
     font.bold: true
@@ -110,13 +110,13 @@ Column {
       Text {
         textFormat: Text.PlainText
         text: "Refresh rate (seconds)"
-        color: host.uiForeground
+        color: host.uiForegroundSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.body
       }
       TextField {
-        foreground: host.uiForeground
-        accent: host.uiAccent
+        foreground: host.uiForegroundSafe
+        accent: host.uiAccentSafe
         width: Style.space(130)
         verticalPadding: Style.space(1)
         font.family: host.bar.fontFamily
@@ -136,13 +136,13 @@ Column {
       Text {
         textFormat: Text.PlainText
         text: "Graph range (minutes)"
-        color: host.uiForeground
+        color: host.uiForegroundSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.body
       }
       TextField {
-        foreground: host.uiForeground
-        accent: host.uiAccent
+        foreground: host.uiForegroundSafe
+        accent: host.uiAccentSafe
         width: Style.space(130)
         verticalPadding: Style.space(1)
         font.family: host.bar.fontFamily
@@ -162,13 +162,13 @@ Column {
       Text {
         textFormat: Text.PlainText
         text: "Hidden sample rate (seconds)"
-        color: host.uiForeground
+        color: host.uiForegroundSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.body
       }
       TextField {
-        foreground: host.uiForeground
-        accent: host.uiAccent
+        foreground: host.uiForegroundSafe
+        accent: host.uiAccentSafe
         width: Style.space(130)
         verticalPadding: Style.space(1)
         font.family: host.bar.fontFamily
@@ -188,7 +188,7 @@ Column {
   Text {
     textFormat: Text.PlainText
     text: "READINGS"
-    color: host.uiAccent
+    color: host.uiAccentSafe
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.subtitle
     font.bold: true
@@ -203,7 +203,7 @@ Column {
       delegate: Text {
         textFormat: Text.PlainText
         text: modelData
-        color: host.uiAccent
+        color: host.uiAccentSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
         MouseArea {
@@ -236,7 +236,7 @@ Column {
                 width: parent.width - Style.space(10)
                 height: Style.space(2)
                 anchors.horizontalCenter: parent.horizontalCenter
-                color: host.uiMuted
+                color: host.uiMutedSafe
                 opacity: 0.4
               }
             }
@@ -250,9 +250,9 @@ Column {
           width: Style.space(14)
           height: Style.space(14)
           radius: Style.space(3)
-          color: host.windowSectionEnabled(modelData.name) ? host.uiAccent : "transparent"
+          color: host.windowSectionEnabled(modelData.name) ? host.uiAccentSafe : "transparent"
           border.width: 1.5
-          border.color: host.windowSectionEnabled(modelData.name) ? host.uiAccent : host.uiMuted
+          border.color: host.windowSectionEnabled(modelData.name) ? host.uiAccentSafe : host.uiMutedSafe
           MouseArea {
             anchors.fill: parent
             onClicked: host.toggleWindowSection(modelData.name)
@@ -265,14 +265,14 @@ Column {
             - Style.space(8) * 2
           elide: Text.ElideRight
           text: modelData.name
-          color: host.uiMuted
+          color: host.uiMutedSafe
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
           font.bold: true
         }
         TextField {
-          foreground: host.uiForeground
-          accent: host.uiAccent
+          foreground: host.uiForegroundSafe
+          accent: host.uiAccentSafe
           id: sectionNameField
           anchors.verticalCenter: parent.verticalCenter
           width: Style.space(130)
@@ -296,9 +296,9 @@ Column {
             width: Style.space(14)
             height: Style.space(14)
             radius: Style.space(3)
-            color: host.windowTargetEnabled(modelData.id) ? host.uiAccent : "transparent"
+            color: host.windowTargetEnabled(modelData.id) ? host.uiAccentSafe : "transparent"
             border.width: 1.5
-            border.color: host.windowTargetEnabled(modelData.id) ? host.uiAccent : host.uiMuted
+            border.color: host.windowTargetEnabled(modelData.id) ? host.uiAccentSafe : host.uiMutedSafe
             MouseArea {
               anchors.fill: parent
               onClicked: host.toggleWindowTarget(modelData.id)
@@ -310,13 +310,13 @@ Column {
               - Style.space(8) * 2
             elide: Text.ElideRight
             text: modelData.label
-            color: host.uiMuted
+            color: host.uiMutedSafe
             font.family: host.bar.fontFamily
             font.pixelSize: Style.font.body
           }
           TextField {
-            foreground: host.uiForeground
-            accent: host.uiAccent
+            foreground: host.uiForegroundSafe
+            accent: host.uiAccentSafe
             id: infoNameField
             anchors.verticalCenter: parent.verticalCenter
             width: Style.space(130)
@@ -336,9 +336,9 @@ Column {
           width: Style.space(14)
           height: Style.space(14)
           radius: Style.space(3)
-          color: !host.preferCloudAI ? host.uiAccent : "transparent"
+          color: !host.preferCloudAI ? host.uiAccentSafe : "transparent"
           border.width: 1.5
-          border.color: !host.preferCloudAI ? host.uiAccent : host.uiMuted
+          border.color: !host.preferCloudAI ? host.uiAccentSafe : host.uiMutedSafe
           MouseArea {
             anchors.fill: parent
             onClicked: host.persistSettings({ preferCloudAI: false })
@@ -348,7 +348,7 @@ Column {
           textFormat: Text.PlainText
           anchors.verticalCenter: parent.verticalCenter
           text: "Local AI"
-          color: host.uiForeground
+          color: host.uiForegroundSafe
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.body
         }
@@ -362,9 +362,9 @@ Column {
           width: Style.space(14)
           height: Style.space(14)
           radius: Style.space(3)
-          color: host.preferCloudAI ? host.uiAccent : "transparent"
+          color: host.preferCloudAI ? host.uiAccentSafe : "transparent"
           border.width: 1.5
-          border.color: host.preferCloudAI ? host.uiAccent : host.uiMuted
+          border.color: host.preferCloudAI ? host.uiAccentSafe : host.uiMutedSafe
           MouseArea {
             anchors.fill: parent
             onClicked: host.persistSettings({ preferCloudAI: true })
@@ -374,7 +374,7 @@ Column {
           textFormat: Text.PlainText
           anchors.verticalCenter: parent.verticalCenter
           text: "Cloud AI"
-          color: host.uiForeground
+          color: host.uiForegroundSafe
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.body
         }
@@ -387,15 +387,15 @@ Column {
           textFormat: Text.PlainText
           anchors.verticalCenter: parent.verticalCenter
           text: "AI agent"
-          color: host.uiForeground
+          color: host.uiForegroundSafe
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.body
         }
         Dropdown {
-          foreground: host.uiForeground
+          foreground: host.uiForegroundSafe
           background: host.uiBackground
-          popupBorder: host.uiBorder
-          accent: host.uiAccent
+          popupBorder: host.uiBorderSafe
+          accent: host.uiAccentSafe
           id: aiAgentDropdown
           width: Style.space(130)
           // Match the compact TextFields on this page exactly: drive
@@ -418,8 +418,8 @@ Column {
           }
         }
         TextField {
-          foreground: host.uiForeground
-          accent: host.uiAccent
+          foreground: host.uiForegroundSafe
+          accent: host.uiAccentSafe
           id: heightProbe
           visible: false
           width: 0
@@ -454,9 +454,9 @@ Column {
               width: Style.space(14)
               height: Style.space(14)
               radius: Style.space(3)
-              color: host.diskEnabled(modelData.mount) ? host.uiAccent : "transparent"
+              color: host.diskEnabled(modelData.mount) ? host.uiAccentSafe : "transparent"
               border.width: 1.5
-              border.color: host.diskEnabled(modelData.mount) ? host.uiAccent : host.uiMuted
+              border.color: host.diskEnabled(modelData.mount) ? host.uiAccentSafe : host.uiMutedSafe
               MouseArea {
                 anchors.fill: parent
                 onClicked: host.toggleDisk(modelData.mount)
@@ -469,7 +469,7 @@ Column {
               width: Math.max(0, parent.width - Style.space(14) - diskArrows.width
                 - Style.space(8) * 2)
               text: modelData.label + "  (" + modelData.mount + ")"
-              color: host.uiForeground
+              color: host.uiForegroundSafe
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.body
             }
@@ -485,14 +485,14 @@ Column {
                   anchors.fill: parent
                   radius: Style.space(3)
                   border.width: 1
-                  border.color: host.uiMuted
+                  border.color: host.uiMutedSafe
                   color: "transparent"
                 }
                 Text {
                   anchors.centerIn: parent
                   text: "\u2193"
                   color: diskRow.diskIndex < diskRow.diskTotal - 1
-                    ? host.uiForeground : host.uiMuted
+                    ? host.uiForegroundSafe : host.uiMutedSafe
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.bodySmall
                 }
@@ -509,13 +509,13 @@ Column {
                   anchors.fill: parent
                   radius: Style.space(3)
                   border.width: 1
-                  border.color: host.uiMuted
+                  border.color: host.uiMutedSafe
                   color: "transparent"
                 }
                 Text {
                   anchors.centerIn: parent
                   text: "\u2191"
-                  color: diskRow.diskIndex > 0 ? host.uiForeground : host.uiMuted
+                  color: diskRow.diskIndex > 0 ? host.uiForegroundSafe : host.uiMutedSafe
                   font.family: host.bar.fontFamily
                   font.pixelSize: Style.font.bodySmall
                 }
@@ -543,9 +543,9 @@ Column {
               width: Style.space(14)
               height: Style.space(14)
               radius: Style.space(3)
-              color: host.windowTargetEnabled(modelData.id) ? host.uiAccent : "transparent"
+              color: host.windowTargetEnabled(modelData.id) ? host.uiAccentSafe : "transparent"
               border.width: 1.5
-              border.color: host.windowTargetEnabled(modelData.id) ? host.uiAccent : host.uiMuted
+              border.color: host.windowTargetEnabled(modelData.id) ? host.uiAccentSafe : host.uiMutedSafe
               MouseArea {
                 anchors.fill: parent
                 onClicked: host.toggleWindowTarget(modelData.id)
@@ -556,17 +556,17 @@ Column {
               width: parent.width - windowName.width - targetCheck.width - Style.space(8) * 2
               anchors.verticalCenter: parent.verticalCenter
               text: "text only"
-              color: host.uiMuted
+              color: host.uiMutedSafe
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.body
               elide: Text.ElideRight
             }
             FlatDropdown {
-              foreground: host.uiForeground
+              foreground: host.uiForegroundSafe
               background: host.uiBackground
-              popupBorder: host.uiBorder
-              accent: host.uiAccent
-              muted: host.uiMuted
+              popupBorder: host.uiBorderSafe
+              accent: host.uiAccentSafe
+              muted: host.uiMutedSafe
               visible: !host.textOnlyTarget(modelData.id)
               width: parent.width - windowName.width - targetCheck.width - Style.space(8) * 2
               rowHeight: Style.space(20)
@@ -581,8 +581,8 @@ Column {
               onChanged: function(v) { host.setBinding(modelData.id, v) }
             }
             TextField {
-              foreground: host.uiForeground
-              accent: host.uiAccent
+              foreground: host.uiForegroundSafe
+              accent: host.uiAccentSafe
               id: windowName
               anchors.verticalCenter: parent.verticalCenter
               width: Style.space(130)

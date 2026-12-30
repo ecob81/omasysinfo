@@ -44,7 +44,7 @@ KeyboardPanel {
       radius: Style.cornerRadius
       color: host ? host.uiBackground : "transparent"
       border.width: borderW
-      border.color: host ? host.uiBorder : "transparent"
+      border.color: host ? host.uiBorderSafe : "transparent"
     }
 
     property var settingsTabs: [
@@ -125,7 +125,7 @@ KeyboardPanel {
                 text: modelData.label
                 // Inactive tabs: plain muted is hard to read on the grey
                 // band — blend halfway to foreground (user request).
-                color: settingsTab.active ? host.uiForeground : host.blendColor(host.uiMuted, host.uiForeground, 0.5)
+                color: settingsTab.active ? host.uiForegroundSafe : host.blendColor(host.uiMutedSafe, host.uiForegroundSafe, 0.5)
                 font.family: host.bar.fontFamily
                 font.pixelSize: Style.font.body
                 font.bold: settingsTab.active
@@ -145,9 +145,9 @@ KeyboardPanel {
           width: Style.space(14)
           height: Style.space(14)
           radius: Style.space(3)
-          color: host.hintsEnabled ? host.uiAccent : "transparent"
+          color: host.hintsEnabled ? host.uiAccentSafe : "transparent"
           border.width: 1.5
-          border.color: host.hintsEnabled ? host.uiAccent : host.uiMuted
+          border.color: host.hintsEnabled ? host.uiAccentSafe : host.uiMutedSafe
           MouseArea {
             anchors.fill: parent
             onClicked: host.persistSettings({ hintsEnabled: !host.hintsEnabled })
@@ -156,7 +156,7 @@ KeyboardPanel {
         Text {
           anchors.verticalCenter: parent.verticalCenter
           text: "Hints"
-          color: host.uiMuted
+          color: host.uiMutedSafe
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
         }

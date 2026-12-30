@@ -702,6 +702,75 @@ def test_theme_custom():
     manifest = json.loads((ROOT / "manifest.json").read_text())
     schema = {s["key"]: s for s in manifest["barWidget"]["schema"]}
     assert schema["customThemes"]["type"] == "object"
+def test_settings_contrast_guard():
+    # review2 A2: the settings surfaces must stay operable when a role pick
+    # lands almost on the card background. The guard is settings-scoped: the
+    # dashboard honours picks as-is, the settings popup/tabs bind the *Safe
+    # variants backed by AT.settingsSafeColor (WCAG contrast >= 2:1 against
+    # the background, falling back to the un-overridden chrome value, then
+    # black/white). Raw overrides stay stored, so swatches show the pick.
+    theme = (ROOT / "appearance" / "AppearanceTheme.js").read_text()
+    assert "function settingsSafeColor(effective, chromeBase, background)" in theme
+    assert "MIN_SETTINGS_CONTRAST = 2.0" in theme
+    assert "function contrastRatio(a, b)" in theme
+    panel = (ROOT / "Panel.qml").read_text()
+    for prop in ("uiForegroundSafe", "uiMutedSafe", "uiAccentSafe", "uiBorderSafe"):
+        assert "readonly property color %s: AT.settingsSafeColor(" % prop in panel, prop
+    # The dashboard still renders the raw roles (guard is settings-only).
+    for prop in ("uiForeground", "uiMuted", "uiAccent", "uiBorder"):
+        assert "readonly property color %s:" % prop in panel, prop
+    # Settings surfaces bind only the safe variants of the text roles;
+    # uiBackground/uiBand stay raw (background is the reference, band is
+    # decorative), and the dashboard files keep the raw roles.
+    settings_files = [ROOT / "SettingsPopup.qml",
+                      ROOT / "appearance" / "AppearanceTab.qml"]
+    settings_files += sorted((ROOT / "settings").glob("*.qml"))
+    for path in settings_files:
+        text = path.read_text()
+        stale = re.findall(r"host\.ui(Accent|Muted|Foreground|Border)\b(?!Safe)", text)
+        assert not stale, "%s still binds a raw chrome role" % path.name
+    # The Appearance tab's escape hatch stays on the immune chrome accent.
+    tab = (ROOT / "appearance" / "AppearanceTab.qml").read_text()
+    assert "Qt.color(host.uiChrome.accent)" in tab
+
+
+def test_settings_safe_color_math():
+    # The WCAG math behind the guard, executed with node (skipped when node
+    # is not installed, like the qmllint gate). AppearanceTheme.js is pure
+    # JS — no QML imports — so node can eval it directly.
+    node = shutil.which("node")
+    if node is None:
+        print("  (skipped: node not installed)")
+        return
+    src = (ROOT / "appearance" / "AppearanceTheme.js").read_text()
+    script = src + """
+;(function () {
+  function near(a, b) { return Math.abs(a - b) < 0.02 }
+  if (!near(contrastRatio("#000000", "#ffffff"), 21)) throw new Error("black/white != 21:1")
+  if (!near(contrastRatio("#123456", "#123456"), 1)) throw new Error("same colour != 1:1")
+  // readable pick passes through untouched
+  if (settingsSafeColor("#a9b1d6", "#414868", "#1a1b26") !== "#a9b1d6")
+    throw new Error("readable pick was replaced")
+  // pick almost on the background falls back to the chrome value
+  if (settingsSafeColor("#1a1c27", "#a9b1d6", "#1a1b26") !== "#a9b1d6")
+    throw new Error("low-contrast pick did not fall back to chrome")
+  // chrome value also unreadable (both near-black on a near-black
+  // background): black/white by background luminance
+  if (settingsSafeColor("#808080", "#808080", "#808080") !== "#000000")
+    throw new Error("light background did not get black fallback")
+  if (settingsSafeColor("#1a1a1a", "#1c1c1c", "#101010") !== "#ffffff")
+    throw new Error("dark background did not get white fallback")
+  // QML colour objects ({r,g,b} 0..1) are accepted too
+  if (settingsSafeColor({ r: 10 / 255, g: 11 / 255, b: 26 / 255 }, "#a9b1d6",
+                        "#1a1b26") !== "#a9b1d6")
+    throw new Error("colour-object input not handled")
+})();
+"""
+    r = subprocess.run([node, "-e", script], capture_output=True, text=True,
+                       timeout=60)
+    assert r.returncode == 0, "settingsSafeColor math failed: " + (r.stderr or r.stdout)
+
+
 def main():
     tests = [(n, f) for n, f in sorted(globals().items())
              if n.startswith("test_") and callable(f)]

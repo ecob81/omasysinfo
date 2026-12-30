@@ -17,7 +17,7 @@ Column {
     textFormat: Text.PlainText
     topPadding: Style.space(10)
     text: "SENSORS"
-    color: host.uiAccent
+    color: host.uiAccentSafe
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.subtitle
     font.bold: true
@@ -41,7 +41,7 @@ Column {
       delegate: Text {
         textFormat: Text.PlainText
         text: modelData
-        color: host.uiAccent
+        color: host.uiAccentSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
         MouseArea {
@@ -74,7 +74,7 @@ Column {
                 width: parent.width - Style.space(10)
                 height: Style.space(2)
                 anchors.horizontalCenter: parent.horizontalCenter
-                color: host.uiMuted
+                color: host.uiMutedSafe
                 opacity: 0.4
               }
             }
@@ -88,9 +88,9 @@ Column {
           width: Style.space(14)
           height: Style.space(14)
           radius: Style.space(3)
-          color: host.categoryAllEnabled(modelData.name) ? host.uiAccent : "transparent"
+          color: host.categoryAllEnabled(modelData.name) ? host.uiAccentSafe : "transparent"
           border.width: 1.5
-          border.color: host.categoryAllEnabled(modelData.name) ? host.uiAccent : host.uiMuted
+          border.color: host.categoryAllEnabled(modelData.name) ? host.uiAccentSafe : host.uiMutedSafe
           MouseArea {
             anchors.fill: parent
             onClicked: host.toggleCategory(modelData.name)
@@ -100,7 +100,7 @@ Column {
           textFormat: Text.PlainText
           anchors.verticalCenter: parent.verticalCenter
           text: modelData.name
-          color: host.uiMuted
+          color: host.uiMutedSafe
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
           font.bold: true
@@ -122,9 +122,9 @@ Column {
               width: Style.space(14)
               height: Style.space(14)
               radius: Style.space(3)
-              color: enabledState ? host.uiAccent : "transparent"
+              color: enabledState ? host.uiAccentSafe : "transparent"
               border.width: 1.5
-              border.color: enabledState ? host.uiAccent : host.uiMuted
+              border.color: enabledState ? host.uiAccentSafe : host.uiMutedSafe
               MouseArea {
                 anchors.fill: parent
                 onClicked: host.toggleSensorEnabled(modelData.key)
@@ -137,7 +137,7 @@ Column {
               textFormat: Text.PlainText
               text: modelData.name
               elide: Text.ElideRight
-              color: host.uiForeground
+              color: host.uiForegroundSafe
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.body
             }
@@ -148,7 +148,7 @@ Column {
               anchors.verticalCenter: parent.verticalCenter
               textFormat: Text.PlainText
               text: host.sensorDisplay(modelData.key)
-              color: host.uiMuted
+              color: host.uiMutedSafe
               font.family: host.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
             }

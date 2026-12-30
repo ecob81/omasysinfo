@@ -2237,6 +2237,16 @@ Panel {
   // Slightly lifted band behind the header and tab row, readable on both
   // dark and light theme backgrounds.
   readonly property color uiBand: Util.alpha(root.uiForeground, 0.07)
+  // review2 A2: settings-scoped contrast guard. The dashboard above honours
+  // the user's picks as-is; the settings popup/tabs bind these *Safe variants
+  // instead, so a role colour that lands almost on the card background cannot
+  // make the settings unreadable (fallback chain in AT.settingsSafeColor:
+  // chrome value, then black/white). Raw overrides stay stored, so the
+  // Appearance tab's swatches still show the pick.
+  readonly property color uiForegroundSafe: AT.settingsSafeColor(root.uiForeground, root.uiChrome.foreground, root.uiBackground)
+  readonly property color uiMutedSafe: AT.settingsSafeColor(root.uiMuted, root.uiChrome.muted, root.uiBackground)
+  readonly property color uiAccentSafe: AT.settingsSafeColor(root.uiAccent, root.uiChrome.accent, root.uiBackground)
+  readonly property color uiBorderSafe: AT.settingsSafeColor(root.uiBorder, root.uiChrome.border, root.uiBackground)
   readonly property string appearanceSingle: String(setting("appearanceSingle", ""))
   function setAppearanceSingle(hex) { root.persistSettings({ appearanceSingle: hex || "" }) }
 

@@ -330,3 +330,53 @@ function themeLabel(name) {
     return ch.toUpperCase()
   })
 }
+
+// --- review2 A2: settings-scoped minimum-contrast guard ---
+// The dashboard honours the user's role picks as-is; the settings surfaces
+// must stay operable even if a pick lands almost on the card background.
+// settingsSafeColor() below is what the settings tabs bind instead of the
+// raw ui* roles. Raw override values stay stored, so the Appearance tab's
+// swatches still show the pick.
+
+// WCAG 2.x relative luminance. Accepts a QML colour ({r,g,b} in 0..1) or a
+// "#rrggbb" string; components may be 0..1 or 0..255.
+function _srgbChannel(v) {
+  var x = v > 1 ? v / 255 : v
+  return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4)
+}
+
+function _rgb(color) {
+  if (color && typeof color === "object" && typeof color.r === "number")
+    return color
+  var m = /^#?([0-9a-f]{6})$/i.exec(String(color || "").trim())
+  if (!m) return { r: 0, g: 0, b: 0 }
+  var n = parseInt(m[1], 16)
+  return { r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255 }
+}
+
+function relativeLuminance(color) {
+  var c = _rgb(color)
+  return 0.2126 * _srgbChannel(c.r) + 0.7152 * _srgbChannel(c.g) + 0.0722 * _srgbChannel(c.b)
+}
+
+// WCAG contrast ratio between two colours, 1..21.
+function contrastRatio(a, b) {
+  var la = relativeLuminance(a), lb = relativeLuminance(b)
+  var hi = Math.max(la, lb), lo = Math.min(la, lb)
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+// Below this ratio a role is treated as unreadable on the settings surfaces.
+var MIN_SETTINGS_CONTRAST = 2.0
+
+// Fallback chain: effective colour -> un-overridden chrome value -> black or
+// white chosen by the background's luminance (covers a background override
+// that no chrome value can survive). Returns the effective value unchanged
+// when it already passes, so normal picks are untouched.
+function settingsSafeColor(effective, chromeBase, background) {
+  if (contrastRatio(effective, background) >= MIN_SETTINGS_CONTRAST)
+    return effective
+  if (contrastRatio(chromeBase, background) >= MIN_SETTINGS_CONTRAST)
+    return chromeBase
+  return relativeLuminance(background) > 0.1791 ? "#000000" : "#ffffff"
+}

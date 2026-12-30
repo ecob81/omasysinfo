@@ -49,22 +49,18 @@ without re-doing the investigation.
 
 ### A2. Settings readability under extreme chrome picks (low)
 
-**PARTIAL (2026-12-29):** the trap is defused — "Reset colours" now paints with
-`uiChrome.accent` (the theme/default accent), which `appearanceOverrides`
-cannot touch, so the escape hatch stays visible even when the user's own
-Accent override hides it. The full minimum-contrast guard is still open: the
-settings tabs bind `host.ui*` directly in ~230 places, so a settings-scoped
-guard needs either a new resolution layer for the popup or an app-wide change
-(the review deliberately scoped it to settings). Not a low-hanging fix.
-- **Where:** `Panel.qml` chrome roles (`Muted`, `CardFg`, `CardBg`); the
-  settings popup (`SettingsPopup.qml` + `settings/*.qml`) renders with them.
-- **Issue:** picking a near-background Muted/foreground colour makes the
-  settings UI unreadable; the user's only way back is the "Reset colours"
-  link (accent-coloured — also overridable).
-- **Suggested fix:** minimum-contrast guard: when computing a role's effective
-  colour for settings surfaces, if contrast vs `uiBackground` is below ~2:1,
-  fall back to the un-overridden chrome value (log nothing, render only).
-  Keep raw override values stored so the swatch still shows the pick.
+**FIXED (2026-12-30, marker implemented).** The trap was defused 2026-12-29
+("Reset colours" now paints with `uiChrome.accent`, which `appearanceOverrides`
+cannot touch). The full minimum-contrast guard landed on top: `AT.settingsSafeColor`
+(appearance/AppearanceTheme.js, WCAG relative luminance, node-tested) returns
+the un-overridden chrome value — then black/white by background luminance —
+when a role's effective colour falls below 2:1 against `uiBackground`.
+Panel.qml exposes `uiForegroundSafe`/`uiMutedSafe`/`uiAccentSafe`/`uiBorderSafe`;
+the settings surfaces (SettingsPopup, settings/*.qml, appearance/AppearanceTab.qml,
+~260 bindings) bind those instead of the raw roles. The dashboard keeps the raw
+roles (user picks honoured as-is), `uiBackground`/`uiBand` stay raw (reference /
+decorative), and raw override values stay stored so the swatches show the pick.
+Tests: `test_settings_contrast_guard` + `test_settings_safe_color_math`.
 
 ### A3. RangeColorPicker popup clamping edge cases (low)
 

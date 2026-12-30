@@ -44,7 +44,7 @@ Column {
     textFormat: Text.PlainText
     topPadding: Style.space(10)
     text: "LAYOUT"
-    color: host.uiAccent
+    color: host.uiAccentSafe
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.subtitle
     font.bold: true
@@ -68,9 +68,9 @@ Column {
       width: Style.space(14)
       height: Style.space(14)
       radius: Style.space(3)
-      color: host.showCaseDiagram ? host.uiAccent : "transparent"
+      color: host.showCaseDiagram ? host.uiAccentSafe : "transparent"
       border.width: 1.5
-      border.color: host.showCaseDiagram ? host.uiAccent : host.uiMuted
+      border.color: host.showCaseDiagram ? host.uiAccentSafe : host.uiMutedSafe
       MouseArea {
         anchors.fill: parent
         onClicked: {
@@ -87,7 +87,7 @@ Column {
       textFormat: Text.PlainText
       anchors.verticalCenter: parent.verticalCenter
       text: "Show case diagram tab (CASE)"
-      color: host.uiForeground
+      color: host.uiForegroundSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
     }
@@ -98,7 +98,7 @@ Column {
     wrapMode: Text.WordWrap
     textFormat: Text.PlainText
     text: "CASE tab hidden — tick the box above to show it."
-    color: host.uiAccent
+    color: host.uiAccentSafe
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.bodySmall
   }
@@ -111,9 +111,9 @@ Column {
       width: Style.space(14)
       height: Style.space(14)
       radius: Style.space(3)
-      color: host.caseDiagramLayout === "king95" ? host.uiAccent : "transparent"
+      color: host.caseDiagramLayout === "king95" ? host.uiAccentSafe : "transparent"
       border.width: 1.5
-      border.color: host.caseDiagramLayout === "king95" ? host.uiAccent : host.uiMuted
+      border.color: host.caseDiagramLayout === "king95" ? host.uiAccentSafe : host.uiMutedSafe
       MouseArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
@@ -124,7 +124,7 @@ Column {
       textFormat: Text.PlainText
       anchors.verticalCenter: parent.verticalCenter
       text: "Montech KING 95 PRO (water-cooled)"
-      color: host.uiForeground
+      color: host.uiForegroundSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
     }
@@ -137,9 +137,9 @@ Column {
       width: Style.space(14)
       height: Style.space(14)
       radius: Style.space(3)
-      color: host.caseDiagramLayout === "ridge" ? host.uiAccent : "transparent"
+      color: host.caseDiagramLayout === "ridge" ? host.uiAccentSafe : "transparent"
       border.width: 1.5
-      border.color: host.caseDiagramLayout === "ridge" ? host.uiAccent : host.uiMuted
+      border.color: host.caseDiagramLayout === "ridge" ? host.uiAccentSafe : host.uiMutedSafe
       MouseArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
@@ -150,7 +150,7 @@ Column {
       textFormat: Text.PlainText
       anchors.verticalCenter: parent.verticalCenter
       text: "Fractal Ridge (air-cooled, GPU on top riser)"
-      color: host.uiForeground
+      color: host.uiForegroundSafe
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
     }
@@ -159,7 +159,7 @@ Column {
   Text {
     textFormat: Text.PlainText
     text: "SENSOR BINDINGS"
-    color: host.uiAccent
+    color: host.uiAccentSafe
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.subtitle
     font.bold: true
@@ -186,17 +186,17 @@ Column {
         // Hard-coded role label from caseSensorRows — the left
         // column never derives names from bindings or renames.
         text: modelData.label
-        color: host.uiForeground
+        color: host.uiForegroundSafe
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.body
         elide: Text.ElideRight
       }
       FlatDropdown {
-        foreground: host.uiForeground
+        foreground: host.uiForegroundSafe
         background: host.uiBackground
-        popupBorder: host.uiBorder
-        accent: host.uiAccent
-        muted: host.uiMuted
+        popupBorder: host.uiBorderSafe
+        accent: host.uiAccentSafe
+        muted: host.uiMutedSafe
         width: parent.width - Style.space(170) - Style.space(8)
         rowHeight: Style.space(20)
         showLabel: false
