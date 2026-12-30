@@ -126,14 +126,9 @@ Column {
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.subtitle
       font.bold: true
-      MouseArea {
-        anchors.fill: parent
-        hoverEnabled: true
-        PanelToolTip {
-          visible: parent.containsMouse && host.hintsEnabled
-          text: "Min/max per sensor — graphs and colours follow it. Empty fields use the default range (placeholders)."
-          width: Math.min(implicitWidth, Style.space(320))
-        }
+      HintArea {
+        host: host
+        hintText: "Min/max per sensor — graphs and colours follow it. Empty fields use the default range (placeholders)."
       }
     }
     Row {
@@ -177,7 +172,7 @@ Column {
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
         HintArea {
-          hintsEnabled: host.hintsEnabled
+          host: host
           hintText: "On: each sensor's graph max follows the highest value seen this session, so the scale adapts on its own. Turn off to pin a fixed max by typing it."
         }
       }
@@ -427,7 +422,7 @@ Column {
       font.pixelSize: Style.font.subtitle
       font.bold: true
       HintArea {
-        hintsEnabled: host.hintsEnabled
+        host: host
         hintText: "Colour each sensor's graph by where it sits in its range, using the section's gradient stops. The tick in each Min/Max row toggles a sensor; All/None here flips them all."
       }
     }
@@ -489,7 +484,7 @@ Column {
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.body
         HintArea {
-          hintsEnabled: host.hintsEnabled
+          host: host
           hintText: "The area under each graph line fades from the line colour down to transparent at the baseline. Off draws a flat 13% fill instead."
         }
       }
@@ -523,7 +518,7 @@ Column {
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.body
         HintArea {
-          hintsEnabled: host.hintsEnabled
+          host: host
           hintText: "The graph line itself follows the range-gradient colours. Off keeps the line a flat colour — Fill fade can still gradient the fill."
         }
       }
@@ -545,7 +540,7 @@ Column {
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
         HintArea {
-          hintsEnabled: host.hintsEnabled
+          host: host
           hintText: "Where the gradient colours switch over each sensor's 0–100 % range: base colour holds to band 1, colour 1 to band 2, colour 2 to band 3, colour 3 to 100 %. Invalid or out-of-order values snap back to 70/80/90."
         }
       }
@@ -615,7 +610,7 @@ Column {
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
         HintArea {
-          hintsEnabled: host.hintsEnabled
+          host: host
           hintText: "The same band positions, but used by the case diagram's range fades instead of the global ones above."
         }
       }
@@ -682,14 +677,9 @@ Column {
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.subtitle
       font.bold: true
-      MouseArea {
-        anchors.fill: parent
-        hoverEnabled: true
-        PanelToolTip {
-          visible: parent.containsMouse && host.hintsEnabled
-          text: "Swatches = the section's gradient stops, low → high: amber, then alarm red (the top end stays the unified alarm red). Empty swatch = theme default."
-          width: Math.min(implicitWidth, Style.space(320))
-        }
+      HintArea {
+        host: host
+        hintText: "Swatches = the section's gradient stops, low → high: amber, then alarm red (the top end stays the unified alarm red). Empty swatch = theme default."
       }
     }
     // Per-section RANGE COLOURS, organised exactly like the Min/Max tab:
@@ -719,14 +709,9 @@ Column {
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
         font.bold: true
-        MouseArea {
-          anchors.fill: parent
-          hoverEnabled: true
-          PanelToolTip {
-            visible: parent.containsMouse && host.hintsEnabled
-            text: "Sets this stop for every section at once."
-            width: Math.min(implicitWidth, Style.space(320))
-          }
+        HintArea {
+          host: host
+          hintText: "Sets this stop for every section at once."
         }
       }
       Repeater {
@@ -829,14 +814,9 @@ Column {
             color: host.uiMutedSafe
             font.family: host.bar.fontFamily
             font.pixelSize: Style.font.bodySmall
-            MouseArea {
-              anchors.fill: parent
-              hoverEnabled: true
-              PanelToolTip {
-                visible: parent.containsMouse && host.hintsEnabled
-                text: "Section override — these stops win over this section's range colours; individual stops below still win. Empty stop falls through."
-                width: Math.min(implicitWidth, Style.space(320))
-              }
+            HintArea {
+              host: host
+              hintText: "Section override — these stops win over this section's range colours; individual stops below still win. Empty stop falls through."
             }
           }
           Repeater {

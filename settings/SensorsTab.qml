@@ -21,14 +21,9 @@ Column {
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.subtitle
     font.bold: true
-    MouseArea {
-      anchors.fill: parent
-      hoverEnabled: true
-      PanelToolTip {
-        visible: parent.containsMouse && host.hintsEnabled
-        text: "Unchecked sensors are hidden from the Window and Bar tabs."
-        width: Math.min(implicitWidth, Style.space(320))
-      }
+    HintArea {
+      host: host
+      hintText: "Unchecked sensors are hidden from the Window and Bar tabs."
     }
   }
 
@@ -105,7 +100,7 @@ Column {
           font.pixelSize: Style.font.bodySmall
           font.bold: true
           HintArea {
-            hintsEnabled: host.hintsEnabled
+            host: host
             hintText: "Ticking the category toggles every sensor under it at once."
           }
         }

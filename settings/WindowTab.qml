@@ -20,14 +20,9 @@ Column {
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.subtitle
     font.bold: true
-    MouseArea {
-      anchors.fill: parent
-      hoverEnabled: true
-      PanelToolTip {
-        visible: parent.containsMouse && host.hintsEnabled
-        text: "Pick which sensor feeds each dashboard text and graph, and the name shown beside it."
-        width: Math.min(implicitWidth, Style.space(320))
-      }
+    HintArea {
+      host: host
+      hintText: "Pick which sensor feeds each dashboard text and graph, and the name shown beside it."
     }
   }
 
@@ -57,7 +52,7 @@ Column {
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
       HintArea {
-        hintsEnabled: host.hintsEnabled
+        host: host
         hintText: "When both are present, pick which takes the shared RAM slot: memory pressure instead of RAM temperature."
       }
     }
@@ -87,7 +82,7 @@ Column {
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
       HintArea {
-        hintsEnabled: host.hintsEnabled
+        host: host
         hintText: "Show the process list inside the main window (below GPU/VRAM) instead of on its own tab."
       }
     }
@@ -99,14 +94,9 @@ Column {
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.subtitle
     font.bold: true
-    MouseArea {
-      anchors.fill: parent
-      hoverEnabled: true
-      PanelToolTip {
-        visible: parent.containsMouse && host.hintsEnabled
-        text: "0 pauses sampling while the dashboard is hidden"
-        width: Math.min(implicitWidth, Style.space(320))
-      }
+    HintArea {
+      host: host
+      hintText: "0 pauses sampling while the dashboard is hidden"
     }
   }
 
@@ -122,7 +112,7 @@ Column {
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.body
         HintArea {
-          hintsEnabled: host.hintsEnabled
+          host: host
           hintText: "How often system values are read, in seconds (1–10). Lower means smoother graphs but more CPU."
         }
       }
@@ -152,7 +142,7 @@ Column {
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.body
         HintArea {
-          hintsEnabled: host.hintsEnabled
+          host: host
           hintText: "How much time the graphs' x-axis covers, in minutes (1–30)."
         }
       }
@@ -182,7 +172,7 @@ Column {
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.body
         HintArea {
-          hintsEnabled: host.hintsEnabled
+          host: host
           hintText: "Sampling cadence while the dashboard is hidden, in seconds (0–600). 0 pauses sampling while hidden — no history is recorded then."
         }
       }
@@ -213,7 +203,7 @@ Column {
     font.pixelSize: Style.font.subtitle
     font.bold: true
     HintArea {
-      hintsEnabled: host.hintsEnabled
+      host: host
       hintText: "Each row picks the sensor feeding that dashboard readout; the field renames it. Sections group readouts and can be toggled or renamed; disks can be toggled and reordered. All/None flips everything."
     }
   }
@@ -376,7 +366,7 @@ Column {
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.body
           HintArea {
-            hintsEnabled: host.hintsEnabled
+            host: host
             hintText: "Prefer a local model (llama-server) when one is running."
           }
         }
@@ -406,7 +396,7 @@ Column {
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.body
           HintArea {
-            hintsEnabled: host.hintsEnabled
+            host: host
             hintText: "Force the cloud/agents view even when a local model is running."
           }
         }
@@ -423,7 +413,7 @@ Column {
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.body
           HintArea {
-            hintsEnabled: host.hintsEnabled
+            host: host
             hintText: "Pick which AI agent's stats the dashboard shows."
           }
         }

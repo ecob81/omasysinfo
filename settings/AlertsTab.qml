@@ -21,14 +21,9 @@ Column {
     font.family: host.bar.fontFamily
     font.pixelSize: Style.font.subtitle
     font.bold: true
-    MouseArea {
-      anchors.fill: parent
-      hoverEnabled: true
-      PanelToolTip {
-        visible: parent.containsMouse && host.hintsEnabled
-        text: "0 turns an alarm off. Temp: alerts above X% of range. Fan: alerts below X RPM."
-        width: Math.min(implicitWidth, Style.space(320))
-      }
+    HintArea {
+      host: host
+      hintText: "0 turns an alarm off. Temp: alerts above X% of range. Fan: alerts below X RPM."
     }
   }
   // One column per threshold: label above, field with its unit after
@@ -46,7 +41,7 @@ Column {
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
         HintArea {
-          hintsEnabled: host.hintsEnabled
+          host: host
           hintText: "Alert when any mounted disk's usage passes this % of capacity. 0 disables the disk alert."
         }
       }
@@ -89,7 +84,7 @@ Column {
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
         HintArea {
-          hintsEnabled: host.hintsEnabled
+          host: host
           hintText: "Alert when total RAM usage passes this % of capacity. 0 disables the RAM alert."
         }
       }
@@ -132,7 +127,7 @@ Column {
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
         HintArea {
-          hintsEnabled: host.hintsEnabled
+          host: host
           hintText: "Alert when a CPU/GPU temperature passes this % of its Ranges-tab range. 100 = only at the very top. 0 disables."
         }
       }
@@ -175,7 +170,7 @@ Column {
         font.family: host.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
         HintArea {
-          hintsEnabled: host.hintsEnabled
+          host: host
           hintText: "Alert when any fan drops below this RPM (a stalled or failing fan). 0 disables the fan alarm."
         }
       }
@@ -243,7 +238,7 @@ Column {
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
       HintArea {
-        hintsEnabled: host.hintsEnabled
+        host: host
         hintText: "While an alert is active, the bar's text also turns red — in addition to the alert itself."
       }
     }
@@ -271,7 +266,7 @@ Column {
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
       HintArea {
-        hintsEnabled: host.hintsEnabled
+        host: host
         hintText: "Also fire a desktop notification (notify-send) when an alert triggers, not just the in-bar alarm. Needs a notification daemon."
       }
     }
@@ -300,7 +295,7 @@ Column {
       font.family: host.bar.fontFamily
       font.pixelSize: Style.font.body
       HintArea {
-        hintsEnabled: host.hintsEnabled
+        host: host
         hintText: "Alert notifications linger until you dismiss them, instead of fading out after 5 seconds."
       }
     }

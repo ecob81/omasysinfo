@@ -63,7 +63,7 @@ Column {
           font.family: host.bar.fontFamily
           font.pixelSize: Style.font.body
           HintArea {
-            hintsEnabled: host.hintsEnabled
+            host: host
             hintText: modelData.mode === "Value"
               ? "Show live sensor readings (numbers) in the bar."
               : "Show only sensor icons in the bar — numbers hidden."
@@ -107,7 +107,7 @@ Text {
   font.family: host.bar.fontFamily
   font.pixelSize: Style.font.body
   HintArea {
-    hintsEnabled: host.hintsEnabled
+    host: host
     hintText: "Hovering a bar item shows a tooltip with its details (icon chip and value segments)."
   }
 }
@@ -137,7 +137,7 @@ Text {
   font.family: host.bar.fontFamily
   font.pixelSize: Style.font.body
   HintArea {
-    hintsEnabled: host.hintsEnabled
+    host: host
     hintText: "Show each value's short description beside it in the bar, e.g. “CPUTemp 51°”."
   }
 }
@@ -171,7 +171,7 @@ Text {
   font.family: host.bar.fontFamily
   font.pixelSize: Style.font.body
   HintArea {
-    hintsEnabled: host.hintsEnabled
+    host: host
     hintText: "Put the sensor's device icon in front of each value segment in the bar."
   }
 }
@@ -208,7 +208,7 @@ Text {
   font.family: host.bar.fontFamily
   font.pixelSize: Style.font.body
   HintArea {
-    hintsEnabled: host.hintsEnabled
+    host: host
     hintText: "With icons on: show each category's glyph once instead of one per sensor. Turning this on also turns sensor icons on."
   }
 }
@@ -224,7 +224,7 @@ Text {
     font.pixelSize: Style.font.subtitle
     font.bold: true
     HintArea {
-      hintsEnabled: host.hintsEnabled
+      host: host
       hintText: "Tick a sensor to show it in the bar; arrows reorder it; the field renames it (empty = default name). All/None toggles everything."
     }
   }
