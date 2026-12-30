@@ -22,7 +22,7 @@ Column {
     font.pixelSize: Style.font.subtitle
     font.bold: true
     HintArea {
-      host: host
+      hostRoot: host
       hintText: "Unchecked sensors are hidden from the Window and Bar tabs."
     }
   }
@@ -100,7 +100,7 @@ Column {
           font.pixelSize: Style.font.bodySmall
           font.bold: true
           HintArea {
-            host: host
+            hostRoot: host
             hintText: "Ticking the category toggles every sensor under it at once."
           }
         }
