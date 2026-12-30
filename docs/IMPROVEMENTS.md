@@ -93,6 +93,14 @@ amdgpu↔nvidia-smi fallback and graceful degradation (Notes).
 GitHub release + tagged zip (A1); screenshots/GIF of the dashboard in the
 README; consider an Omarchy marketplace listing.
 
+**Status (2026-12-30):** 30 commits ahead of origin/main, all review2 items
+closed (P1–P12, A2, A3, A5, A6 fixed; A4 dropped; P10/A2/P8 landed as
+`81ea65c`/`f04028f`/`80dfafe` + CHANGELOG `2a7d4c6`). Next release would be
+1.6.0 (manifest + CHANGELOG `[Unreleased]` → `[1.6.0]`, tag `v1.6.0`,
+GitHub release with tagged zip). Screenshots/GIF still need the user's
+desktop. Pushing to origin and cutting a public release await explicit
+confirmation.
+
 ### A8. ✅ UX polish — Icon-mode tooltip summary (the rest dropped)
 User decision 2026-12-22: dropped "reset all settings" button, WiFi/disk-rate
 alert thresholds, and process-list pause-on-hover. Kept and done: hovering the
