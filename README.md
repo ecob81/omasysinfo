@@ -101,7 +101,8 @@ Settings persist in `shell.json` with a backup at
   laptop may show the iGPU. Intel's new `xe` driver's cards appear as GPU
   sensors. Per-process GPU/VRAM on AMD reads other processes' fdinfo, which
   hardened (`hidepid`) procfs or other users' processes can block; those
-  processes then show no GPU column.
+  processes then show no GPU column and the process table notes that some
+  processes' GPU data is unreadable.
 - Sensor keys for duplicate hwmon chips get `#2`, `#3`… suffixes in
   enumeration order, which can differ across boots or kernel updates —
   saved per-sensor picks may re-bind after a reboot on machines with

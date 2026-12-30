@@ -2130,6 +2130,11 @@ Panel {
   // across re-sorts and table refreshes (see refreshProcRows).
   property int procSelectedPid: -1
   property string procStatus: ""
+  // P10: latched gpu_partial from the sampler. fdinfo is only read on every
+  // third tick and a permission block (hidepid / other users' processes) is
+  // persistent, so once seen the hint stays until the shell restarts — a
+  // direct binding would flicker on/off every sample.
+  property bool procGpuPartial: false
   function procMove(dy) {
     var n = root.procRows.length
     if (n === 0) return
@@ -2446,6 +2451,8 @@ Panel {
     if (root.errorText !== "")
       root.errorText = ""
     metrics = doc
+    // P10: latch the partial-GPU hint (see procGpuPartial declaration).
+    if (doc.gpu_partial) root.procGpuPartial = true
     root.noteCatalog(doc.sensors)
     root.noteRangesSensors()
     root.noteRangesGroups()

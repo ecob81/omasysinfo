@@ -67,6 +67,20 @@ Rectangle {
       font.pixelSize: Style.font.subtitle
       font.bold: true
     }
+    // P10: persistent hint when the sampler could not read some processes'
+    // amdgpu fdinfo (hidepid / other users' processes) — their GPU/VRAM
+    // columns stay empty. Latched in Panel (procGpuPartial), so it does not
+    // flicker between GPU-scan ticks.
+    Text {
+      id: procGpuHint
+      textFormat: Text.PlainText
+      visible: host.procGpuPartial
+      anchors.verticalCenter: parent.verticalCenter
+      text: "· some processes' GPU data unreadable"
+      color: host.uiMuted
+      font.family: host.bar.fontFamily
+      font.pixelSize: Style.font.bodySmall
+    }
     // Filter field ("/" enters, Esc/Enter exits). While it holds
     // focus the keyCatcher is blocked (see below), so j/k/x type
     // into the filter instead of driving process actions. Uses the
@@ -111,6 +125,7 @@ Rectangle {
     Rectangle {
       width: Math.max(0, parent.width - procIcon.implicitWidth
              - Style.space(4) - procTitleText.implicitWidth
+             - (procGpuHint.visible ? procGpuHint.implicitWidth + Style.space(4) : 0)
              - (procStatusText.visible ? procStatusText.implicitWidth + Style.space(4) : 0)
              - Style.space(8))
       height: 2

@@ -49,6 +49,14 @@ VRAM_TEMP_HELPER = shutil.which("vram-temp") or "/usr/local/bin/vram-temp"
 # there is nothing sudo could fix there.
 PRIV_ATTEMPTED = {}
 
+# Pids whose amdgpu fdinfo reads were blocked by permissions (P10): with a
+# hardened procfs (hidepid) or other users' processes, /proc/<pid>/fd and
+# fdinfo are owner-only, so those processes show no GPU/VRAM column. The doc
+# reports the flag (gpu_partial) so the UI can hint "some processes
+# unreadable". Process-exit races (ENOENT) are NOT recorded — they are
+# normal, not a permissions problem.
+PROC_GPU_PARTIAL = []
+
 # Filesystems that are not real storage; never shown as disks.
 PSEUDO_FS = {
     "proc", "sysfs", "devtmpfs", "tmpfs", "devpts", "cgroup", "cgroup2",
@@ -668,6 +676,11 @@ def _proc_gpu(pid):
     vram_kb = {}
     try:
         it = os.scandir("/proc/%s/fd" % pid)
+    except PermissionError:
+        # hidepid / other users' processes: the GPU columns stay empty
+        # (P10); record it so the doc can flag partial coverage.
+        PROC_GPU_PARTIAL.append(pid)
+        return 0, 0
     except OSError:
         return 0, 0
     with it:
@@ -691,6 +704,9 @@ def _proc_gpu(pid):
                             client = line.split()[1]
                         elif line.startswith("drm-memory-vram:") and client is not None:
                             vram_kb[client] = max(vram_kb.get(client, 0), int(line.split()[1]))
+            except PermissionError:
+                PROC_GPU_PARTIAL.append(pid)
+                continue
             except (OSError, ValueError):
                 continue
     return engines, sum(vram_kb.values())
@@ -2342,6 +2358,7 @@ def run_tick(state):
     _READ_CACHE.clear()
     _HWMON_DIR_CACHE.clear()
     _nv_cache.clear()
+    PROC_GPU_PARTIAL.clear()
     global _DISKSTATS_CACHE
     _DISKSTATS_CACHE = None
     # Per-pid maps and timestamp-based rate state are meaningless after a
@@ -2425,6 +2442,10 @@ def run_tick(state):
         "ai": ai_row,
         "agents": agents(),
         "procs": procs_rows,
+        # P10: true when some processes' amdgpu fdinfo reads were blocked by
+        # permissions (hidepid / other users) — their GPU/VRAM columns stay
+        # empty. Only meaningful on GPU-scan ticks (every third tick).
+        "gpu_partial": bool(PROC_GPU_PARTIAL),
         "uptime": uptime_short(),
         "sys": sys_report(),
     }

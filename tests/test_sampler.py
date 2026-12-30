@@ -219,6 +219,39 @@ def test_disk_temp_sensors_and_defaults():
     assert "disk:/mnt/data:temp" not in d
 
 
+def test_gpu_partial_flag():
+    # P10: _proc_gpu records pids whose fd/fdinfo reads were blocked by
+    # permissions (hidepid / other users' processes) in PROC_GPU_PARTIAL,
+    # and the doc exposes it as gpu_partial. Process-exit races (ENOENT)
+    # must NOT set the flag — they are normal, not a permissions problem.
+    mod = _sampler_module()
+    mod.PROC_GPU_PARTIAL.clear()
+    real_scandir = os.scandir
+
+    def fake_scandir(path):
+        if path == "/proc/424242/fd":
+            raise PermissionError(13, "Permission denied")
+        return real_scandir(path)
+
+    os.scandir = fake_scandir  # type: ignore[assignment]
+    try:
+        assert mod._proc_gpu(424242) == (0, 0)
+        assert mod.PROC_GPU_PARTIAL == [424242]
+        # A vanished process raises FileNotFoundError (an OSError, not a
+        # PermissionError) and must stay unrecorded.
+        mod.PROC_GPU_PARTIAL.clear()
+        assert mod._proc_gpu(999999999) == (0, 0)
+        assert mod.PROC_GPU_PARTIAL == []
+    finally:
+        os.scandir = real_scandir
+        mod.PROC_GPU_PARTIAL.clear()
+    # Doc contract: the key is always present and a plain bool.
+    r = run([], timeout=120)
+    assert r.returncode == 0, r.stderr[-500:]
+    doc = json.loads(r.stdout)
+    assert isinstance(doc.get("gpu_partial"), bool)
+
+
 def test_settings_backup_roundtrip():
     env, _ = sandbox()
     payload = json.dumps({"barMode": "Value", "refreshRate": 1})

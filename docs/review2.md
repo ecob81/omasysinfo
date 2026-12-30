@@ -291,11 +291,14 @@ nothing locale-sensitive otherwise.
   parsers (one helper), so tool output is locale-independent everywhere.
 
 ### P10. Per-process GPU/VRAM visibility (low, kernel-dependent)
-**FIXED (2026-12-29, documented):** README Notes now documents that
+**FIXED (2026-12-30, marker implemented):** README Notes documents that
 per-process GPU/VRAM on AMD reads other processes' fdinfo, which hardened
 (`hidepid`) procfs or other users' processes can block — those processes
-simply show no GPU column (the sampler already degrades quietly). The
-optional `gpu_partial` marker in the doc is deferred.
+show no GPU column. The sampler now also sets `gpu_partial: true` in the
+doc when an fdinfo/fd read fails with a permission error (process-exit
+races are excluded), and the process table shows a persistent
+"some processes' GPU data unreadable" hint next to the PROCESSES title
+(latched in the Panel so it does not flicker between GPU-scan ticks).
 - **Where:** `procs()` amdgpu fdinfo reads (`/proc/<pid>/fdinfo`).
 - **Issue:** on kernels with `hidepid`-hardened procfs, or where the
   sampler's user can't read other users' fdinfo, per-process GPU/VRAM shows

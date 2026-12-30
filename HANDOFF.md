@@ -272,8 +272,8 @@ key-prefix guess.
 **Verified:** 18/18 static + 9/9 sampler tests (`test_range_gradients` updated
 to assert the section override + net fix). Deployed Panel.qml + GraphCanvas.qml
 (md5-verified), `./scripts/restart-shell` → "shell ready", log `eeplpz9tqt`
-clean. **Not yet visually confirmed on screen** — the fix is a deterministic
-code-path trace; ask the user to confirm the graphs now use their range colours.
+clean. **Visually confirmed by the user (2026-12-30)** — graphs now use their
+range colours.
 
 **Screenshot budget:** user authorised one screenshot ("take screenshot if you
 need to i'm going afk now"); do not take more without asking.
